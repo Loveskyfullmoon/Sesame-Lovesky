@@ -22,6 +22,8 @@ import io.github.aw1y2z.sesame.entity.AlipayUser;
 import io.github.aw1y2z.sesame.model.task.antForest.AntForestV2;
 import io.github.aw1y2z.sesame.model.task.antForest.AntForestRpcCall;
 import io.github.aw1y2z.sesame.model.task.antForest.FriendCleanup;
+import io.github.aw1y2z.sesame.rpc.intervallimit.FixedOrRangeIntervalLimit;
+import io.github.aw1y2z.sesame.rpc.intervallimit.RpcIntervalLimit;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.TimeUtil;
 
@@ -83,6 +85,19 @@ public class FriendCleanupModel extends ModelTask {
     }
 
     @Override
+    public void boot(ClassLoader classLoader) {
+        super.boot(classLoader);
+        // 森林模块关闭时也要能独立查询好友主页
+        AntForestRpcCall.init();
+        try {
+            RpcIntervalLimit.addIntervalLimit("alipay.antforest.forest.h5.queryFriendHomePage",
+                    new FixedOrRangeIntervalLimit("500-1000", 10, 10000));
+        } catch (IllegalArgumentException ignored) {
+            // 森林模块已注册同一接口的限流，沿用即可
+        }
+    }
+
+    @Override
     public void run() {
         if (!isEnable()) {
             return;
@@ -90,7 +105,7 @@ public class FriendCleanupModel extends ModelTask {
         try {
             waitForForest();
             AntForestV2 forest = Model.hasModel(AntForestV2.class) ? Model.getModel(AntForestV2.class) : null;
-            boolean collectEnabled = forest != null && forest.isCollectEnergyEnabled();
+            boolean collectEnabled = forest != null && forest.isEnable() && forest.isCollectEnergyEnabled();
             FriendCleanup.run(
                     dryRun.getValue(),
                     shieldEnable.getValue(),

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aw1y2z.sesame.entity.FriendWatch
+import io.github.aw1y2z.sesame.entity.FriendCleanupPending
 import io.github.aw1y2z.sesame.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,18 +58,22 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
     // 好友表可能有几百条：读盘 + 逐条解析不能压在组合期的主线程上，否则首帧要等整份解析完
     // 才出来（好友多时白屏 1s+）。null 表示还没读完，列表区据此显示"加载中"。
     var friends by remember { mutableStateOf<List<FriendWatch>?>(null) }
+    var pendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        friends = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             try {
-                FriendWatch.getList()
+                Pair(FriendWatch.getList(),
+                    FriendCleanupPending.getList().map { it.userId }.toSet())
             } catch (e: Throwable) {
                 // getList() 内部只兜了解析异常，读盘异常会穿透到这里；
                 // 不接住就会永远停在「加载中…」，比报错更难察觉
                 Log.printStackTrace(e)
-                emptyList()
+                Pair(emptyList(), emptySet<String>())
             }
         }
+        friends = loaded.first
+        pendingIds = loaded.second
     }
 
     val filtered = friends?.let { all ->
@@ -156,7 +161,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                         ) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = fw.name,
+                                    text = if (pendingIds.contains(fw.id)) "${fw.name}（待删除）" else fw.name,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onBackground
