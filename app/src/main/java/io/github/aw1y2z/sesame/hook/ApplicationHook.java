@@ -99,7 +99,7 @@ public class ApplicationHook extends XposedModule {
     public static volatile String processName; // 供其他方法（如 startIfNeeded）调用
 
     /** 模块 App 自己的包名：须与 app/build.gradle 的 applicationId 一致，用于校验广播发送方 */
-    private static final String MODULE_PACKAGE_NAME = "io.github.aw1y2z.sesame";
+    private static final String MODULE_PACKAGE_NAME = "io.github.aw1y2z.sesame.lovesky";
     /** adb shell 的 uid：`adb shell am broadcast` 以它发送，放行以便命令行调试 */
     private static final int SHELL_UID = 2000;
 
@@ -178,7 +178,7 @@ public class ApplicationHook extends XposedModule {
             Application app = (Application) Class.forName("android.app.ActivityThread")
                     .getMethod("currentApplication").invoke(null);
             if (app != null) {
-                app.sendBroadcast(new Intent("io.github.aw1y2z.sesame.status"));
+                app.sendBroadcast(new Intent("io.github.aw1y2z.sesame.lovesky.status"));
             }
         } catch (Throwable t) {
             // 模块激活相关步骤（配置加载/激活标记/激活广播）失败必须可见，否则「模块没生效」毫无线索
@@ -352,7 +352,7 @@ public class ApplicationHook extends XposedModule {
 
                         // 主动通知 App 本模块已被 LSPosed 启用并注入支付宝，用于显示「已激活」
                         try {
-                            appService.sendBroadcast(new Intent("io.github.aw1y2z.sesame.status"));
+                            appService.sendBroadcast(new Intent("io.github.aw1y2z.sesame.lovesky.status"));
                         } catch (Throwable t) {
                             // 广播失败会导致 UI 迟迟显示「未激活」，留一行便于排查
                             Log.i(TAG, "发送激活状态广播失败: " + t);
@@ -545,7 +545,7 @@ public class ApplicationHook extends XposedModule {
         try {
             unsetWakenAtTimeAlarm();
             try {
-                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 0, new Intent("com.eg.android.AlipayGphone.sesame.execute"), getPendingIntentFlag());
+                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 0, new Intent("com.eg.android.AlipayGphone.lovesky.execute"), getPendingIntentFlag());
                 Calendar calendar = Calendar.getInstance();
                 calendar.add(Calendar.DAY_OF_MONTH, 1);
                 calendar.set(Calendar.HOUR_OF_DAY, 0);
@@ -568,7 +568,7 @@ public class ApplicationHook extends XposedModule {
                         Calendar wakenAtTimeCalendar = TimeUtil.getTodayCalendarByTimeStr(wakenAtTime);
                         if (wakenAtTimeCalendar != null) {
                             if (wakenAtTimeCalendar.compareTo(nowCalendar) > 0) {
-                                PendingIntent wakenAtTimePendingIntent = PendingIntent.getBroadcast(context, i, new Intent("com.eg.android.AlipayGphone.sesame.execute"), getPendingIntentFlag());
+                                PendingIntent wakenAtTimePendingIntent = PendingIntent.getBroadcast(context, i, new Intent("com.eg.android.AlipayGphone.lovesky.execute"), getPendingIntentFlag());
                                 if (setAlarmTask(wakenAtTimeCalendar.getTimeInMillis(), wakenAtTimePendingIntent)) {
                                     String wakenAtTimeKey = i + "|" + wakenAtTime;
                                     wakenAtTimeAlarmMap.put(wakenAtTimeKey, wakenAtTimePendingIntent);
@@ -713,7 +713,7 @@ public class ApplicationHook extends XposedModule {
                 }
 
                 //调用 startIfNeeded 方法，参数与 Kotlin 保持一致
-                ModuleHttpServerManager.getInstance().startIfNeeded(8080, resolveHttpToken(), processName, "com.eg.android.AlipayGphone");
+                ModuleHttpServerManager.getInstance().startIfNeeded(18080, resolveHttpToken(), processName, "com.eg.android.AlipayGphone");
 
                 UserIdMap.initUser(userId);
                 Model.initAllModel();
@@ -1111,7 +1111,7 @@ public class ApplicationHook extends XposedModule {
 
     public static void reLoginByBroadcast() {
         try {
-            context.sendBroadcast(new Intent("com.eg.android.AlipayGphone.sesame.reLogin"));
+            context.sendBroadcast(new Intent("com.eg.android.AlipayGphone.lovesky.reLogin"));
         } catch (Throwable th) {
             Log.err(TAG, "sesame sendBroadcast reLogin err:", th);
         }
@@ -1119,7 +1119,7 @@ public class ApplicationHook extends XposedModule {
 
     public static void restartByBroadcast() {
         try {
-            Intent intent = new Intent("com.eg.android.AlipayGphone.sesame.restart");
+            Intent intent = new Intent("com.eg.android.AlipayGphone.lovesky.restart");
             // 宿主前台服务被销毁后的自救：重载完要紧接着跑一轮，否则要白等一个查询间隔
             intent.putExtra("exec", true);
             context.sendBroadcast(intent);
@@ -1208,7 +1208,7 @@ public class ApplicationHook extends XposedModule {
             Log.i("sesame broadcast action:" + action + " intent:" + intent);
             if (action != null) {
                 switch (action) {
-                    case "com.eg.android.AlipayGphone.sesame.restart":
+                    case "com.eg.android.AlipayGphone.lovesky.restart":
                         String userId = intent.getStringExtra("userId");
                         // 默认不执行：这条广播主要来自配置保存（字段页退出、需重挂 hook 的开关），
                         // 用户并没点"执行"；宿主前台服务被销毁的自救路径会显式带 exec=true
@@ -1225,7 +1225,7 @@ public class ApplicationHook extends XposedModule {
                             }, "Sesame-Restart").start();
                         }
                         break;
-                    case "com.eg.android.AlipayGphone.sesame.execute":
+                    case "com.eg.android.AlipayGphone.lovesky.execute":
                         // 配置页"执行"按钮会带 group（ModelGroup 的 code）：BASE＝全部任务，
                         // 其余只跑该分组的任务；不带 group 时保持原行为（整轮执行）。
                         String groupCode = intent.getStringExtra("group");
@@ -1259,18 +1259,18 @@ public class ApplicationHook extends XposedModule {
                             r2.finish();
                         }, "Sesame-Execute").start();
                         break;
-                    case "com.eg.android.AlipayGphone.sesame.reLogin":
+                    case "com.eg.android.AlipayGphone.lovesky.reLogin":
                         reLogin();
                         break;
-                    case "com.eg.android.AlipayGphone.sesame.status":
+                    case "com.eg.android.AlipayGphone.lovesky.status":
                         try {
                             Log.i(TAG, "broadcast: recv query, send active status");
-                            context.sendBroadcast(new Intent("io.github.aw1y2z.sesame.status"));
+                            context.sendBroadcast(new Intent("io.github.aw1y2z.sesame.lovesky.status"));
                         } catch (Throwable th) {
                             Log.err(TAG, "sesame sendBroadcast status err:", th);
                         }
                         break;
-                    case "com.eg.android.AlipayGphone.sesame.rpctest":
+                    case "com.eg.android.AlipayGphone.lovesky.rpctest":
                         try {
                             String method = intent.getStringExtra("method");
                             String data = intent.getStringExtra("data");
@@ -1280,7 +1280,7 @@ public class ApplicationHook extends XposedModule {
                             Log.err(TAG, "sesame rpctest err:", th);
                         }
                         break;
-                    case "com.eg.android.AlipayGphone.sesame.reloadConfig":
+                    case "com.eg.android.AlipayGphone.lovesky.reloadConfig":
                         // UI 侧修改日志开关等共享配置后通知本进程重载,使开关即时生效
                         try {
                             AppConfig.load();
@@ -1370,12 +1370,12 @@ public class ApplicationHook extends XposedModule {
             }
 
             IntentFilter intentFilter = new IntentFilter();
-            intentFilter.addAction("com.eg.android.AlipayGphone.sesame.restart");
-            intentFilter.addAction("com.eg.android.AlipayGphone.sesame.execute");
-            intentFilter.addAction("com.eg.android.AlipayGphone.sesame.reLogin");
-            intentFilter.addAction("com.eg.android.AlipayGphone.sesame.status");
-            intentFilter.addAction("com.eg.android.AlipayGphone.sesame.rpctest");
-            intentFilter.addAction("com.eg.android.AlipayGphone.sesame.reloadConfig");
+            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.restart");
+            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.execute");
+            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.reLogin");
+            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.status");
+            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.rpctest");
+            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.reloadConfig");
 
             broadcastReceiver = new AlipayBroadcastReceiver();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

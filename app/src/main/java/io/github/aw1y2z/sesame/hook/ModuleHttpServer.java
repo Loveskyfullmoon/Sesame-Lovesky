@@ -17,10 +17,10 @@ public class ModuleHttpServer extends NanoHTTPD {
     private final Map<String, HttpHandler> routes = new HashMap<>();
     
     /**
-     * 无参构造方法（等效Kotlin默认参数：port=8080，secretToken=""）
+     * 无参构造方法（等效Kotlin默认参数：port=18080，secretToken=""）
      */
     public ModuleHttpServer() {
-        this(8080, "");
+        this(18080, "");
     }
     
     /**
@@ -39,7 +39,7 @@ public class ModuleHttpServer extends NanoHTTPD {
     public ModuleHttpServer(int port, String secretToken) {
         // 仅监听回环地址：避免同局域网内其他设备直接访问（原来绑 0.0.0.0 时，
         // /getAlipayMiniMark 与 /getAuthCode 两条路由不做鉴权，可被同网段任意设备调用）。
-        // 本机调用不受影响；需要从电脑访问时用 adb forward tcp:8080 tcp:8080。
+        // 本机调用不受影响；需要从电脑访问时用 adb forward tcp:18080 tcp:18080。
         super("127.0.0.1", port);
         // 原Kotlin init块中的路由注册逻辑
         register("/debugHandler", new DebugHandler(secretToken), "调试接口");

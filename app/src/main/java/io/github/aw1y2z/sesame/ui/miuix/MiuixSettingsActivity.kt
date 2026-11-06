@@ -123,7 +123,7 @@ class MiuixSettingsActivity : MiuixBaseActivity() {
     private fun sendRestartIfNeeded() {
         if (!StringUtil.isEmpty(userId)) {
             try {
-                val intent = Intent("com.eg.android.AlipayGphone.sesame.restart")
+                val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
                 intent.putExtra("userId", userId)
                 sendBroadcast(intent)
             } catch (th: Throwable) {
@@ -191,7 +191,7 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                 if (!FileUtil.write2File(text, file)) throw IllegalStateException("write config failed")
                 if (!StringUtil.isEmpty(userId)) {
                     try {
-                        val intent = Intent("com.eg.android.AlipayGphone.sesame.restart")
+                        val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
                         intent.putExtra("userId", userId)
                         context.sendBroadcast(intent)
                     } catch (th: Throwable) {

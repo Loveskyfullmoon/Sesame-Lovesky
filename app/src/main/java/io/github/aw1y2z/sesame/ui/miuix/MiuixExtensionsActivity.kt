@@ -47,7 +47,7 @@ class MiuixExtensionsActivity : MiuixBaseActivity() {
     }
 
     fun sendItemsBroadcast(type: String, method: String, data: String?) {
-        val intent = Intent("com.eg.android.AlipayGphone.sesame.rpctest")
+        val intent = Intent("com.eg.android.AlipayGphone.lovesky.rpctest")
         intent.putExtra("type", type)
         intent.putExtra("method", method)
         intent.putExtra("data", data)

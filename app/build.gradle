@@ -5,7 +5,7 @@ android {
     def version = project.getProperties().get("version")
     if (version == null || "unspecified".equalsIgnoreCase(version)) {
         // 默认版本号；正式发布时由 CI 通过 -Pversion=<tag> 覆盖
-        version = "1.0.0"
+        version = "1.0.1"
     }
     project.ext.appVersion = version
     // 取 git 信息：用 providers.exec 而不是 '.execute()'——
@@ -41,7 +41,7 @@ android {
     compileSdk 37
     namespace 'io.github.aw1y2z.sesame'
     defaultConfig {
-        applicationId "io.github.aw1y2z.sesame"
+        applicationId "io.github.aw1y2z.sesame.lovesky"
         minSdk 26
         //noinspection ExpiredTargetSdkVersion
         targetSdk 34

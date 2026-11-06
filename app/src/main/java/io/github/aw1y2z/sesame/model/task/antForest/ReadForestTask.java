@@ -22,7 +22,7 @@ import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
  */
 public final class ReadForestTask {
     private static final String APP_ID = "2021003114652763";
-    private static final String PREF_NAME = "sesame_forest_read";
+    private static final String PREF_NAME = "sesame_lovesky_forest_read";
     private static final String FINISHED_KEY = "finished_books";
     private static final String TOKEN_KEY = "token";
     private static final String DONE_FLAG = "Forest::readForest";

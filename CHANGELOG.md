@@ -1,5 +1,18 @@
 # 更新记录
 
+## 1.0.1（2026-11-07）
+
+可与原版 **Sesame-M / 芝麻粒-M** 共存安装。
+
+### 共存相关
+
+- applicationId 改为 `io.github.aw1y2z.sesame.lovesky`，与原版 `io.github.aw1y2z.sesame` 不同。
+- 配置/日志目录改为 `sesame-Lovesky`，不再读写原版的 `sesame-M` 目录。
+- 广播 action、通知渠道、阅读任务 SharedPreferences、HTTP 调试端口（18080）全部加 Lovesky 命名空间，避免与原版互相触发/抢占。
+- versionName：`1.0.1`；versionCode：`2026110702`。
+
+> 两个模块可以同时安装；但不要同时启用（否则会同时对支付宝执行任务，可能重复收取/重复操作）。
+
 ## 1.0.0（2026-11-07）
 
 更名 **Sesame-Lovesky**，版本号重新从 1.0.0 开始；versionCode 仍用日期递增（`2026110701`），保证可覆盖安装。

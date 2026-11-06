@@ -23,7 +23,7 @@ public class FileUtil {
     /** 账号目录名白名单：uid 由宿主给出，拼进路径前必须挡住「..」与路径分隔符 */
     private static final Pattern USER_ID_PATTERN = Pattern.compile("[0-9A-Za-z_-]+");
     //路径
-    public static final String CONFIG_DIRECTORY_NAME = "sesame-M";
+    public static final String CONFIG_DIRECTORY_NAME = "sesame-Lovesky";
     public static final File MAIN_DIRECTORY_FILE = getMainDirectoryFile();
     public static final File CONFIG_DIRECTORY_FILE = getConfigDirectoryFile();
     public static final File LOG_DIRECTORY_FILE = getLogDirectoryFile();

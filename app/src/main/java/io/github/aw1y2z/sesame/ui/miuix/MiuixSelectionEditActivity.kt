@@ -264,7 +264,7 @@ fun SelectionEditContent(
             dirty = false
             if (userId != null) {
                 try {
-                    val intent = Intent("com.eg.android.AlipayGphone.sesame.restart")
+                    val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
                     intent.putExtra("userId", userId)
                     activity.sendBroadcast(intent)
                 } catch (th: Throwable) {

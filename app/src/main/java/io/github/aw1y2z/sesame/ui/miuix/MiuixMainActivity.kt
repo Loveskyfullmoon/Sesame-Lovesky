@@ -159,7 +159,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
             Log.i("view broadcast action:" + action + " intent:" + intent)
             if (action != null) {
                 when (action) {
-                    "io.github.aw1y2z.sesame.status" -> {
+                    "io.github.aw1y2z.sesame.lovesky.status" -> {
                         // 模块已被 LSPosed 启用并注入支付宝，标记为已激活
                         ViewAppInfo.setRunTypeByCode(RunType.MODEL.getCode())
                         runTypeProbeTimes = 0
@@ -187,7 +187,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
         ViewAppInfo.checkRunType()
         updateSubTitle(ViewAppInfo.getRunType())
         val intentFilter = IntentFilter()
-        intentFilter.addAction("io.github.aw1y2z.sesame.status")
+        intentFilter.addAction("io.github.aw1y2z.sesame.lovesky.status")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(broadcastReceiver, intentFilter, Context.RECEIVER_EXPORTED)
         } else {
@@ -268,7 +268,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
     fun sendStatus() {
         try {
             isClick = true
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.sesame.status"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.status"))
         } catch (th: Throwable) {
             Log.i("view sendBroadcast status err:")
             Log.printStackTrace(th)
@@ -278,7 +278,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
     /** 向支付宝进程查询本模块注入状态（不弹 Toast），由 titleRunner 周期性调用 */
     fun sendQueryBroadcast() {
         try {
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.sesame.status"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.status"))
         } catch (th: Throwable) {
             Log.i("view sendBroadcast status err:")
             Log.printStackTrace(th)
@@ -293,7 +293,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
      */
     fun broadcastRestart() {
         try {
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.sesame.restart"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.restart"))
         } catch (t: Throwable) {
             Log.printStackTrace(t)
         }
@@ -301,7 +301,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
 
     fun broadcastReloadConfig() {
         try {
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.sesame.reloadConfig"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.reloadConfig"))
         } catch (th: Throwable) {
             Log.i("view sendBroadcast reloadConfig err:")
             Log.printStackTrace(th)

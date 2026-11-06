@@ -143,7 +143,7 @@ class MiuixGroupFieldsActivity : MiuixBaseActivity() {
     private fun sendRestartIfNeeded() {
         if (!StringUtil.isEmpty(userId)) {
             try {
-                val intent = Intent("com.eg.android.AlipayGphone.sesame.restart")
+                val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
                 intent.putExtra("userId", userId)
                 sendBroadcast(intent)
             } catch (th: Throwable) {
@@ -229,7 +229,7 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
     val onExecute = remember {
         {
             try {
-                val intent = Intent("com.eg.android.AlipayGphone.sesame.execute")
+                val intent = Intent("com.eg.android.AlipayGphone.lovesky.execute")
                 intent.putExtra("group", group.getCode())
                 activity.sendBroadcast(intent)
                 ToastUtil.show(activity, "已发送执行请求：${group.getName()}")
