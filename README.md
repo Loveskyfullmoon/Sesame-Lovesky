@@ -44,7 +44,8 @@
 4. **修复若干历史问题**：native 库解压、日志分项开关失效、Android 15+ 目录写入兼容等；
 5. **升级构建与依赖链**：compileSdk 34→37、minSdk 21→26，AGP 9.2.1 / Gradle 9.4.1 / Kotlin 2.4.20，AndroidX 化；
 6. **重整日志体系**：结果类记录只写分类文件（森林 / 庄园 / 金豆 / 其他；物种归森林、新村与农场归庄园），运行日志只留流程并按模块打 tag（可按模块筛流程），失败应答按模块归入对应分类文件；
-7. **新增好友清理**：独立「好友」分组，可按「保护罩剩余时间 / 周末周偷取能量 / 好友总能量」自动删除好友，支持白名单、仅预演、待删除名单、每日上限与最少保留人数；删除路径与支付宝通讯录「删除好友」一致（`MobileRelationManageService.handleRelation`，`bizType=2`），不依赖未公开 RPC 字符串。
+7. **新增好友清理**：独立「好友」分组，可按「保护罩剩余时间 / 周末周偷取能量 / 好友总能量」自动删除好友，支持白名单、仅预演、待删除名单、每日上限与最少保留人数；删除路径与支付宝通讯录「删除好友」一致（`MobileRelationManageService.handleRelation`，`bizType=2`），不依赖未公开 RPC 字符串；
+8. **游戏任务自动抓包**：学习小程序游戏 `taskReport` 协议（gid/action/channel/version/appId），对可重放的游戏用模块自己的登录 + 上报流程自动完成；仅学习 `gamesapi2.aslk2018.com`，未知 host 跳过。
 
 ## 技术栈 / 使用的框架
 - **模块运行框架**: [libxposed](https://github.com/libxposed/api)（`io.github.libxposed:api`、`:service`，均 102.0.0）,由 [LSPosed](https://github.com/LSPosed/LSPosed) 等兼容框架加载
