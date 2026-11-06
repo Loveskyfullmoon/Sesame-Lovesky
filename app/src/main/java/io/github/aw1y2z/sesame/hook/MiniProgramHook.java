@@ -1,6 +1,7 @@
 package io.github.aw1y2z.sesame.hook;
 
 import io.github.aw1y2z.sesame.data.AppConfig;
+import io.github.aw1y2z.sesame.model.task.antGame.GameCaptureExtractor;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.XHelpers;
 import io.github.aw1y2z.sesame.util.compat.XC_MethodHook;
@@ -93,7 +94,7 @@ public final class MiniProgramHook {
     public static synchronized void install(ClassLoader classLoader, String processName) {
         sClassLoader = classLoader;
         sProcessName = processName == null ? "" : processName;
-        if (!miniDebugEnabled()) {
+        if (!captureEnabled()) {
             return;
         }
         tryHookMiniNetworkClass(MINI_RESP_CLASS);
@@ -225,7 +226,7 @@ public final class MiniProgramHook {
 
     /** 从 processAsyncRequest 的模型参数中提取游戏请求（先找完整 paramsJson，再按 url/body 拼装） */
     private static void logRequestFromModels(Object[] args) {
-        if (!miniDebugEnabled() || args == null) {
+        if (!captureEnabled() || args == null) {
             return;
         }
         List<String> strings = new ArrayList<>();
@@ -243,7 +244,9 @@ public final class MiniProgramHook {
                     JSONObject jo = new JSONObject(s);
                     String u = jo.optString("url");
                     if (u.length() > 0 && isGameApi(u)) {
-                        pendingMiniRequest(u, jo.optString("method", "GET"), jo.optString("data"));
+                        String data = jo.optString("data");
+                        pendingMiniRequest(u, jo.optString("method", "GET"), data);
+                        GameCaptureExtractor.learn(java.util.Collections.singletonList(u), data, strings);
                         return;
                     }
                 } catch (Throwable ignored) {
@@ -285,6 +288,7 @@ public final class MiniProgramHook {
         for (String url : candidates) {
             pendingMiniRequest(url, method, body);
         }
+        GameCaptureExtractor.learn(new ArrayList<>(candidates), body, strings);
     }
 
     /**
@@ -562,6 +566,16 @@ public final class MiniProgramHook {
     private static boolean miniDebugEnabled() {
         try {
             return AppConfig.INSTANCE.getEnableDebugLog();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 是否需要安装小程序网络 hook：抓包记录或「游戏任务自动抓包」任一开启 */
+    private static boolean captureEnabled() {
+        try {
+            return AppConfig.INSTANCE.getEnableDebugLog()
+                    || Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture());
         } catch (Throwable ignored) {
             return false;
         }

@@ -448,11 +448,11 @@ public class TaskAttemptPolicy {
             if (Status.hasFlagToday(flag)) {
                 return Outcome.TRIED_TODAY;
             }
-            // 底线：交易/支付类一次即**永久**拉黑（不进入"满 N 天解禁重试"的生命周期），绝不伪造
-            boolean blacklisted = autoBlackList(site, title, true);
+            // 交易/支付类不再特殊永久拉黑：统一走可解禁重试的自动黑名单生命周期
+            boolean blacklisted = autoBlackList(site, title);
             Status.flagToday(flag);
             log.accept("任务尝试⏭️交易/履约类[" + title + "]"
-                    + (blacklisted ? "#不申报，已永久拉黑" : "#不申报（自动黑名单列表未登记）"));
+                    + (blacklisted ? "#不申报，已交自动黑名单" : "#不申报（自动黑名单列表未登记）"));
             return Outcome.UNABLE;
         }
         // **同一天内**又见到它（上次已伪申报、这轮仍在待办）⇒ 兜底没写成 ⇒ 按自动黑名单规则停掉。
@@ -588,14 +588,6 @@ public class TaskAttemptPolicy {
 
     /** 按自动黑名单规则记账（{@link MessageUtil#MarkTaskBlackList} 会跳过用户手动加入的条目与白名单项） */
     private static boolean autoBlackList(Site site, String title) {
-        return autoBlackList(site, title, false);
-    }
-
-    /**
-     * @param permanent true=交易/支付类：立即**永久**拉黑、永不自动解禁
-     *                  （见 {@link MessageUtil#MarkTaskBlackListPermanent}）
-     */
-    private static boolean autoBlackList(Site site, String title, boolean permanent) {
         if (site == null || site.listField == null || site.listField.isEmpty()) {
             return false;
         }
@@ -604,11 +596,7 @@ public class TaskAttemptPolicy {
             Log.i(TAG, "自动拉黑列表未登记:" + site.listField);
             return false;
         }
-        if (permanent) {
-            MessageUtil.MarkTaskBlackListPermanent(target[0], site.listField, target[1], title);
-        } else {
-            MessageUtil.MarkTaskBlackList(target[0], site.listField, target[1], title);
-        }
+        MessageUtil.MarkTaskBlackList(target[0], site.listField, target[1], title);
         return true;
     }
 

@@ -1,5 +1,6 @@
 package io.github.aw1y2z.sesame.model.task.antForest;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -42,6 +43,7 @@ public final class FriendCleanup {
     private static final String STATE_LAST_WEEK = "lastWeekScanKey";
     private static final String STATE_DELETED_DATE = "deletedDate";
     private static final String STATE_DELETED_COUNT = "deletedCount";
+    private static final String STATE_PENDING = "pending";
 
     private static final int RESULT_SUCCESS = 100;
 
@@ -77,6 +79,10 @@ public final class FriendCleanup {
                 return;
             }
             boolean dailyCompleted = dailyDue;
+            if (!dryRun) {
+                // 关闭预演后旧名单立即失效，避免页面还显示已不准备删除的人
+                state.remove(STATE_PENDING);
+            }
 
             List<UserEntity> friends = new ArrayList<>();
             for (UserEntity user : UserIdMap.getUserEntityCollection()) {
@@ -118,6 +124,7 @@ public final class FriendCleanup {
                 Candidate candidate = new Candidate();
                 candidate.userId = userId;
                 candidate.name = StringUtil.isEmpty(friend.getShowName()) ? userId : friend.getShowName();
+                candidate.displayName = candidate.name + "（待删除）";
                 candidate.account = friend.getAccount();
                 candidate.watch = watch;
 
@@ -190,7 +197,15 @@ public final class FriendCleanup {
                     Log.forest("好友清理🧹……其余" + (candidates.size() - 50) + "人未逐条打印");
                     break;
                 }
-                Log.forest("好友清理🧹[" + c.name + "]#" + String.join("；", c.reasons));
+                Log.forest("好友清理🧹[" + (dryRun ? c.displayName : c.name) + "]#"
+                        + String.join("；", c.reasons));
+            }
+
+            // 预演时把名单落盘，供「待删除好友」页面查看；真正删除时清掉旧名单
+            if (dryRun) {
+                savePending(state, candidates);
+            } else {
+                state.remove(STATE_PENDING);
             }
 
             int deletedToday = today.equals(state.optString(STATE_DELETED_DATE, ""))
@@ -239,6 +254,25 @@ public final class FriendCleanup {
         } catch (Throwable t) {
             Log.err(TAG, "friendCleanup err:", t);
         }
+    }
+
+    private static void savePending(JSONObject state, List<Candidate> candidates) throws JSONException {
+        JSONArray array = new JSONArray();
+        long now = System.currentTimeMillis();
+        for (Candidate c : candidates) {
+            JSONObject item = new JSONObject();
+            item.put("userId", c.userId);
+            item.put("name", c.name);
+            item.put("displayName", c.displayName);
+            item.put("reasons", String.join("；", c.reasons));
+            item.put("totalEnergy", c.totalEnergy);
+            item.put("weekGet", c.weekGet);
+            item.put("shieldRemainMs", c.shieldRemainMs);
+            item.put("time", now);
+            array.put(item);
+        }
+        state.put(STATE_PENDING, array);
+        state.put("pendingTime", now);
     }
 
     private static void markScanned(JSONObject state, String selfId, String today,
@@ -368,6 +402,7 @@ public final class FriendCleanup {
     private static final class Candidate {
         String userId;
         String name;
+        String displayName;
         String account;
         FriendWatch watch;
         int totalEnergy = -1;

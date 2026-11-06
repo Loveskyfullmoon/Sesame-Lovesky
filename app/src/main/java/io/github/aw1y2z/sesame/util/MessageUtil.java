@@ -346,23 +346,12 @@ public class MessageUtil {
     private static final Map<String, Set<String>> PRESET_BLACKLIST = new LinkedHashMap<>();
 
     static {
-        PRESET_BLACKLIST.put("AntFarm|AntFarmDoFarmTaskList", setOf(
-                "线上支付", "用花呗完成一笔支付"));
+        // 支付/交易/履约类不再预置永久拉黑：任务会正常出现在列表里，
+        // 由 TaskAlternative 判定"不伪造申报"，再按可解禁重试的自动黑名单生命周期处理。
         PRESET_BLACKLIST.put("AntFarm|AntFarmDrawMachineTaskList", setOf(
-                "伸出援手 点亮希望", "消耗饲料换机会"));
-        PRESET_BLACKLIST.put("AntOrchard|AntOrchardTaskList", setOf(
-                "完成1笔旧衣回收", "完成1单手机数码回收"));
-        // 芝麻粒：仍预置拉黑的只剩真实交易/履约类（下单/租赁/订酒店/回收/雇佣/付钱/查车）
-        PRESET_BLACKLIST.put("AntMember|MemberCreditSesameTaskList", setOf(
-                "用额度免押金下单", "去租赁下单", "芝麻租赁下单得芝麻粒", "去飞猪订酒店",
-                "0.1元起租会员攒粒", "9.9元抢租3天大疆", "1分起囤神券茶咖美食", "完成旧衣回收得现金",
-                "去雇佣芝麻大表鸽", "送你10.6元支付红包", "一键查询爱车估值"));
+                "消耗饲料换机会"));
         PRESET_BLACKLIST.put("goldenbeans|GoldenBeansTaskList", setOf(
-                "GOLDEN_BEAN_TASK_XIANSHANGZHIFU", "GOLDEN_BEAN_TASK_YUEBAO", "TEST_PUSH_SUBSCRIBE"));
-        // 跳外部 App 的"真行为"任务：模块无法完成，且提交时服务端直接回 1009 风控
-        // （1009 会连累全部模块，只读查询也被拦），故直接预置拉黑
-        PRESET_BLACKLIST.put("AntMember|GoldTicketTaskList", setOf(
-                "为自己攒笔钱", "去体验余额宝自动攒", "设置股票快捷入口"));
+                "TEST_PUSH_SUBSCRIBE"));
     }
 
     private static Set<String> setOf(String... items) {
@@ -584,30 +573,14 @@ public class MessageUtil {
 
     public static void MarkTaskBlackList(String ModelFieldsType, String listTitle, String TaskListName, String taskTitle) {
         // 延迟拉黑：处于捕获模式时先入缓冲，由调用方在列表核对后决定落盘/丢弃
-        if (deferBlackList(() -> doMarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle, false))) {
+        if (deferBlackList(() -> doMarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle))) {
             return;
         }
-        doMarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle, false);
-    }
-
-    /**
-     * 【底线】交易/支付类任务：**立即永久拉黑、永不自动解禁**。
-     *
-     * <p>这类任务只能靠真实交易完成，伪申报会被服务端判风险操作（1009 风控），必须一次拦死：
-     * 不能写 {@code blackDay=今天}——那会进入"满 {@link #BLACKLIST_RETRY_DAYS} 天自动解禁重试"的
-     * 生命周期（要循环 {@link #BLACKLIST_MAX_RETRY} 次、约 9 天才变永久），期间任务会反复回到待办；
-     * 这里直接写 {@link #AutoBlackRecord#PERMANENT}，{@link #sweepExpiredBlackList} 永不解禁。
-     *
-     * <p>**不走延迟拉黑缓冲**：缓冲的用途是"等任务列表核对后再决定是否拉黑"，
-     * 而交易/支付类没有可核对的成功路径（绝不允许被伪申报做成）。
-     */
-    public static void MarkTaskBlackListPermanent(String ModelFieldsType, String listTitle, String TaskListName,
-                                                  String taskTitle) {
-        doMarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle, true);
+        doMarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle);
     }
 
     private static void doMarkTaskBlackList(String ModelFieldsType, String listTitle, String TaskListName,
-                                            String taskTitle, boolean permanent) {
+                                            String taskTitle) {
         ConfigV2 config = ConfigV2.INSTANCE;
         ModelFields TaskModelFields = config.getModelFieldsMap().get(ModelFieldsType);
         if (TaskModelFields == null) {
@@ -630,16 +603,10 @@ public class MessageUtil {
             TaskSelectModelField.add(taskTitle, 0); // 数组类型忽略count，传0
         }
         if (ConfigV2.save(UserIdMap.getCurrentUid(), false)) {
-            Log.record((permanent ? "自动拉黑🔒永久" : "自动拉黑🏴") + "在[" + TaskListName + "]中添加[" + taskTitle
-                    + "]黑名单:" + TaskSelectModelField.getValue()
-                    + (permanent ? "#交易/支付类，永不自动解禁" : ""));
+            Log.record("自动拉黑🏴在[" + TaskListName + "]中添加[" + taskTitle
+                    + "]黑名单:" + TaskSelectModelField.getValue());
             // 记录拉黑日期，供"超期自动解禁重试"使用（只记自动项，用户手动加的不会被解禁）
-            if (permanent) {
-                // 交易/支付类：一次即永久，绝不进入"解禁重试"生命周期
-                recordAutoBlackPermanent(ModelFieldsType, listTitle, taskTitle);
-            } else {
-                recordAutoBlack(ModelFieldsType, listTitle, taskTitle);
-            }
+            recordAutoBlack(ModelFieldsType, listTitle, taskTitle);
         } else {
             Log.record("添加" + TaskListName + "黑名单失败：" + taskTitle);
         }
@@ -835,7 +802,7 @@ public class MessageUtil {
     public static final int AUTO_BLACK_NONE = 0;
     /** {@link #autoBlackState} 取值：自动拉黑中（会随"满 N 天解禁重试"变化） */
     public static final int AUTO_BLACK_TRACKED = 1;
-    /** {@link #autoBlackState} 取值：自动拉黑且永不自动解禁（交易/支付类） */
+    /** {@link #autoBlackState} 取值：自动拉黑且永不自动解禁（解禁重试次数用尽） */
     public static final int AUTO_BLACK_PERMANENT = 2;
 
     /**
@@ -868,7 +835,7 @@ public class MessageUtil {
     public static final int ORIGIN_PRESET = 1;
     /** {@link #blackListOrigin} 取值：自动拉黑（会随"满 N 天解禁重试"变化） */
     public static final int ORIGIN_AUTO = 2;
-    /** {@link #blackListOrigin} 取值：自动拉黑且永不自动解禁（交易/支付类） */
+    /** {@link #blackListOrigin} 取值：自动拉黑且永不自动解禁（解禁重试次数用尽） */
     public static final int ORIGIN_AUTO_PERMANENT = 3;
 
     /**
@@ -973,26 +940,6 @@ public class MessageUtil {
             } else {
                 record.blackDay = todayIndex();
             }
-            AutoBlackListMap.put(key, record.format());
-            AutoBlackListMap.save();
-        } catch (Throwable t) {
-            Log.printStackTrace(TAG, t);
-        }
-    }
-
-    /**
-     * 交易/支付类专用：直接记 {@link AutoBlackRecord#PERMANENT}，永不自动解禁。
-     * <p>{@code retry} 一并置为 {@link #BLACKLIST_MAX_RETRY}，即使日后被别的路径按常规拉黑也不会被解禁。
-     */
-    private static void recordAutoBlackPermanent(String module, String listTitle, String taskTitle) {
-        try {
-            String key = autoBlackKey(module, listTitle, taskTitle);
-            AutoBlackListMap.ensureLoaded();
-            AutoBlackRecord record = new AutoBlackRecord();
-            record.hits = 0;
-            record.lastDay = todayIndex();
-            record.retry = BLACKLIST_MAX_RETRY;
-            record.blackDay = AutoBlackRecord.PERMANENT;
             AutoBlackListMap.put(key, record.format());
             AutoBlackListMap.save();
         } catch (Throwable t) {

@@ -426,7 +426,7 @@ fun HomeTab(activity: MiuixMainActivity) {
     val version = ViewAppInfo.getAppVersion()
 
     Text(
-        text = "Sesame-M",
+        text = "Sesame-Lovesky",
         fontSize = 32.sp,
         fontWeight = FontWeight.Bold,
         color = MiuixTheme.colorScheme.onBackground,
@@ -861,6 +861,13 @@ fun ConfigTab(activity: MiuixMainActivity) {
             closeCaptchaDialog = it
             activity.broadcastReloadConfig()
         }
+        var gameAutoCapture by remember { mutableStateOf(AppConfig.INSTANCE.gameAutoCapture ?: true) }
+        BooleanSwitch("游戏任务自动抓包", gameAutoCapture, summary = "学习游戏上报协议，自动完成可重放的游戏任务") {
+            AppConfig.INSTANCE.gameAutoCapture = it
+            AppConfig.save()
+            gameAutoCapture = it
+            activity.broadcastReloadConfig()
+        }
     }
     Spacer(Modifier.height(16.dp))
 }
@@ -882,6 +889,10 @@ fun SettingsTab(activity: MiuixMainActivity) {
         ArrowPreference(
             title = "好友统计",
             onClick = { context.startActivity(Intent(context, MiuixFriendStatsActivity::class.java)) }
+        )
+        ArrowPreference(
+            title = "待删除好友",
+            onClick = { context.startActivity(Intent(context, MiuixFriendCleanupActivity::class.java)) }
         )
         ArrowPreference(
             title = "扩展功能",

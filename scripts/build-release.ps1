@@ -1,6 +1,6 @@
 param(
-    [string]$Version = "1.5.3-friendcleanup",
-    [int]$VersionCode = 2026110601,
+    [string]$Version = "1.0.0",
+    [int]$VersionCode = 2026110701,
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$AndroidHome = $env:ANDROID_HOME,
     [string]$GradleBin = "",
@@ -68,12 +68,12 @@ Write-Host ""
 & $gradle --no-daemon --console=plain ":app:assembleNormalRelease" "-Pversion=$Version" "-PversionCode=$VersionCode"
 if ($LASTEXITCODE -ne 0) { throw "Gradle build failed with exit code $LASTEXITCODE" }
 
-$unsigned = Join-Path $repo ("app\build\outputs\apk\normal\release\Sesame-M-Normal-universal-" + $Version + ".apk")
+$unsigned = Join-Path $repo ("app\build\outputs\apk\normal\release\Sesame-Lovesky-Normal-universal-" + $Version + ".apk")
 if (-not (Test-Path $unsigned)) { throw "Unsigned APK not found: $unsigned" }
 
 $dist = Join-Path $repo "dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
-$out = Join-Path $dist ("Sesame-M-" + $Version + ".apk")
+$out = Join-Path $dist ("Sesame-Lovesky-" + $Version + ".apk")
 
 if ($SkipSign) {
     Copy-Item $unsigned $out -Force

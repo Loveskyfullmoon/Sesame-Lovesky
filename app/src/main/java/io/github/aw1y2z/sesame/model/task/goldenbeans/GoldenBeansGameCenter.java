@@ -9,6 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.aw1y2z.sesame.model.task.antGame.GameSpec;
+import io.github.aw1y2z.sesame.model.task.antGame.GameSpecPlayer;
+import io.github.aw1y2z.sesame.model.task.antGame.GameSpecStore;
 import io.github.aw1y2z.sesame.model.task.antGame.GameTask;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.Status;
@@ -83,7 +86,8 @@ public final class GoldenBeansGameCenter {
                         continue;
                     }
                     if ((item.hasPendingReward() || remainingDraws > 0)
-                            && GameTask.matchAppId(item.appId) != null
+                            && (GameTask.matchAppId(item.appId) != null
+                                || GameSpecStore.matchAppId(item.appId) != null)
                             && !failed.contains(item.key())
                             && !attempted.contains(item.key() + ":" + remainingDraws)) {
                         candidate = item;
@@ -102,19 +106,24 @@ public final class GoldenBeansGameCenter {
 
                 attempted.add(candidate.key() + ":" + remainingDraws);
                 GameTask gameTask = GameTask.matchAppId(candidate.appId);
-                if (gameTask == null) {
+                GameSpec gameSpec = gameTask == null ? GameSpecStore.matchAppId(candidate.appId) : null;
+                if (gameTask == null && gameSpec == null) {
                     continue;
                 }
                 int remaining = Math.max(candidate.remainingRewards(), remainingDraws);
-                Log.goldenBeans("金豆乐园🎮游玩[" + gameTask.getTitle() + "]#目标[" + remaining + "]");
+                String gameTitle = gameTask != null ? gameTask.getTitle()
+                        : (gameSpec.title == null || gameSpec.title.isEmpty() ? gameSpec.gid : gameSpec.title);
+                Log.goldenBeans("金豆乐园🎮游玩[" + gameTitle + "]#目标[" + remaining + "]");
                 GoldenBeansSupport.pause(interval);
                 // 金豆乐园场景必须使用专用上报渠道 "goldenbean"，
                 // 否则游戏服会接受上报（code=1）但支付宝侧权益不推进，表现为"砸蛋/游戏任务无效"
-                int successes = gameTask.reportSync("金豆乐园:" + gameTask.getTitle(), remaining,
-                        goldenbeansRpcCall.GAME_CHANNEL);
+                int successes = gameTask != null
+                        ? gameTask.reportSync("金豆乐园:" + gameTitle, remaining, goldenbeansRpcCall.GAME_CHANNEL)
+                        : GameSpecPlayer.reportSync(gameSpec, "金豆乐园:" + gameTitle, remaining,
+                                goldenbeansRpcCall.GAME_CHANNEL);
                 if (successes <= 0) {
                     failed.add(candidate.key());
-                    Log.record("金豆乐园⚠️[" + gameTask.getTitle() + "]上报失败#本轮跳过该游戏");
+                    Log.record("金豆乐园⚠️[" + gameTitle + "]上报失败#本轮跳过该游戏");
                     continue;
                 }
 

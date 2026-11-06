@@ -521,13 +521,13 @@ public class AntOrchard extends ModelTask {
                     if (AntOrchardTaskList.getValue().contains(title)) {
                         continue;
                     }
-                    // 底线：交易/支付/充值类一律不申报、一次即永久拉黑，绝不伪造
+                    // 底线：交易/支付/充值类一律不申报、不伪造申报，统一交自动黑名单
                     if (TaskAlternative.isTransactionTask(taskType)
                             || TaskAlternative.isTransactionTask(groupId)
                             || TaskAlternative.isTransactionTask(sceneCode)) {
-                        MessageUtil.MarkTaskBlackListPermanent("AntOrchard", "AntOrchardTaskList",
+                        MessageUtil.MarkTaskBlackList("AntOrchard", "AntOrchardTaskList",
                                 "农场乐园限定任务", title);
-                        Log.farm("农场乐园⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
+                        Log.farm("农场乐园⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
                         continue;
                     }
 
@@ -767,8 +767,7 @@ public class AntOrchard extends ModelTask {
             //初始化AntOrchardTaskListMap
             AntOrchardTaskListMap.load();
             // 1. 定义黑名单（需要添加的任务）和白名单（需要移除的任务）
-            // 注：浏览/外跳类、下载APP类不再预置拉黑，交由自动拉黑机制判定；
-            // 需真实完成或存在风险的（旧衣回收、数码回收）保留
+            // 注：浏览/外跳类、下载APP类、交易/回收类都不再预置拉黑，交由自动拉黑机制判定
             // 预置黑名单登记在 MessageUtil（单一真相，配置页据此标注"默认"）
             Set<String> blackList = MessageUtil.presetBlackList("AntOrchard", "AntOrchardTaskList");
             // 可继续添加更多黑名单任务
@@ -1399,9 +1398,9 @@ public class AntOrchard extends ModelTask {
                     // ORCHARD_NCLY_CHARGE1_XDDQ 这类"充值"任务正是靠这两个键识别的）。
                     if (TaskAlternative.isTransactionTask(jo.optString("taskId"))
                             || TaskAlternative.isTransactionTask(groupId)) {
-                        MessageUtil.MarkTaskBlackListPermanent("AntOrchard", "AntOrchardTaskList",
+                        MessageUtil.MarkTaskBlackList("AntOrchard", "AntOrchardTaskList",
                                 "农场肥料任务", title);
-                        Log.farm("肥料任务⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
+                        Log.farm("肥料任务⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
                         continue;
                     }
                     // 本日已按列表核对通过：不再重复上报（省一轮全量重做）。

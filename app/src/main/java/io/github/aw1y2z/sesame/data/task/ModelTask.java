@@ -166,6 +166,11 @@ public abstract class ModelTask extends Model {
         return startTask(false);
     }
 
+    /** 本模型当前是否有一轮正在执行（好友清理等后置任务据此等待森林跑完） */
+    public boolean isRunning() {
+        return running.get();
+    }
+
     /**
      * 启动一轮。不加 {@code synchronized}：互斥由 {@code running} 执行槽（CAS）保证，被挡住的只是执行
      * 线程自己，不像实例锁那样把整轮时间压给 {@link #stopTask()} 的调用方（宿主 onDestroy 在主线程）。

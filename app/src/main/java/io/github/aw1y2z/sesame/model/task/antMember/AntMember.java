@@ -323,7 +323,7 @@ public class AntMember extends BaseAntMember {
             }
             //初始化MemberCreditSesameTaskListMap
             MemberCreditSesameTaskListMap.load();
-            // 只预置拉黑真实交易/履约类（下单/租赁/订酒店/回收/雇佣/付钱/查车）：没真做就申报"完成"属虚假履约，有风控风险
+            // 交易/履约类不再预置永久拉黑；没真做也不会伪造申报，统一走自动黑名单生命周期
             // 其余任务类型交给任务循环自动完成；预置集登记在 MessageUtil（单一真相，配置页据此标注"默认"）
             blackList = MessageUtil.presetBlackList("AntMember", "MemberCreditSesameTaskList");
             // 可继续添加更多黑名单任务
@@ -1521,7 +1521,7 @@ public class AntMember extends BaseAntMember {
             if (AntMemberTaskList.getValue().contains(subTitle)) {
                 return;
             }
-            // 底线：交易/支付类任务一律不申报、一次即永久拉黑（不进"满 N 天解禁重试"生命周期）。
+            // 底线：交易/支付类任务一律不申报、不伪造申报，统一走可解禁重试的自动黑名单。
             // 本调用点的 TaskAttemptPolicy.Site 未带 bizKey/listField，handle 顶部那条通用判定到不了这里，
             // 故在此显式拦；bizKey 取值与 attemptDoTask 伪申报时一致。
             String txBizKey = taskObj.optString("bizKey", "").trim();
@@ -1529,8 +1529,8 @@ public class AntMember extends BaseAntMember {
                 txBizKey = taskId;
             }
             if (TaskAlternative.isTransactionTask(txBizKey)) {
-                MessageUtil.MarkTaskBlackListPermanent("AntMember", "AntMemberTaskList", "会员任务", subTitle);
-                Log.other("游戏中心⏭️交易/履约类[" + subTitle + "]#不申报，已永久拉黑");
+                MessageUtil.MarkTaskBlackList("AntMember", "AntMemberTaskList", "会员任务", subTitle);
+                Log.other("游戏中心⏭️交易/履约类[" + subTitle + "]#不申报，已交自动黑名单");
                 return;
             }
             // 任务未完成且需要报名（needSignUp 可能缺字段，用 optBoolean 避免整条任务被异常打断）
@@ -2270,9 +2270,9 @@ public class AntMember extends BaseAntMember {
             JSONObject pushJo = new JSONObject(AntMemberRpcCall.finishSesameTask(recordId, ""));
             TimeUtil.sleep(500);
             if ("ILLEGAL_ARGUMENT".equals(pushJo.optString("resultCode"))) {
-                // 真实跳转类任务不可能自动完成，服务端固定拒 push：一次即永久拉黑，该错误不再打印
+                // 真实跳转类任务不可能自动完成，服务端固定拒 push：交自动黑名单，该错误不再打印
                 if (AutoMemberCreditSesameTaskList.getValue()) {
-                    MessageUtil.MarkTaskBlackListPermanent("AntMember", "MemberCreditSesameTaskList", "芝麻粒任务", taskTitle);
+                    MessageUtil.MarkTaskBlackList("AntMember", "MemberCreditSesameTaskList", "芝麻粒任务", taskTitle);
                     Log.other("芝麻信用💳[" + taskTitle + "]#真实跳转类，无法自动完成，已加入永久黑名单");
                 } else {
                     Log.other("芝麻信用💳[" + taskTitle + "]#真实跳转类，无法自动完成");

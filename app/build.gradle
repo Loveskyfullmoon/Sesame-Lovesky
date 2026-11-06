@@ -58,7 +58,7 @@ android {
         compose = true
     }
     ext {
-        applicationName = "Sesame-M"
+        applicationName = "Sesame-Lovesky"
         applicationType = "Normal"
     }
     flavorDimensions.add("default")
@@ -105,7 +105,7 @@ androidComponents {
                     abiTag = "-" + f.getIdentifier()
                 }
             }
-            output.outputFileName.set("Sesame-M-Normal${abiTag}-${project.appVersion}.apk")
+            output.outputFileName.set("Sesame-Lovesky-Normal${abiTag}-${project.appVersion}.apk")
         }
     }
 }

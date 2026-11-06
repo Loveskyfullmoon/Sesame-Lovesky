@@ -380,6 +380,10 @@ public class FileUtil {
     public static File getFriendIdMapFile(String userId) {
         return getFile(getUserDataDirectoryFile(userId), "friend.json");
     }
+
+    public static File getGameSpecsFile(String userId) {
+        return getFile(getUserDataDirectoryFile(userId), "gameSpecs.json");
+    }
     
     public static File runtimeInfoFile(String userId) {
         return ensureFileExists(getFile(getUserDataDirectoryFile(userId), "runtimeInfo.json"));

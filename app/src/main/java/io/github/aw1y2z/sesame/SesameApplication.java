@@ -1,6 +1,7 @@
 package io.github.aw1y2z.sesame;
 
 import android.app.Application;
+import android.content.Context;
 
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
@@ -16,9 +17,16 @@ import io.github.aw1y2z.sesame.data.ViewAppInfo;
  */
 public class SesameApplication extends Application implements XposedServiceHelper.OnServiceListener {
 
+    private static volatile Context appContext;
+
+    public static Context getContext() {
+        return appContext;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        appContext = getApplicationContext();
         XposedServiceHelper.registerListener(this);
     }
 

@@ -39,6 +39,7 @@ public class AppConfig {
     private Boolean enableFarmLog = true;
     private Boolean enableOtherLog = true;
     private Boolean enableDebugLog = false;
+    private Boolean gameAutoCapture = true;
     private Boolean enableViewErrorLog = true;
     private Boolean enableViewRuntimeLog = true;
     private Boolean logViewByRun = false;
@@ -137,6 +138,9 @@ public class AppConfig {
 
     public Boolean getEnableDebugLog() { return enableDebugLog; }
     public void setEnableDebugLog(Boolean value) { enableDebugLog = value; }
+
+    public Boolean getGameAutoCapture() { return gameAutoCapture; }
+    public void setGameAutoCapture(Boolean value) { gameAutoCapture = value; }
 
     public Boolean getEnableViewErrorLog() { return enableViewErrorLog; }
     public void setEnableViewErrorLog(Boolean value) { enableViewErrorLog = value; }

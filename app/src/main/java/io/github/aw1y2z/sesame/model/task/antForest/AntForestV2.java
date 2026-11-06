@@ -191,19 +191,6 @@ public class AntForestV2 extends ModelTask {
     private IntegerModelField retryInterval;
     private SelectModelField dontCollectList;
 
-    // 好友清理：按保护罩剩余时间 / 周偷取能量 / 好友总能量删除好友
-    private BooleanModelField deleteFriendEnable;
-    private BooleanModelField deleteFriendDryRun;
-    private BooleanModelField deleteFriendShieldEnable;
-    private IntegerModelField deleteFriendShieldHours;
-    private BooleanModelField deleteFriendWeekEnable;
-    private IntegerModelField deleteFriendWeekEnergy;
-    private BooleanModelField deleteFriendTotalEnable;
-    private IntegerModelField deleteFriendTotalEnergy;
-    private SelectModelField deleteFriendWhiteList;
-    private IntegerModelField deleteFriendMaxPerDay;
-    private IntegerModelField deleteFriendKeepMin;
-
     private BooleanModelField drawGameCenterAward;
     private BooleanModelField teamPriority;
     private ChoiceModelField CollectSelfEnergyType;
@@ -326,17 +313,6 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(collectEnergy = new BooleanModelField("collectEnergy", "收集能量", false));
         modelFields.addField(teamPriority = new BooleanModelField("teamPriority", "组队收集能量优先", false));
         modelFields.addField(dontCollectList = new SelectModelField("dontCollectList", "不收取能量列表", new LinkedHashSet<>(), AlipayUser::getList));
-        modelFields.addField(deleteFriendEnable = new BooleanModelField("deleteFriendEnable", "好友清理 | 开启", false));
-        modelFields.addField(deleteFriendDryRun = new BooleanModelField("deleteFriendDryRun", "好友清理 | 仅预演(不删除)", true).setDependsOn("deleteFriendEnable"));
-        modelFields.addField(deleteFriendShieldEnable = new BooleanModelField("deleteFriendShieldEnable", "好友清理 | 保护罩剩余超时", false).setDependsOn("deleteFriendEnable"));
-        modelFields.addField(deleteFriendShieldHours = new IntegerModelField("deleteFriendShieldHours", "好友清理 | 保护罩剩余超过(小时)", 24, 1, 168).setDependsOn("deleteFriendShieldEnable"));
-        modelFields.addField(deleteFriendWeekEnable = new BooleanModelField("deleteFriendWeekEnable", "好友清理 | 周末周偷取过低", false).setDependsOn("deleteFriendEnable"));
-        modelFields.addField(deleteFriendWeekEnergy = new IntegerModelField("deleteFriendWeekEnergy", "好友清理 | 周偷取少于(g)", 10, 0, 100000).setDependsOn("deleteFriendWeekEnable"));
-        modelFields.addField(deleteFriendTotalEnable = new BooleanModelField("deleteFriendTotalEnable", "好友清理 | 好友总能量过低", false).setDependsOn("deleteFriendEnable"));
-        modelFields.addField(deleteFriendTotalEnergy = new IntegerModelField("deleteFriendTotalEnergy", "好友清理 | 好友总能量少于(g)", 1000, 0, 10000000).setDependsOn("deleteFriendTotalEnable"));
-        modelFields.addField(deleteFriendWhiteList = new SelectModelField("deleteFriendWhiteList", "好友清理 | 白名单", new LinkedHashSet<>(), AlipayUser::getList).setDependsOn("deleteFriendEnable"));
-        modelFields.addField(deleteFriendMaxPerDay = new IntegerModelField("deleteFriendMaxPerDay", "好友清理 | 每日最多删除(0不限)", 3, 0, 100).setDependsOn("deleteFriendEnable"));
-        modelFields.addField(deleteFriendKeepMin = new IntegerModelField("deleteFriendKeepMin", "好友清理 | 至少保留好友数", 20, 0, 10000).setDependsOn("deleteFriendEnable"));
         modelFields.addField(batchRobEnergy = new BooleanModelField("batchRobEnergy", "一键收取", false));
         modelFields.addField(CollectSelfEnergyType = new ChoiceModelField("CollectSelfEnergyType", "收单个能量球 | " + "方式", CollectSelfType.ALL, CollectSelfType.nickNames));
         modelFields.addField(CollectSelfEnergyThreshold = new IntegerModelField("CollectSelfEnergyThreshold", "收单个能量球阈值(0不限制)", 0, 0, 10000));
@@ -438,6 +414,11 @@ public class AntForestV2 extends ModelTask {
     @Override
     public Boolean isSync() {
         return true;
+    }
+
+    /** 好友清理的周条件需要本周确实开启过收取；由独立好友模型读取 */
+    public boolean isCollectEnergyEnabled() {
+        return collectEnergy != null && collectEnergy.getValue();
     }
 
     @Override
@@ -839,8 +820,6 @@ public class AntForestV2 extends ModelTask {
                 FriendWatch.markWeekActive();
             }
             FriendWatch.save();
-            // 好友清理放在异步收取全部结束、周统计落盘之后，保证周偷取/总能量口径完整
-            runFriendCleanup();
             // 组队优先：本轮结束切回个人模式（放在倍卡/校准之后，避免它们落到个人版）
             if (prioritySwitchedToTeam) {
                 if (updateUserConfiginTeam(false)) {
@@ -1158,66 +1137,6 @@ public class AntForestV2 extends ModelTask {
             Log.printStackTrace(t);
         }
         return userHomeObject;
-    }
-
-    /**
-     * 好友保护罩剩余毫秒数：>0 保护中，0 无保护罩，-1 查询失败。
-     * <p>以好友主页返回的服务器时间 now 为基准，避免本机时间偏差导致误判。
-     */
-    private long queryFriendShieldRemainMs(String userId) {
-        try {
-            JSONObject home = queryFriendHome(userId);
-            if (home == null) {
-                return -1;
-            }
-            if (!"SUCCESS".equalsIgnoreCase(home.optString("resultCode", ""))) {
-                return -1;
-            }
-            long serverNow = home.optLong("now", System.currentTimeMillis());
-            JSONArray props = home.optJSONArray("usingUserPropsNew");
-            if (props == null) {
-                props = home.optJSONArray("usingUserProps");
-            }
-            if (props == null) {
-                return 0;
-            }
-            long maxEndTime = 0;
-            for (int i = 0; i < props.length(); i++) {
-                JSONObject prop = props.optJSONObject(i);
-                if (prop == null || !"shield".equals(prop.optString("propGroup"))) {
-                    continue;
-                }
-                maxEndTime = Math.max(maxEndTime, prop.optLong("endTime", 0));
-            }
-            return maxEndTime > serverNow ? maxEndTime - serverNow : 0;
-        } catch (Throwable t) {
-            Log.err(TAG, "queryFriendShieldRemainMs err:", t);
-            return -1;
-        }
-    }
-
-    private void runFriendCleanup() {
-        if (deleteFriendEnable == null || !deleteFriendEnable.getValue()) {
-            return;
-        }
-        try {
-            FriendCleanup.run(
-                    deleteFriendDryRun.getValue(),
-                    deleteFriendShieldEnable.getValue(),
-                    deleteFriendShieldHours.getValue(),
-                    // 本周没有开启收取时，weekGet 是残缺数据，不据此删人
-                    deleteFriendWeekEnable.getValue() && collectEnergy.getValue(),
-                    deleteFriendWeekEnergy.getValue(),
-                    deleteFriendTotalEnable.getValue(),
-                    deleteFriendTotalEnergy.getValue(),
-                    deleteFriendWhiteList.getValue(),
-                    deleteFriendMaxPerDay.getValue(),
-                    deleteFriendKeepMin.getValue(),
-                    this::queryFriendShieldRemainMs
-            );
-        } catch (Throwable t) {
-            Log.err(TAG, "runFriendCleanup err:", t);
-        }
     }
 
     private JSONObject collectSelfEnergy() {
@@ -3634,16 +3553,16 @@ public class AntForestV2 extends ModelTask {
                     if (AntForestVitalityTaskList.getValue().contains(title)) {
                         continue;
                     }
-                    // 底线：交易/支付/充值类一律不申报、一次即永久拉黑，绝不伪造。
+                    // 底线：交易/支付/充值类一律不申报、不伪造申报，统一交自动黑名单。
                     // 必须同时查 groupId：充值类的 taskType 常无关键词，判据在 groupId（cz=充值）
                     if (TaskAlternative.isTransactionTask(taskType)
                             || TaskAlternative.isTransactionTask(groupId)
                             || TaskAlternative.isTransactionTask(sceneCode)) {
                         // 同一轮只拉一次：该分支不做去重的话，多轮重拉会把同一批任务反复写盘并刷屏
                         if (attempted.add(blackTaskKey(title))) {
-                            MessageUtil.MarkTaskBlackListPermanent("AntForestV2", "AntForestVitalityTaskList",
+                            MessageUtil.MarkTaskBlackList("AntForestV2", "AntForestVitalityTaskList",
                                     "森林乐园限定任务", blackTaskKey(title));
-                            Log.forest("森林乐园⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
+                            Log.forest("森林乐园⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
                         }
                         continue;
                     }
@@ -4923,9 +4842,9 @@ public class AntForestV2 extends ModelTask {
             TimeUtil.sleep(TimeUnit.SECONDS.toMillis(seconds));
             // 交易/履约类：不申报（伪申报会被服务端判风险），直接交自动黑名单
             if (TaskAlternative.isTransactionTask(taskType)) {
-                // 底线：交易/支付类一次即永久拉黑，绝不伪造
-                Log.forest("新版保护地🌲⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
-                MessageUtil.MarkTaskBlackListPermanent("AntForestV2", "MonopolyTaskList", "新版保护地任务",
+                // 底线：交易/支付类不伪造申报，统一交自动黑名单
+                Log.forest("新版保护地🌲⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
+                MessageUtil.MarkTaskBlackList("AntForestV2", "MonopolyTaskList", "新版保护地任务",
                         blackTaskKey(title));
                 return false;
             }

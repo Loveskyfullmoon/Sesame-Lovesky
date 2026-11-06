@@ -1287,9 +1287,13 @@ public class ApplicationHook extends XposedModule {
                             // 「抓包记录」开关即时装卸钩子（原来只在 initHandler 判定，改了必须重启进程才生效）
                             if (AppConfig.INSTANCE.getEnableDebugLog()) {
                                 installRpcRecordHook();
-                                MiniProgramHook.install(classLoader, processName);
                             } else {
                                 uninstallRpcRecordHook();
+                            }
+                            if (AppConfig.INSTANCE.getEnableDebugLog()
+                                    || Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture())) {
+                                MiniProgramHook.install(classLoader, processName);
+                            } else {
                                 MiniProgramHook.uninstall();
                             }
                             Log.i(TAG, "reload AppConfig from UI");

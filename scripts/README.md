@@ -6,13 +6,13 @@
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 ```
 
-默认输出：`dist\Sesame-M-1.5.3-friendcleanup.apk`（已签名）。
+默认输出：`dist\Sesame-Lovesky-1.0.0.apk`（已签名）。
 
 指定版本号：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
-  -Version "1.5.3-friendcleanup" -VersionCode 2026110601
+  -Version "1.0.0" -VersionCode 2026110701
 ```
 
 ## 环境

@@ -1,0 +1,176 @@
+package io.github.aw1y2z.sesame.model.task.friend;
+
+import android.content.Context;
+import android.content.Intent;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.LinkedHashSet;
+
+import io.github.aw1y2z.sesame.SesameApplication;
+import io.github.aw1y2z.sesame.data.Model;
+import io.github.aw1y2z.sesame.data.ModelFields;
+import io.github.aw1y2z.sesame.data.ModelGroup;
+import io.github.aw1y2z.sesame.data.RuntimeInfo;
+import io.github.aw1y2z.sesame.data.modelFieldExt.BooleanModelField;
+import io.github.aw1y2z.sesame.data.modelFieldExt.EmptyModelField;
+import io.github.aw1y2z.sesame.data.modelFieldExt.IntegerModelField;
+import io.github.aw1y2z.sesame.data.modelFieldExt.SelectModelField;
+import io.github.aw1y2z.sesame.data.task.ModelTask;
+import io.github.aw1y2z.sesame.entity.AlipayUser;
+import io.github.aw1y2z.sesame.model.task.antForest.AntForestV2;
+import io.github.aw1y2z.sesame.model.task.antForest.AntForestRpcCall;
+import io.github.aw1y2z.sesame.model.task.antForest.FriendCleanup;
+import io.github.aw1y2z.sesame.util.Log;
+import io.github.aw1y2z.sesame.util.TimeUtil;
+
+/**
+ * 独立的好友设置分组：按保护罩剩余时间 / 周偷取能量 / 好友总能量删除好友。
+ *
+ * <p>排在森林模块之后启动；run() 会先等森林任务结束（异步收取完成后才落周统计），
+ * 再交给 {@link FriendCleanup} 做扫描与删除。
+ */
+public class FriendCleanupModel extends ModelTask {
+
+    private static final String TAG = "FriendCleanupModel";
+
+    private BooleanModelField dryRun;
+    private BooleanModelField shieldEnable;
+    private IntegerModelField shieldHours;
+    private BooleanModelField weekEnable;
+    private IntegerModelField weekEnergy;
+    private BooleanModelField totalEnable;
+    private IntegerModelField totalEnergy;
+    private SelectModelField whiteList;
+    private IntegerModelField maxPerDay;
+    private IntegerModelField keepMin;
+
+    @Override
+    public String getName() {
+        return "好友清理";
+    }
+
+    @Override
+    public ModelGroup getGroup() {
+        return ModelGroup.FRIEND;
+    }
+
+    @Override
+    public ModelFields getFields() {
+        ModelFields modelFields = new ModelFields();
+        modelFields.addField(dryRun = new BooleanModelField("dryRun", "仅预演(不删除)", true));
+        modelFields.addField(shieldEnable = new BooleanModelField("shieldEnable", "保护罩剩余超时", false));
+        modelFields.addField(shieldHours = new IntegerModelField("shieldHours", "保护罩剩余超过(小时)", 24, 1, 168).setDependsOn("shieldEnable"));
+        modelFields.addField(weekEnable = new BooleanModelField("weekEnable", "周末周偷取过低", false));
+        modelFields.addField(weekEnergy = new IntegerModelField("weekEnergy", "周偷取少于(g)", 10, 0, 100000).setDependsOn("weekEnable"));
+        modelFields.addField(totalEnable = new BooleanModelField("totalEnable", "好友总能量过低", false));
+        modelFields.addField(totalEnergy = new IntegerModelField("totalEnergy", "好友总能量少于(g)", 1000, 0, 10000000).setDependsOn("totalEnable"));
+        modelFields.addField(whiteList = new SelectModelField("whiteList", "白名单", new LinkedHashSet<>(), AlipayUser::getList));
+        modelFields.addField(maxPerDay = new IntegerModelField("maxPerDay", "每日最多删除(0不限)", 3, 0, 100));
+        modelFields.addField(keepMin = new IntegerModelField("keepMin", "至少保留好友数", 20, 0, 10000));
+        modelFields.addField(new EmptyModelField("viewPendingList", "查看待删除名单", this::openPendingList));
+        return modelFields;
+    }
+
+    @Override
+    public Boolean check() {
+        if (RuntimeInfo.getInstance().getLong(RuntimeInfo.RuntimeInfoKey.ForestPauseTime) > System.currentTimeMillis()) {
+            Log.record("好友清理：森林异常等待中，暂不执行");
+            return false;
+        }
+        return true;
+    }
+
+    @Override
+    public void run() {
+        if (!isEnable()) {
+            return;
+        }
+        try {
+            waitForForest();
+            AntForestV2 forest = Model.hasModel(AntForestV2.class) ? Model.getModel(AntForestV2.class) : null;
+            boolean collectEnabled = forest != null && forest.isCollectEnergyEnabled();
+            FriendCleanup.run(
+                    dryRun.getValue(),
+                    shieldEnable.getValue(),
+                    shieldHours.getValue(),
+                    weekEnable.getValue() && collectEnabled,
+                    weekEnergy.getValue(),
+                    totalEnable.getValue(),
+                    totalEnergy.getValue(),
+                    whiteList.getValue(),
+                    maxPerDay.getValue(),
+                    keepMin.getValue(),
+                    this::queryFriendShieldRemainMs
+            );
+        } catch (Throwable t) {
+            Log.err(TAG, "friend cleanup run err:", t);
+        }
+    }
+
+    /**
+     * 森林任务可能跑很久（异步收取 + 蹲点）。好友清理必须等它结束，
+     * 否则周偷取/总能量还是上一轮的数据。最多等 30 分钟，避免异常时永久卡住。
+     */
+    private void waitForForest() {
+        AntForestV2 forest = Model.hasModel(AntForestV2.class) ? Model.getModel(AntForestV2.class) : null;
+        if (forest == null || !forest.isRunning()) {
+            return;
+        }
+        Log.record("好友清理⏳等待森林任务结束");
+        long deadline = System.currentTimeMillis() + 30 * 60_000L;
+        while (forest.isRunning() && System.currentTimeMillis() < deadline) {
+            TimeUtil.sleep(5000L);
+        }
+        if (forest.isRunning()) {
+            Log.record("好友清理⚠️等待森林超时，按当前统计继续");
+        }
+    }
+
+    private void openPendingList() {
+        try {
+            Context context = SesameApplication.getContext();
+            if (context == null) {
+                return;
+            }
+            Intent intent = new Intent();
+            intent.setClassName(context.getPackageName(),
+                    "io.github.aw1y2z.sesame.ui.miuix.MiuixFriendCleanupActivity");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Throwable t) {
+            Log.err(TAG, "openPendingList err:", t);
+        }
+    }
+
+    /** 好友保护罩剩余毫秒数：>0 保护中，0 无保护罩，-1 查询失败。 */
+    private long queryFriendShieldRemainMs(String userId) {
+        try {
+            JSONObject home = new JSONObject(AntForestRpcCall.queryFriendHomePage(userId));
+            if (!"SUCCESS".equalsIgnoreCase(home.optString("resultCode", ""))) {
+                return -1;
+            }
+            long serverNow = home.optLong("now", System.currentTimeMillis());
+            JSONArray props = home.optJSONArray("usingUserPropsNew");
+            if (props == null) {
+                props = home.optJSONArray("usingUserProps");
+            }
+            if (props == null) {
+                return 0;
+            }
+            long maxEndTime = 0;
+            for (int i = 0; i < props.length(); i++) {
+                JSONObject prop = props.optJSONObject(i);
+                if (prop == null || !"shield".equals(prop.optString("propGroup"))) {
+                    continue;
+                }
+                maxEndTime = Math.max(maxEndTime, prop.optLong("endTime", 0));
+            }
+            return maxEndTime > serverNow ? maxEndTime - serverNow : 0;
+        } catch (Throwable t) {
+            Log.err(TAG, "queryFriendShieldRemainMs err:", t);
+            return -1;
+        }
+    }
+}

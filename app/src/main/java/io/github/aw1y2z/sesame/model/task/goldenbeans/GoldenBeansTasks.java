@@ -307,10 +307,10 @@ public final class GoldenBeansTasks {
                     // 底线：付款类/交易类一律不申报、一次即**永久**拉黑
                     // （原先只"跳过"：不写黑名单，解禁周期外还会反复回到待办）
                     if (isPayTask(taskId) || TaskAlternative.isTransactionTask(taskId)) {
-                        MessageUtil.MarkTaskBlackListPermanent("goldenbeans", "GoldenBeansTaskList",
+                        MessageUtil.MarkTaskBlackList("goldenbeans", "GoldenBeansTaskList",
                                 "金豆夺宝任务", taskName);
                         Log.goldenBeans("金豆[" + entry.alias + "]任务⏭️[" + taskName
-                                + "]交易/支付类#不申报，已永久拉黑");
+                                + "]交易/支付类#不申报，已交自动黑名单");
                         continue;
                     }
                     if (goldenbeansRpcCall.TASK_TYPE_EXCHANGE.equals(taskId)) {
@@ -580,12 +580,8 @@ public final class GoldenBeansTasks {
         try {
             GoldenBeansTaskListMap.load();
             // 默认黑名单：重试也不会有不同结果的任务（键=服务端taskId，值=展示名）
-            // 1) 需要真实付款 / 真实业务动作
-            // 2) 需要用户亲自确认
-            // 3) 芝麻炼金游戏任务：暂时从黑名单移除，让 finishTask() 尝试完成
+            // 支付/交易类不再预置拉黑，统一走自动黑名单生命周期
             Map<String, String> defaultBlackList = new LinkedHashMap<>();
-            defaultBlackList.put("GOLDEN_BEAN_TASK_XIANSHANGZHIFU", "线上支付");
-            defaultBlackList.put("GOLDEN_BEAN_TASK_YUEBAO", "余额宝真实业务动作");
             defaultBlackList.put("TEST_PUSH_SUBSCRIBE", "订阅消息需真实确认");
             // 芝麻炼金游戏任务已移除黑名单，将通过 finishTask() API 尝试自动完成
             // 预置黑名单以 MessageUtil 登记为准（单一真相，配置页据此标注"默认"）；
