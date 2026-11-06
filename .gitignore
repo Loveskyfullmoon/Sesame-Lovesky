@@ -64,3 +64,14 @@ fastlane/readme.md
 
 Xposed-Modules-Repo/
 plugin/
+
+# Local build / tooling artifacts
+.kotlin/
+dist/
+*.idsig
+*.hprof
+Thumbs.db
+
+# Signing material: this is a local-only repo and the key is intentionally tracked.
+# Do NOT push this repository to a public remote without removing keystore/ first.
+keystore/keystore.properties
