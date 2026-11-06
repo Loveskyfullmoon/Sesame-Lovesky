@@ -176,6 +176,10 @@ public final class FriendCleanup {
 
             if (candidates.isEmpty()) {
                 Log.record("好友清理✅没有满足删除条件的好友");
+                if (dryRun) {
+                    // 清掉上一轮遗留的名单，避免页面继续显示已经不满足条件的人
+                    savePending(state, candidates);
+                }
                 markScanned(state, selfId, today, weekKey, dailyCompleted, weekDue);
                 saveState(state);
                 return;
