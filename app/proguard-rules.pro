@@ -16,6 +16,8 @@
 
 # ---------- 1. Xposed 入口：java_init.list 按字符串指名本类，框架还反射调用其生命周期方法 ----------
 -keep class io.github.aw1y2z.sesame.hook.ApplicationHook { *; }
+# 本模块独立入口类（与原版 Sesame-M 共存，避免入口类同名）
+-keep class io.github.aw1y2z.sesame.lovesky.LoveskyModule { *; }
 -keep class io.github.libxposed.** { *; }
 -dontwarn io.github.libxposed.**
 
