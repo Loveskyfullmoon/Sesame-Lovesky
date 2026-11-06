@@ -4,6 +4,11 @@ import android.annotation.SuppressLint;
 
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.IsoFields;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -13,6 +18,24 @@ import java.util.List;
  * @since 2023/07/17
  */
 public class TimeUtil {
+
+    /** ISO 周键，如 2026-W45；用于把「周」口径与自然周对齐 */
+    public static String getWeekKey() {
+        return getWeekKey(System.currentTimeMillis());
+    }
+
+    public static String getWeekKey(long timeMillis) {
+        LocalDate date = Instant.ofEpochMilli(timeMillis).atZone(ZoneId.systemDefault()).toLocalDate();
+        int weekYear = date.get(IsoFields.WEEK_BASED_YEAR);
+        int week = date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+        return weekYear + "-W" + (week < 10 ? "0" + week : String.valueOf(week));
+    }
+
+    /** 是否周末（周六/周日）；好友周清理只在周末执行 */
+    public static boolean isWeekend() {
+        DayOfWeek dayOfWeek = LocalDate.now().getDayOfWeek();
+        return dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY;
+    }
 
     public static Boolean checkNowInTimeRange(String timeRange) {
         return checkInTimeRange(System.currentTimeMillis(), timeRange);

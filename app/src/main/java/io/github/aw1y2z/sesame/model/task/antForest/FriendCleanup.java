@@ -1,0 +1,378 @@
+package io.github.aw1y2z.sesame.model.task.antForest;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import io.github.aw1y2z.sesame.entity.FriendWatch;
+import io.github.aw1y2z.sesame.entity.UserEntity;
+import io.github.aw1y2z.sesame.hook.ApplicationHook;
+import io.github.aw1y2z.sesame.util.FileUtil;
+import io.github.aw1y2z.sesame.util.Log;
+import io.github.aw1y2z.sesame.util.RandomUtil;
+import io.github.aw1y2z.sesame.util.StringUtil;
+import io.github.aw1y2z.sesame.util.TimeUtil;
+import io.github.aw1y2z.sesame.util.XHelpers;
+import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
+
+/**
+ * 好友清理：按保护罩剩余时间、周偷取能量、好友总能量三个条件删除好友。
+ *
+ * <p>真正删除走支付宝自己的社交关系服务：
+ * {@code RpcService#getRpcProxy(MobileRelationManageService)} 的
+ * {@code handleRelation(HandleRelationReq)}，{@code bizType="2"}。
+ * 该路径与支付宝通讯录里「删除好友」按钮完全一致（见
+ * ContactListMainPageFragment#deleteFriend），不依赖未公开的 RPC 字符串。
+ *
+ * <p>安全约束：默认只预演；每日/每周各扫描一次；白名单优先；每日删除上限；
+ * 至少保留好友数；周条件只统计「本周确有偷取记录」且已跟踪满 7 天的好友。
+ */
+public final class FriendCleanup {
+
+    private static final String TAG = "FriendCleanup";
+
+    private static final String STATE_UID = "uid";
+    private static final String STATE_LAST_DAILY = "lastDailyScanDate";
+    private static final String STATE_LAST_WEEK = "lastWeekScanKey";
+    private static final String STATE_DELETED_DATE = "deletedDate";
+    private static final String STATE_DELETED_COUNT = "deletedCount";
+
+    private static final int RESULT_SUCCESS = 100;
+
+    private FriendCleanup() {
+    }
+
+    /** 查询好友保护罩剩余毫秒数：>0 表示保护中，0 表示无保护罩，-1 表示查询失败 */
+    public interface ShieldQuery {
+        long queryShieldRemainMs(String userId);
+    }
+
+    public static void run(boolean dryRun,
+                           boolean shieldEnable, int shieldHours,
+                           boolean weekEnable, int weekEnergy,
+                           boolean totalEnable, int totalEnergy,
+                           Set<String> whiteList, int maxPerDay, int keepMin,
+                           ShieldQuery shieldQuery) {
+        try {
+            String selfId = UserIdMap.getCurrentUid();
+            if (StringUtil.isEmpty(selfId)) {
+                Log.record("好友清理⏭当前账号未识别，跳过");
+                return;
+            }
+            String today = TimeUtil.getDateStr();
+            String weekKey = TimeUtil.getWeekKey();
+            JSONObject state = loadState(selfId);
+
+            boolean dailyDue = (shieldEnable || totalEnable)
+                    && !today.equals(state.optString(STATE_LAST_DAILY, ""));
+            boolean weekDue = weekEnable && TimeUtil.isWeekend()
+                    && !weekKey.equals(state.optString(STATE_LAST_WEEK, ""));
+            if (!dailyDue && !weekDue) {
+                return;
+            }
+            boolean dailyCompleted = dailyDue;
+
+            List<UserEntity> friends = new ArrayList<>();
+            for (UserEntity user : UserIdMap.getUserEntityCollection()) {
+                if (user == null || StringUtil.isEmpty(user.getUserId())) {
+                    continue;
+                }
+                if (selfId.equals(user.getUserId())) {
+                    continue;
+                }
+                friends.add(user);
+            }
+            if (friends.isEmpty()) {
+                // 好友表可能还没加载完：不写扫描标记，下一轮再试
+                Log.record("好友清理⏭好友列表为空，跳过（不标记为已完成）");
+                return;
+            }
+
+            Map<String, FriendWatch> watchMap = new HashMap<>();
+            for (FriendWatch watch : FriendWatch.getList()) {
+                watchMap.put(watch.id, watch);
+            }
+            boolean weekDataReliable = FriendWatch.hasWeekData();
+
+            Log.record("好友清理🧹开始扫描：好友" + friends.size() + "人"
+                    + (dailyDue ? "，保护罩/总能量" : "")
+                    + (weekDue ? "，周偷取" : "")
+                    + (dryRun ? "（预演，不删除）" : ""));
+
+            long shieldThresholdMs = Math.max(1, shieldHours) * 3600_000L;
+            List<Candidate> candidates = new ArrayList<>();
+            int shieldQueried = 0;
+            int shieldFailed = 0;
+            for (UserEntity friend : friends) {
+                String userId = friend.getUserId();
+                if (whiteList != null && whiteList.contains(userId)) {
+                    continue;
+                }
+                FriendWatch watch = watchMap.get(userId);
+                Candidate candidate = new Candidate();
+                candidate.userId = userId;
+                candidate.name = StringUtil.isEmpty(friend.getShowName()) ? userId : friend.getShowName();
+                candidate.account = friend.getAccount();
+                candidate.watch = watch;
+
+                if (dailyDue && shieldEnable) {
+                    long remain = shieldQuery == null ? -1 : shieldQuery.queryShieldRemainMs(userId);
+                    shieldQueried++;
+                    if (remain < 0) {
+                        shieldFailed++;
+                    } else if (remain > shieldThresholdMs) {
+                        candidate.shieldRemainMs = remain;
+                        candidate.reasons.add("保护罩剩余" + formatHours(remain) + "h>"
+                                + shieldHours + "h");
+                    }
+                    // 好友主页查询有节流，逐个之间留一点间隔，避免整轮被限流拖死
+                    TimeUtil.sleep(300L + RandomUtil.nextInt(0, 300));
+                    if (shieldQueried % 20 == 0) {
+                        Log.record("好友清理🧹保护罩查询进度 " + shieldQueried + "/" + friends.size());
+                    }
+                }
+
+                if (dailyDue && totalEnable && watch != null && watch.getTotalEnergy() >= 0
+                        && watch.getTotalEnergy() < totalEnergy) {
+                    candidate.totalEnergy = watch.getTotalEnergy();
+                    candidate.reasons.add("总能量" + watch.getTotalEnergy() + "g<" + totalEnergy + "g");
+                }
+
+                if (weekDue && weekEnable && weekDataReliable && watch != null
+                        && trackedDays(watch.getStartTimeMillis()) >= 7
+                        && watch.getWeekGet() < weekEnergy) {
+                    candidate.weekGet = watch.getWeekGet();
+                    candidate.reasons.add("周偷取" + watch.getWeekGet() + "g<" + weekEnergy + "g");
+                }
+
+                if (!candidate.reasons.isEmpty()) {
+                    candidates.add(candidate);
+                }
+            }
+
+            if (weekDue && weekEnable && !weekDataReliable) {
+                Log.record("好友清理⏭本周还没有偷取记录，跳过周条件（避免把整周数据误判为0）");
+            }
+            if (shieldFailed > 0) {
+                Log.record("好友清理⚠️保护罩查询失败" + shieldFailed + "人，已跳过这些好友");
+                // 全部失败通常意味着 RPC/宿主还没就绪：保留当日扫描标记，下一轮重试
+                if (shieldQueried > 0 && shieldFailed >= shieldQueried) {
+                    dailyCompleted = false;
+                }
+            }
+
+            if (candidates.isEmpty()) {
+                Log.record("好友清理✅没有满足删除条件的好友");
+                markScanned(state, selfId, today, weekKey, dailyCompleted, weekDue);
+                saveState(state);
+                return;
+            }
+
+            candidates.sort((a, b) -> {
+                int byTotal = Integer.compare(a.totalEnergy, b.totalEnergy);
+                if (byTotal != 0) {
+                    return byTotal;
+                }
+                return a.name.compareTo(b.name);
+            });
+
+            Log.forest("好友清理🧹候选" + candidates.size() + "人"
+                    + (dryRun ? "（预演）" : "，准备删除"));
+            int shown = 0;
+            for (Candidate c : candidates) {
+                if (shown++ >= 50) {
+                    Log.forest("好友清理🧹……其余" + (candidates.size() - 50) + "人未逐条打印");
+                    break;
+                }
+                Log.forest("好友清理🧹[" + c.name + "]#" + String.join("；", c.reasons));
+            }
+
+            int deletedToday = today.equals(state.optString(STATE_DELETED_DATE, ""))
+                    ? state.optInt(STATE_DELETED_COUNT, 0) : 0;
+            int success = 0;
+            int failed = 0;
+            int attempted = 0;
+            int remainingFriends = friends.size();
+            // 周条件被每日上限截断时不写"本周已完成"，周日还能继续处理剩余候选
+            boolean weekScanCompleted = true;
+            for (Candidate c : candidates) {
+                if (dryRun) {
+                    continue;
+                }
+                if (remainingFriends - success <= keepMin) {
+                    Log.record("好友清理⏹已达到至少保留" + keepMin + "人的下限，停止删除");
+                    break;
+                }
+                if (maxPerDay > 0 && deletedToday + attempted >= maxPerDay) {
+                    weekScanCompleted = false;
+                    Log.record("好友清理⏹已达到每日删除上限" + maxPerDay + "人，剩余候选下次继续");
+                    break;
+                }
+                attempted++;
+                boolean ok = deleteFriend(c);
+                if (ok) {
+                    success++;
+                    Log.forest("好友清理🗑已删除[" + c.name + "]#" + String.join("；", c.reasons));
+                } else {
+                    failed++;
+                }
+                TimeUtil.sleep(1200L + RandomUtil.nextInt(0, 800));
+            }
+
+            if (dryRun) {
+                Log.record("好友清理🧹预演结束：候选" + candidates.size() + "人，未执行删除");
+            } else {
+                deletedToday += success;
+                state.put(STATE_DELETED_DATE, today);
+                state.put(STATE_DELETED_COUNT, deletedToday);
+                Log.record("好友清理🧹本轮结束：尝试" + attempted + "，成功" + success
+                        + "，失败" + failed + "，今日累计" + deletedToday);
+            }
+            markScanned(state, selfId, today, weekKey, dailyCompleted, weekDue && weekScanCompleted);
+            saveState(state);
+        } catch (Throwable t) {
+            Log.err(TAG, "friendCleanup err:", t);
+        }
+    }
+
+    private static void markScanned(JSONObject state, String selfId, String today,
+                                    String weekKey, boolean dailyDue, boolean weekDue) throws JSONException {
+        state.put(STATE_UID, selfId);
+        if (dailyDue) {
+            state.put(STATE_LAST_DAILY, today);
+        }
+        if (weekDue) {
+            state.put(STATE_LAST_WEEK, weekKey);
+        }
+    }
+
+    /**
+     * 删除好友。与支付宝通讯录删除按钮同一路径：
+     * RpcService#getRpcProxy(MobileRelationManageService)#handleRelation(bizType=2)。
+     */
+    private static boolean deleteFriend(Candidate candidate) {
+        try {
+            ClassLoader classLoader = ApplicationHook.getClassLoader();
+            Object rpcService = ApplicationHook.getServiceObject(
+                    "com.alipay.mobile.framework.service.common.RpcService");
+            if (rpcService == null) {
+                Log.forest("好友清理⚠️删除失败[" + candidate.name + "]：RpcService 不可用");
+                return false;
+            }
+            Class<?> manageClass = XHelpers.findClass(
+                    "com.alipay.mobilerelation.rpc.MobileRelationManageService", classLoader);
+            Object manageService = XHelpers.callMethod(rpcService, "getRpcProxy", manageClass);
+
+            Class<?> reqClass = XHelpers.findClass(
+                    "com.alipay.mobilerelation.biz.shared.req.HandleRelationReq", classLoader);
+            Object req = XHelpers.newInstance(reqClass);
+            XHelpers.setObjectField(req, "targetUserId", candidate.userId);
+            XHelpers.setObjectField(req, "bizType", "2");
+            if (!StringUtil.isEmpty(candidate.account)) {
+                XHelpers.setObjectField(req, "alipayAccount", candidate.account);
+            }
+
+            Object result = XHelpers.callMethod(manageService, "handleRelation", req);
+            if (result == null) {
+                Log.forest("好友清理⚠️删除失败[" + candidate.name + "]：返回为空");
+                return false;
+            }
+            Object codeObj = XHelpers.getObjectField(result, "resultCode");
+            int resultCode = codeObj instanceof Number ? ((Number) codeObj).intValue() : -1;
+            if (resultCode == RESULT_SUCCESS) {
+                removeLocalFriend(candidate.userId);
+                return true;
+            }
+            String desc = "";
+            try {
+                Object descObj = XHelpers.getObjectField(result, "resultDesc");
+                if (descObj != null) {
+                    desc = String.valueOf(descObj);
+                }
+            } catch (Throwable ignored) {
+            }
+            Log.forest("好友清理⚠️删除失败[" + candidate.name + "](" + resultCode + ")" + desc);
+        } catch (Throwable t) {
+            Log.err(TAG, "deleteFriend err: " + candidate.name, t);
+        }
+        return false;
+    }
+
+    /**
+     * 同步清理支付宝本地好友缓存（通讯录删除按钮的 afterDeleteFriend 里做的第一件事），
+     * 避免本轮/本小时后再次把已删好友当成候选。失败不影响服务端删除结果。
+     */
+    private static void removeLocalFriend(String userId) {
+        try {
+            ClassLoader classLoader = ApplicationHook.getClassLoader();
+            Class<?> cacheClass = XHelpers.findClass(
+                    "com.alipay.mobile.socialcommonsdk.bizdata.UserIndependentCache", classLoader);
+            Class<?> daoClass = XHelpers.findClass(
+                    "com.alipay.mobile.socialcommonsdk.bizdata.contact.data.AliAccountDaoOp", classLoader);
+            Object dao = XHelpers.callStaticMethod(cacheClass, "getCacheObj", daoClass);
+            XHelpers.callMethod(dao, "deleteAccountById", userId);
+        } catch (Throwable t) {
+            Log.i(TAG, "removeLocalFriend err: " + userId);
+        }
+        try {
+            UserIdMap.remove(userId);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static JSONObject loadState(String selfId) throws JSONException {
+        JSONObject state = new JSONObject();
+        try {
+            String body = FileUtil.readFromFile(FileUtil.getFriendCleanupFile());
+            if (!StringUtil.isEmpty(body)) {
+                state = new JSONObject(body);
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "loadState err:", t);
+        }
+        // 切号后旧账号的扫描标记不能复用
+        if (!selfId.equals(state.optString(STATE_UID, selfId))) {
+            state = new JSONObject();
+            state.put(STATE_UID, selfId);
+        }
+        return state;
+    }
+
+    private static void saveState(JSONObject state) {
+        try {
+            File file = FileUtil.getFriendCleanupFile();
+            FileUtil.write2File(state.toString(), file);
+        } catch (Throwable t) {
+            Log.err(TAG, "saveState err:", t);
+        }
+    }
+
+    /** 已跟踪天数；旧数据没有 startTimeMillis 时返回 0（周条件会跳过） */
+    private static long trackedDays(long startTimeMillis) {
+        if (startTimeMillis <= 0) {
+            return 0;
+        }
+        return Math.max(0, (System.currentTimeMillis() - startTimeMillis) / 86400_000L);
+    }
+
+    private static String formatHours(long millis) {
+        return String.valueOf(Math.round(millis / 3600_000.0 * 10) / 10.0);
+    }
+
+    private static final class Candidate {
+        String userId;
+        String name;
+        String account;
+        FriendWatch watch;
+        int totalEnergy = -1;
+        int weekGet;
+        long shieldRemainMs;
+        final List<String> reasons = new ArrayList<>();
+    }
+}

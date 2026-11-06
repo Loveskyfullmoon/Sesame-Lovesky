@@ -45,7 +45,8 @@ android {
         minSdk 26
         //noinspection ExpiredTargetSdkVersion
         targetSdk 34
-        versionCode gitCommitCount
+        def versionCodeOverride = project.findProperty("versionCode")
+        versionCode versionCodeOverride != null ? versionCodeOverride.toInteger() : gitCommitCount
         versionName version
 
         buildConfigField "String", "GIT_COMMIT_HASH", "\"${gitCommitHash}\""

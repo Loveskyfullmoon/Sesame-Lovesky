@@ -625,6 +625,10 @@ public class FileUtil {
         File friendWatchFile = getFile(MAIN_DIRECTORY_FILE, "friendWatch.json");
         return friendWatchFile;
     }
+
+    public static File getFriendCleanupFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "friendCleanup.json");
+    }
     
     public static File getWuaFile() {
         if (wuaFile == null) {

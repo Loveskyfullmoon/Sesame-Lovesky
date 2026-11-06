@@ -173,6 +173,14 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                                     fontSize = 12.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
+                                if (fw.totalEnergy >= 0) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "ta的总能量: ${fw.totalEnergy} g",
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                }
                             }
                         }
                     }
