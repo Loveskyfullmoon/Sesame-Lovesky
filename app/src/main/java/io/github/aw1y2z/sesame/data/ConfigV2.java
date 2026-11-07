@@ -66,6 +66,12 @@ public class ConfigV2 {
                             }
                         }
                     } catch (Exception e) {
+                        // 旧版/其它分支的字段类型可能已变化（如 Map 变 Array）：
+                        // 该字段回退代码默认值，不能让上一账号的残留值继续生效。
+                        try {
+                            configModelField.reset();
+                        } catch (Throwable ignored) {
+                        }
                         Log.printStackTrace(e);
                     }
                     newModelFields.addField(configModelField);

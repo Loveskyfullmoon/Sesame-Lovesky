@@ -183,11 +183,13 @@ public class MessageUtil {
                 return false;
             }
             String text = jo.toString();
-            return jo.optInt("error", 0) == 1009
-                    || text.contains("风险")
+            return text.contains("风险")
                     || text.contains("验证后继续")
                     || text.contains("操作存在风险")
-                    || text.contains("账号存在风险");
+                    || text.contains("账号存在风险")
+                    || text.contains("访问被拒绝")
+                    || text.contains("被限制")
+                    || text.contains("封禁");
         } catch (Throwable ignored) {
             return false;
         }
