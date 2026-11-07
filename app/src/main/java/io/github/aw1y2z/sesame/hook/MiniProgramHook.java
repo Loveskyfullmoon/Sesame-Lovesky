@@ -87,6 +87,11 @@ public final class MiniProgramHook {
     private static final List<XC_MethodHook.Unhook> sUnhooks =
             Collections.synchronizedList(new ArrayList<XC_MethodHook.Unhook>());
 
+    /** 是否已经因为抓包监控/调试日志安装过 hook，用于只在状态切换时打日志 */
+    private static volatile boolean sCaptureHookActive = false;
+    /** 本次安装是否来自游戏抓包监控（调试日志也会安装 hook，但不应打印监控开始/停止） */
+    private static volatile boolean sGameCaptureActive = false;
+
     /**
      * 安装小程序抓包 hook。由 {@code ApplicationHook} 在宿主进程 attach 后调用。
      * 开关沿用日志页的「抓包记录」，未开启时直接返回。
@@ -100,6 +105,13 @@ public final class MiniProgramHook {
         tryHookMiniNetworkClass(MINI_RESP_CLASS);
         tryHookMiniNetworkClass(ASYNC_REQUEST_HANDLER_CLASS);
         installDeferredNetworkHook();
+        if (!sCaptureHookActive) {
+            sCaptureHookActive = true;
+            sGameCaptureActive = Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive());
+            if (sGameCaptureActive) {
+                Log.record("游戏抓包监控▶️已开始，请在支付宝里手动操作游戏");
+            }
+        }
     }
 
     /** 卸载已安装的 hook；「抓包记录」关闭时调用 */
@@ -114,6 +126,13 @@ public final class MiniProgramHook {
             sUnhooks.clear();
         }
         deferredHookedClasses.clear();
+        if (sCaptureHookActive) {
+            sCaptureHookActive = false;
+            if (sGameCaptureActive) {
+                sGameCaptureActive = false;
+                Log.record("游戏抓包监控⏹已停止");
+            }
+        }
     }
 
     private static void tryHookMiniNetworkClass(String className) {

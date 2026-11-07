@@ -1294,12 +1294,8 @@ public class ApplicationHook extends XposedModule {
                                     || (Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture())
                                     && Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive()))) {
                                 MiniProgramHook.install(classLoader, processName);
-                                if (Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive())) {
-                                    Log.record("游戏抓包监控▶️已开始，请在支付宝里手动操作游戏");
-                                }
                             } else {
                                 MiniProgramHook.uninstall();
-                                Log.record("游戏抓包监控⏹已停止");
                             }
                             Log.i(TAG, "reload AppConfig from UI");
                         } catch (Throwable th) {
