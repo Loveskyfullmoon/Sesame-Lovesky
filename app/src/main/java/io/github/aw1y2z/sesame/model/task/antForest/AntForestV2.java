@@ -331,7 +331,7 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(tryCount = new IntegerModelField("tryCount", "尝试收取(次数)", 1, 0, 10));
         modelFields.addField(retryInterval = new IntegerModelField("retryInterval", "重试间隔(毫秒)", 1000, 0, 10000));
         modelFields.addField(drawGameCenterAward = new BooleanModelField("drawGameCenterAward", "森林乐园 | 游戏宝箱", true));
-        modelFields.addField(CollectBombEnergyLimit = new IntegerModelField("CollectBombEnergyLimit", "单个炸弹能量大于该值收取", 0, 0, 100000));
+        modelFields.addField(CollectBombEnergyLimit = new IntegerModelField("CollectBombEnergyLimit", "炸弹能量阈值(>0忽略X克以下;0忽略有炸弹卡;<0全收)", 0, -1, 100000));
         modelFields.addField(continuousUseCardOptions = new SelectAndCountModelField("continuousUseCardOptions", "连续兑换使用道具卡片", new LinkedHashMap<>(), CustomOption::getContinuousUseCardOptions, "请填写使用次数(每日,0不限)"));
         modelFields.addField(autoUseShieldCard = new BooleanModelField("autoUseShieldCard", "自动续用保护罩", false));
         modelFields.addField(continuousUseShieldHour = new IntegerModelField("continuousUseShieldHour", "自动续用保护罩(小时)", 24, 1, 168).setDependsOn("autoUseShieldCard"));
@@ -838,6 +838,11 @@ public class AntForestV2 extends ModelTask {
     /** 明细翻页上限：防服务端异常恒回 hasMore 时死循环。 */
     private static final int ENERGY_RECORD_MAX_PAGES = 20;
 
+    /** 启动时同步一次今日收取能量（用于首页收水数值，不必等森林任务跑完） */
+    public void syncTodayCollectedAtStartup() {
+        syncTodayCollectedFromServer();
+    }
+
     /**
      * 用服务端能量明细**覆盖**今日收取能量，取代逐点累加的口径。
      * <p>只统计**今日 0 点之后**的记录：{@code nextId} 是时间戳游标，从 0 开始倒序翻页，
@@ -1193,8 +1198,9 @@ public class AntForestV2 extends ModelTask {
             boolean isSelf = Objects.equals(userId, selfId);
             String userName;
             boolean isCollectEnergy;
-            //默认收炸弹能量
-            boolean isBombCollectenergy = true;
+            // 炸弹卡：>0 忽略低于阈值的能量球；=0 忽略所有带炸弹卡的能量；<0 全收
+            int bombLimit = CollectBombEnergyLimit.getValue();
+            boolean hasBombCard = false;
             if (getType.equals("PK")) {
                 JSONObject userBaseInfo = userHomeObject.getJSONObject("userBaseInfo");
                 userName = userBaseInfo.optString("displayName") + "(PK森友)";
@@ -1247,28 +1253,17 @@ public class AntForestV2 extends ModelTask {
                         }
                         if (Objects.equals("energyBombCard", joProp.getString("propGroup"))) {
                             if (joProp.getLong("endTime") > serverTime) {
-                                Log.record("[" + userName + "]使用了炸弹卡");
-                                if (userHomeObject.has("bubbles")) {
-                                    JSONArray jaBubbles = userHomeObject.getJSONArray("bubbles");
-                                    for (int ii = 0; ii < jaBubbles.length(); ii++) {
-                                        JSONObject Bombubble = jaBubbles.getJSONObject(ii);
-                                        int remainEnergy = Bombubble.optInt("remainEnergy");
-                                        //存在小于预设值
-                                        if (remainEnergy < CollectBombEnergyLimit.getValue()) {
-                                            isBombCollectenergy = false;
-                                        } else {
-                                            Log.record("[" + userName + "]炸弹能量[" + remainEnergy + "g]>设定值[" + CollectBombEnergyLimit.getValue() + "g]");
-                                            isBombCollectenergy = true;
-                                            break;
-                                        }
-                                    }
-                                }
+                                hasBombCard = true;
+                                Log.record("[" + userName + "]使用了炸弹卡#阈值=" + bombLimit
+                                        + (bombLimit == 0 ? "（忽略有炸弹卡的能量）"
+                                        : bombLimit > 0 ? "（忽略<" + bombLimit + "g）" : "（全部收取）"));
                             }
                         }
                     }
                 }
             }
-            if (!isBombCollectenergy) {
+            if (hasBombCard && bombLimit == 0) {
+                // 0：不偷任何带炸弹卡的好友能量
                 isCollectEnergy = false;
             }
 
@@ -1278,6 +1273,9 @@ public class AntForestV2 extends ModelTask {
                 for (int i = 0; i < jaBubbles.length(); i++) {
                     JSONObject bubble = jaBubbles.getJSONObject(i);
                     int remainEnergy = bubble.optInt("remainEnergy");
+                    if (hasBombCard && bombLimit > 0 && remainEnergy < bombLimit) {
+                        continue;
+                    }
                     long bubbleId = bubble.getLong("id");
                     switch (CollectStatus.valueOf(bubble.getString("collectStatus"))) {
                         case AVAILABLE:

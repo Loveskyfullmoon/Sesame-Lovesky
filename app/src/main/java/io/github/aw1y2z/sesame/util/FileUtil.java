@@ -324,6 +324,15 @@ public class FileUtil {
     public static File getDefaultConfigV2File() {
         return new File(MAIN_DIRECTORY_FILE, "config_v2.json");
     }
+
+    /** 全局配置：所有选择“全局模式”的账号共用 */
+    public static File getGlobalConfigV2File() {
+        return new File(MAIN_DIRECTORY_FILE, "global_config_v2.json");
+    }
+
+    public static boolean setGlobalConfigV2File(String json) {
+        return write2File(json, getGlobalConfigV2File());
+    }
     
     public static boolean setDefaultConfigV2File(String json) {
         return write2File(json, new File(MAIN_DIRECTORY_FILE, "config_v2.json"));
@@ -695,6 +704,15 @@ public class FileUtil {
         File errorLogFile = getFile(LOG_DIRECTORY_FILE, Log.getLogFileName("error"));
         return ensureFileExists(errorLogFile);
     }
+
+    public static File getTotalLogFile() {
+        return ensureFileExists(getFile(LOG_DIRECTORY_FILE, Log.getLogFileName("total")));
+    }
+
+    public static File getModuleLogFile(String moduleCode) {
+        return ensureFileExists(getFile(LOG_DIRECTORY_FILE,
+                Log.getLogFileName("module-" + moduleCode)));
+    }
     
     public static void clearLog() {
         File[] files = LOG_DIRECTORY_FILE.listFiles();
@@ -810,8 +828,66 @@ public class FileUtil {
         return success;
     }
     
-    public static boolean append2File(String s, File f) {
-        if (f.exists() && !f.canWrite()) {
+    /**
+     * 首次安装时把旧模块当天的日志追加到本模块当天日志，便于升级后直接查看历史。
+     * 只读旧目录，不改动/删除旧文件；用标记文件保证只执行一次。
+     */
+    public static synchronized void importLegacyTodayLogs() {
+        try {
+            File marker = new File(MAIN_DIRECTORY_FILE, ".legacy_today_logs_imported");
+            if (marker.exists()) {
+                return;
+            }
+            if (marker.getParentFile() != null) {
+                marker.getParentFile().mkdirs();
+            }
+            // 原子抢标记：UI 进程与注入进程同时启动时只让一个执行
+            if (!marker.createNewFile()) {
+                return;
+            }
+            File media = MAIN_DIRECTORY_FILE.getParentFile();
+            if (media == null) {
+                return;
+            }
+            String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+                    .format(new java.util.Date());
+            String[] dirs = {"sesame-M", "sesame", "Sure-Xu"};
+            int copied = 0;
+            for (String dir : dirs) {
+                File legacyLogDir = new File(new File(media, dir), "log");
+                File[] files = legacyLogDir.listFiles();
+                if (files == null || files.length == 0) {
+                    continue;
+                }
+                for (File src : files) {
+                    if (!src.isFile() || !src.getName().endsWith(today + ".log")) {
+                        continue;
+                    }
+                    if (src.length() <= 0) {
+                        continue;
+                    }
+                    File target = new File(LOG_DIRECTORY_FILE, src.getName());
+                    String text = readFromFile(src);
+                    if (text.isEmpty()) {
+                        continue;
+                    }
+                    if (append2File(text, target)) {
+                        copied++;
+                    }
+                }
+            }
+            if (marker.getParentFile() != null) {
+                marker.getParentFile().mkdirs();
+            }
+            if (copied > 0) {
+                Log.record("已导入旧模块当天日志 " + copied + " 个文件");
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "importLegacyTodayLogs err:", t);
+        }
+    }
+
+    public static boolean append2File(String s, File f) {        if (f.exists() && !f.canWrite()) {
             try {
                 Toast.show(f.getAbsoluteFile() + "没有写入权限！", true);
             } catch (Throwable t) {

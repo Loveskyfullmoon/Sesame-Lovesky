@@ -169,11 +169,18 @@ public final class MiniProgramHook {
             body = clip(deepPrettyJson(body));
         }
         // timestamp+sign 使每次请求的完整 URL 唯一，天然可作为请求/响应配对键
-        pendingMiniRequests.put(url, new String[]{
+        String methodLine = "MINI " + (method == null || method.length() == 0 ? "?" : method) + " " + url;
+        String[] prev = pendingMiniRequests.put(url, new String[]{
                 String.valueOf(System.currentTimeMillis()),
-                "MINI " + (method == null || method.length() == 0 ? "?" : method) + " " + url,
+                methodLine,
                 body
         });
+        if (prev != null) {
+            Log.capture("无响应(被同URL新请求覆盖)\n时间: " + prev[0] + "\n方法: " + prev[1]
+                    + "\n参数: " + prev[2] + "\n");
+        }
+        Log.capture("请求\n时间: " + System.currentTimeMillis() + "\n方法: " + methodLine
+                + "\n参数: " + body + "\n");
     }
 
     /** 记录小程序响应：与暂存请求按 URL 配对，按 时间/方法/参数/数据 单条输出，只保留游戏业务接口 */
@@ -201,7 +208,7 @@ public final class MiniProgramHook {
             methodLine = "MINI ? " + url;
             params = "";
         }
-        Log.debug("记录\n时间: " + time + "\n方法: " + methodLine + "\n参数: " + params + "\n数据: " + body + "\n");
+        Log.capture("响应\n时间: " + time + "\n方法: " + methodLine + "\n参数: " + params + "\n数据: " + body + "\n");
     }
 
     /**
@@ -581,21 +588,21 @@ public final class MiniProgramHook {
         return count;
     }
 
-    /** 是否记录小程序抓包：沿用日志页「抓包记录」开关，与 RPC 抓包一致 */
+    /** 是否记录小程序抓包：抓包记录或游戏自动抓包 */
     private static boolean miniDebugEnabled() {
         try {
-            return AppConfig.INSTANCE.getEnableDebugLog();
+            return AppConfig.INSTANCE.getEnableDebugLog()
+                    || Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture());
         } catch (Throwable ignored) {
             return false;
         }
     }
 
-    /** 是否需要安装小程序网络 hook：抓包记录或「游戏抓包监控」任一开启 */
+    /** 是否需要安装小程序网络 hook：抓包记录或游戏自动抓包 */
     private static boolean captureEnabled() {
         try {
             return AppConfig.INSTANCE.getEnableDebugLog()
-                    || (Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture())
-                    && Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive()));
+                    || Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture());
         } catch (Throwable ignored) {
             return false;
         }

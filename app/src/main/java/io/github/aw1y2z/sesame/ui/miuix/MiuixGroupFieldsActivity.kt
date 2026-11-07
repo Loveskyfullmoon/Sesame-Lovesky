@@ -241,12 +241,44 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
         }
     }
 
+    var forceConfirm by remember { mutableStateOf(false) }
+    val onForceExecute = remember {
+        {
+            forceConfirm = true
+            Unit
+        }
+    }
+    if (forceConfirm) {
+        ConfirmDialog(
+            title = "强制执行",
+            text = "强制执行会忽略今日已执行标记，把【${group.getName()}】当前设置页的任务再跑一遍。\n\n可能重复收取/重复删除/触发风控，确认继续？",
+            onConfirm = {
+                forceConfirm = false
+                try {
+                    val intent = Intent("com.eg.android.AlipayGphone.lovesky.execute")
+                    intent.putExtra("group", group.getCode())
+                    intent.putExtra("force", true)
+                    activity.sendBroadcast(intent)
+                    ToastUtil.show(activity, "已发送强制执行请求：${group.getName()}")
+                } catch (th: Throwable) {
+                    Log.printStackTrace(th)
+                    ToastUtil.show(activity, "强制执行失败: ${th.message}")
+                }
+            },
+            onDismiss = { forceConfirm = false }
+        )
+    }
+
     Scaffold(
         topBar = {
             LogTopBar(
                 title = group.getName(),
                 onBack = { activity.saveAndFinish() },
-                onExecute = onExecute
+                onExecute = onExecute,
+                onForceExecute = onForceExecute,
+                onOpen = alipayPageForGroup(group)?.let { url ->
+                    { openAlipayPage(activity, url) }
+                }
             )
         },
         containerColor = MiuixTheme.colorScheme.surface

@@ -77,7 +77,16 @@ enum class LogType(val displayName: String) {
     OTHER("其他记录"),
     DEBUG("抓包记录"),
     ERROR("查看异常日志"),
-    RUNTIME("查看运行日志");
+    RUNTIME("查看运行日志"),
+    TOTAL("总记录"),
+    MODULE_FRIEND("好友记录"),
+    MODULE_PROTECT("保护记录"),
+    MODULE_SPECIES("物种记录"),
+    MODULE_OCEAN("海洋记录"),
+    MODULE_MEMBER("会员记录"),
+    MODULE_ORCHARD("农场记录"),
+    MODULE_STALL("新村记录"),
+    MODULE_SPORTS("运动记录");
 
     /** 每次访问都重新取当日文件,避免跨天后路径过期 */
     val file: File
@@ -89,6 +98,15 @@ enum class LogType(val displayName: String) {
             DEBUG -> FileUtil.getDebugLogFile()
             ERROR -> FileUtil.getErrorLogFile()
             RUNTIME -> FileUtil.getRuntimeLogFile()
+            TOTAL -> FileUtil.getTotalLogFile()
+            MODULE_FRIEND -> FileUtil.getModuleLogFile("FRIEND")
+            MODULE_PROTECT -> FileUtil.getModuleLogFile("PROTECT")
+            MODULE_SPECIES -> FileUtil.getModuleLogFile("SPECIES")
+            MODULE_OCEAN -> FileUtil.getModuleLogFile("OCEAN")
+            MODULE_MEMBER -> FileUtil.getModuleLogFile("MEMBER")
+            MODULE_ORCHARD -> FileUtil.getModuleLogFile("ORCHARD")
+            MODULE_STALL -> FileUtil.getModuleLogFile("STALL")
+            MODULE_SPORTS -> FileUtil.getModuleLogFile("SPORTS")
         }
 
     companion object {
@@ -714,6 +732,8 @@ fun LogTopBar(
     onClear: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onExecute: (() -> Unit)? = null,
+    onForceExecute: (() -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     Column(
@@ -790,6 +810,24 @@ fun LogTopBar(
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = "执行",
+                        tint = MiuixTheme.colorScheme.onBackground
+                    )
+                }
+            }
+            if (onForceExecute != null) {
+                IconButton(onClick = onForceExecute) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "强制执行",
+                        tint = MiuixTheme.colorScheme.error
+                    )
+                }
+            }
+            if (onOpen != null) {
+                IconButton(onClick = onOpen) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = "打开支付宝页面",
                         tint = MiuixTheme.colorScheme.onBackground
                     )
                 }

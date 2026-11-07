@@ -6,13 +6,13 @@
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 ```
 
-默认输出：`dist\Sesame-Lovesky-1.1.0.apk`（已签名）。
+默认输出：`dist\Sesame-Lovesky-1.2.0.apk`（已签名）。
 
 指定版本号：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
-  -Version "1.1.0" -VersionCode 2026110801
+  -Version "1.2.0" -VersionCode 2026110802
 ```
 
 ## 环境

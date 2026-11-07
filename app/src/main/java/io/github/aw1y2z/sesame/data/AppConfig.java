@@ -50,6 +50,12 @@ public class AppConfig {
     // 模块级开关：原先是按账号存在 BaseModel 里，现改为全局（注入进程与模块 App 共用同一份）
     private Boolean newRpc = true;
     private Boolean showToast = true;
+    /** 任务线程数：0=自动（按模型数）；>0 时核心线程数，最大为核心*3 */
+    private Integer taskThreadCount = 0;
+    /** 上次启动运行的模块版本：用于升级后一次性清空黑名单 */
+    private String lastRunVersion = "";
+    /** 账号配置模式：uid -> global/account；global 使用全局配置，account 使用账号配置 */
+    private java.util.Map<String, String> accountConfigModes = new java.util.HashMap<>();
     private Integer toastOffsetY = 0;
     private Boolean enableOnGoing = false;
     private Boolean closeCaptchaDialog = true;
@@ -197,6 +203,43 @@ public class AppConfig {
         }
         INSTANCE.setInit(true);
         return INSTANCE;
+    }
+
+    /** 当前账号是否使用全局配置（未设置时默认账号模式） */
+    public Integer getTaskThreadCount() {
+        return taskThreadCount;
+    }
+
+    public void setTaskThreadCount(Integer taskThreadCount) {
+        this.taskThreadCount = taskThreadCount;
+    }
+
+    public static boolean isGlobalConfigMode(String userId) {
+        try {
+            java.util.Map<String, String> modes = INSTANCE.getAccountConfigModes();
+            if (modes == null) {
+                return false;
+            }
+            String key = (userId == null || userId.isEmpty()) ? "默认" : userId;
+            return "global".equalsIgnoreCase(modes.get(key));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static void setGlobalConfigMode(String userId, boolean global) {
+        java.util.Map<String, String> modes = INSTANCE.getAccountConfigModes();
+        if (modes == null) {
+            modes = new java.util.HashMap<>();
+            INSTANCE.setAccountConfigModes(modes);
+        }
+        String key = (userId == null || userId.isEmpty()) ? "默认" : userId;
+        if (global) {
+            modes.put(key, "global");
+        } else {
+            modes.remove(key);
+        }
+        INSTANCE.setAccountConfigModes(modes);
     }
 
     public static synchronized void unload() {

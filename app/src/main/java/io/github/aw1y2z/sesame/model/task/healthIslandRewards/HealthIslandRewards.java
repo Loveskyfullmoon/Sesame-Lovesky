@@ -1,11 +1,13 @@
 package io.github.aw1y2z.sesame.model.task.healthIslandRewards;
 
+import io.github.aw1y2z.sesame.data.ConfigV2;
 import io.github.aw1y2z.sesame.data.ModelFields;
 import io.github.aw1y2z.sesame.data.modelFieldExt.BooleanModelField;
 import io.github.aw1y2z.sesame.data.modelFieldExt.IntegerModelField;
 import io.github.aw1y2z.sesame.data.modelFieldExt.StringModelField;
 import io.github.aw1y2z.sesame.model.task.rewardSupport.IsolatedRewardTask;
 import io.github.aw1y2z.sesame.util.Log;
+import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -14,6 +16,7 @@ public final class HealthIslandRewards extends IsolatedRewardTask {
     private BooleanModelField exchange;
     private IntegerModelField maxPieces;
     private StringModelField prizeId;
+    private BooleanModelField autoPick;
 
     @Override
     public String getName() {
@@ -28,6 +31,7 @@ public final class HealthIslandRewards extends IsolatedRewardTask {
         StringModelField stringModelField = new StringModelField("prizeId", "指定兑换礼品ID", "");
         this.prizeId = stringModelField;
         modelFields.addField(stringModelField);
+        modelFields.addField(autoPick = new BooleanModelField("autoPick", "自动选择礼品(抓取ID和名字)", true));
         IntegerModelField integerModelField = new IntegerModelField("maxPieces", "单次最多消耗碎片", 500, 1, 100000);
         this.maxPieces = integerModelField;
         modelFields.addField(integerModelField);
@@ -58,11 +62,50 @@ public final class HealthIslandRewards extends IsolatedRewardTask {
             Log.record(getName() + "：没有即将到期的红包碎片");
             return;
         }
-        if (!this.exchange.getValue().booleanValue() || this.prizeId.getValue().isEmpty()) {
-            Log.record(getName() + "：有到期碎片，兑换未开启或尚未选择礼品；目录条目=" + jSONArrayOptJSONArray.length());
+        if (!this.exchange.getValue().booleanValue()) {
+            Log.record(getName() + "：有到期碎片，兑换未开启；目录条目=" + jSONArrayOptJSONArray.length());
             return;
         }
-        final String value = this.prizeId.getValue();
+        String selectedId = this.prizeId.getValue();
+        if (Boolean.TRUE.equals(autoPick.getValue())
+                && (selectedId == null || selectedId.isEmpty() || "auto".equalsIgnoreCase(selectedId))) {
+            long bestAmount = -1;
+            JSONObject best = null;
+            for (int i = 0; i < jSONArrayOptJSONArray.length(); i++) {
+                JSONObject prize = jSONArrayOptJSONArray.optJSONObject(i);
+                if (prize == null) {
+                    continue;
+                }
+                String status = prize.optString("statusCode", "");
+                String amountText = prize.optString("consumeMediumAmount", "");
+                if (status.isEmpty() || "POINT_NOT_ENOUGH".equals(status)
+                        || !amountText.matches("[0-9]{1,9}")) {
+                    continue;
+                }
+                long amount = Long.parseLong(amountText);
+                if (amount <= 0 || amount > j || amount > this.maxPieces.getValue()) {
+                    continue;
+                }
+                if (amount > bestAmount) {
+                    bestAmount = amount;
+                    best = prize;
+                }
+            }
+            if (best != null) {
+                selectedId = best.optString("prizeId", "");
+                String name = best.optString("prizeName",
+                        best.optString("name", best.optString("title", selectedId)));
+                this.prizeId.setValue(selectedId);
+                ConfigV2.save(UserIdMap.getCurrentUid(), false);
+                Log.record(getName() + "：自动选择礼品[" + name + "]#id=" + selectedId
+                        + "#消耗" + bestAmount + "碎片");
+            }
+        }
+        if (selectedId == null || selectedId.isEmpty()) {
+            Log.record(getName() + "：有到期碎片，但未选择到可兑换礼品；目录条目=" + jSONArrayOptJSONArray.length());
+            return;
+        }
+        final String value = selectedId;
         if (value.length() > 128) {
             return;
         }

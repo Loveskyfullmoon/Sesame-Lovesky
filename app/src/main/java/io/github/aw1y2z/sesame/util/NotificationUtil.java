@@ -16,7 +16,7 @@ import io.github.aw1y2z.sesame.data.RuntimeInfo;
 public class NotificationUtil {
     private static Context context;
     private static final int NOTIFICATION_ID = 99;
-    private static final String CHANNEL_ID = "io.github.aw1y2z.sesame.lovesky.ANTFOREST_NOTIFY_CHANNEL";
+    private static final String CHANNEL_ID = "io.github.lovesky.sesame.ANTFOREST_NOTIFY_CHANNEL";
     private static NotificationManager mNotifyManager;
     private static Notification.Builder builder;
 

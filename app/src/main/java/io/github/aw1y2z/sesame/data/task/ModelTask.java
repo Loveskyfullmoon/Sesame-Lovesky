@@ -4,6 +4,7 @@ import static io.github.aw1y2z.sesame.model.normal.base.BaseModel.taskRpcRequest
 
 import io.github.aw1y2z.sesame.util.FileUtil;
 import io.github.aw1y2z.sesame.util.Status;
+import io.github.aw1y2z.sesame.data.ConfigV2;
 import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 import lombok.Getter;
 import io.github.aw1y2z.sesame.data.Model;
@@ -40,12 +41,53 @@ public abstract class ModelTask extends Model {
     private static final int MODEL_COUNT = Math.max(getModelArray().length, 1);
 
     /**
-     * 主任务线程池：每个模型占一条线程（core = 模型数），上限 2 倍模型数，饱和后回退到调用线程执行。
+     * 主任务线程池：默认每个模型占一条线程（core = 模型数），上限 2 倍模型数，饱和后回退到调用线程执行。
      * <p>SynchronousQueue 不排队，故不存在「撤销已提交但尚未开始的那一轮」这种操作。
      */
-    private static final ThreadPoolExecutor MAIN_THREAD_POOL = new ThreadPoolExecutor(MODEL_COUNT, MODEL_COUNT * 2, 30L, TimeUnit.SECONDS, new SynchronousQueue<>(), new ThreadPoolExecutor.CallerRunsPolicy());
+    private static volatile ThreadPoolExecutor MAIN_THREAD_POOL = new ThreadPoolExecutor(MODEL_COUNT, MODEL_COUNT * 2, 30L, TimeUnit.SECONDS, new SynchronousQueue<>(), new ThreadPoolExecutor.CallerRunsPolicy());
+
+    /** 应用全局「任务线程数」设置：0=自动；n>0 时 core=n、max=n*3。 */
+    public static synchronized void applyThreadPoolSize(int configured) {
+        int core = configured > 0 ? configured : MODEL_COUNT;
+        int max = core * 3;
+        ThreadPoolExecutor pool = MAIN_THREAD_POOL;
+        try {
+            if (pool.getMaximumPoolSize() < max) {
+                pool.setMaximumPoolSize(max);
+            }
+            pool.setCorePoolSize(core);
+            if (pool.getMaximumPoolSize() != max) {
+                pool.setMaximumPoolSize(max);
+            }
+            Log.record("任务线程数已应用: core=" + core + ", max=" + max + (configured > 0 ? "（用户设置）" : "（自动）"));
+        } catch (Throwable t) {
+            Log.err("ModelTask", "applyThreadPoolSize err:", t);
+        }
+    }
 
     private final Map<String, ChildModelTask> childTaskMap = new ConcurrentHashMap<>();
+
+    /** 当前线程正在执行的模型，供风控响应识别后关闭对应模块 */
+    private static final ThreadLocal<Model> CURRENT_MODEL = new ThreadLocal<>();
+
+    public static Model getCurrentModel() {
+        return CURRENT_MODEL.get();
+    }
+
+    /** 检测到风险/封禁时关闭当前模型并落盘，日志写明关闭了哪个项目。 */
+    public static void disableCurrentModelOnRisk(String reason) {
+        try {
+            Model model = CURRENT_MODEL.get();
+            if (model == null || !Boolean.TRUE.equals(model.getEnableField().getValue())) {
+                return;
+            }
+            model.getEnableField().setValue(false);
+            ConfigV2.save(UserIdMap.getCurrentUid(), true);
+            Log.record("⚠️风控关闭模块: " + model.getName() + "（" + reason + "）");
+        } catch (Throwable t) {
+            Log.err("ModelTask", "disableCurrentModelOnRisk err:", t);
+        }
+    }
 
     private ChildTaskExecutor childTaskExecutor;
 
@@ -70,6 +112,7 @@ public abstract class ModelTask extends Model {
             Log.record("执行开始-" + task.getName());
             Log.startModuleLogCount();
             Log.resetUnresolved();
+            CURRENT_MODEL.set(task);
             try {
                 task.run();
             } catch (TaskCancelledException e) {
@@ -92,6 +135,7 @@ public abstract class ModelTask extends Model {
                 Log.record("执行结束-" + task.getName());
                 Log.endModule(prevModule);
                 // 身份化移除：只删本线程登记的那条，避免旧代收尾误删新一代条目
+                CURRENT_MODEL.remove();
                 MAIN_TASK_MAP.remove(task, Thread.currentThread());
                 task.running.set(false);
                 NotificationUtil.trackTaskEnd(task.getName());

@@ -9,6 +9,7 @@ import org.json.JSONObject;
 import java.util.LinkedHashSet;
 
 import io.github.aw1y2z.sesame.SesameApplication;
+import io.github.aw1y2z.sesame.data.ConfigV2;
 import io.github.aw1y2z.sesame.data.Model;
 import io.github.aw1y2z.sesame.data.ModelFields;
 import io.github.aw1y2z.sesame.data.ModelGroup;
@@ -26,6 +27,7 @@ import io.github.aw1y2z.sesame.rpc.intervallimit.FixedOrRangeIntervalLimit;
 import io.github.aw1y2z.sesame.rpc.intervallimit.RpcIntervalLimit;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.TimeUtil;
+import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 
 /**
  * 独立的好友设置分组：按保护罩剩余时间 / 周偷取能量 / 好友总能量删除好友。
@@ -120,6 +122,7 @@ public class FriendCleanupModel extends ModelTask {
             boolean collectEnabled = forest != null && forest.isEnable() && forest.isCollectEnergyEnabled();
             boolean force = forceNextRun;
             forceNextRun = false;
+            boolean wasDryRun = Boolean.TRUE.equals(dryRun.getValue());
             FriendCleanup.run(
                     dryRun.getValue(),
                     shieldEnable.getValue(),
@@ -136,6 +139,12 @@ public class FriendCleanupModel extends ModelTask {
                     force,
                     this::queryFriendShieldRemainMs
             );
+            if (!wasDryRun) {
+                // 真正执行过一轮删除后自动回到预演，避免下一轮继续误删；下次要删除需手动关闭
+                dryRun.setValue(true);
+                ConfigV2.save(UserIdMap.getCurrentUid(), false);
+                Log.record("好友清理：仅预演开关已自动打开（本轮执行完删除）");
+            }
         } catch (Throwable t) {
             Log.err(TAG, "friend cleanup run err:", t);
         }

@@ -1,4 +1,4 @@
-package io.github.aw1y2z.sesame.ui.miuix
+﻿package io.github.aw1y2z.sesame.ui.miuix
 
 import android.content.Context
 import android.content.Intent
@@ -238,7 +238,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                                             menu = false
                                             openAlipayPage(
                                                 context,
-                                                "alipays://platformapi/startapp?appId=20000067&userId=" +
+                                                "alipays://platformapi/startapp?appId=20000289&actionType=profile&userId=" +
                                                         URLEncoder.encode(fw.id, "UTF-8")
                                             )
                                         }
@@ -268,17 +268,8 @@ private fun FriendAction(text: String, onClick: () -> Unit) {
 
 private fun friendPageUrl(appId: String, userId: String, page: String): String {
     val uid = URLEncoder.encode(userId, "UTF-8")
-    val target = "https://$appId.hybrid.alipay-eco.com/$appId/index.html#/$page?userId=$uid"
+    // 支付宝小程序 H5 实际域名为 <appId>.h5app.alipay.com；
+    // 旧版 hybrid.alipay-eco.com 在当前版本会 ERR_CONNECTION_FAILED。
+    val target = "https://$appId.h5app.alipay.com/www/index.html#/$page?userId=$uid"
     return "alipays://platformapi/startapp?appId=$appId&url=" + URLEncoder.encode(target, "UTF-8")
-}
-
-private fun openAlipayPage(context: Context, url: String) {
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-    } catch (e: Throwable) {
-        Toast.makeText(context, "打开失败：支付宝未安装或页面不支持", Toast.LENGTH_SHORT).show()
-        Log.printStackTrace(e)
-    }
 }

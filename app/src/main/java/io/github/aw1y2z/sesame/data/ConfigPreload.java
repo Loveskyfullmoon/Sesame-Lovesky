@@ -100,6 +100,9 @@ public final class ConfigPreload {
     }
 
     public static java.io.File getConfigFile(String userId) {
+        if (AppConfig.isGlobalConfigMode(userId)) {
+            return FileUtil.getGlobalConfigV2File();
+        }
         if (StringUtil.isEmpty(userId)) {
             return FileUtil.getDefaultConfigV2File();
         }

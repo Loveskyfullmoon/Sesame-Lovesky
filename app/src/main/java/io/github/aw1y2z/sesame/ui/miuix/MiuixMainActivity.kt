@@ -673,6 +673,29 @@ fun LogsTab(activity: MiuixMainActivity) {
     }
     Spacer(Modifier.height(16.dp))
 
+    SmallTitle(text = "模块记录")
+    CardColumn {
+        ArrowPreference(title = "总记录", summary = "所有模块的流程与结果汇总",
+            onClick = { openLog(activity, LogType.TOTAL) })
+        ArrowPreference(title = "好友记录", summary = "好友清理 / 单向好友",
+            onClick = { openLog(activity, LogType.MODULE_FRIEND) })
+        ArrowPreference(title = "保护记录", summary = "保护地 / 古树等",
+            onClick = { openLog(activity, LogType.MODULE_PROTECT) })
+        ArrowPreference(title = "物种记录", summary = "神奇物种",
+            onClick = { openLog(activity, LogType.MODULE_SPECIES) })
+        ArrowPreference(title = "海洋记录", summary = "神奇海洋",
+            onClick = { openLog(activity, LogType.MODULE_OCEAN) })
+        ArrowPreference(title = "会员记录", summary = "会员任务 / 商家服务",
+            onClick = { openLog(activity, LogType.MODULE_MEMBER) })
+        ArrowPreference(title = "农场记录", summary = "芭芭农场",
+            onClick = { openLog(activity, LogType.MODULE_ORCHARD) })
+        ArrowPreference(title = "新村记录", summary = "蚂蚁新村",
+            onClick = { openLog(activity, LogType.MODULE_STALL) })
+        ArrowPreference(title = "运动记录", summary = "运动 / 健康岛",
+            onClick = { openLog(activity, LogType.MODULE_SPORTS) })
+    }
+    Spacer(Modifier.height(16.dp))
+
     SmallTitle(text = "系统记录")
     CardColumn {
         var debug by remember { mutableStateOf(AppConfig.INSTANCE.enableDebugLog ?: false) }
@@ -841,6 +864,38 @@ fun ConfigTab(activity: MiuixMainActivity) {
                     }
                 },
                 // 不要 label：它会作为浮动小标题显示在输入框内部（与上方行标题重复）；单位说明放到上面的 summary 里
+                label = "",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+        // 任务线程数：0=自动；超过 2 提示易异常
+        var taskThreadCount by remember { mutableStateOf((AppConfig.INSTANCE.getTaskThreadCount() ?: 0).toString()) }
+        var threadExpanded by remember { mutableStateOf(false) }
+        ArrowPreference(
+            title = "任务线程数",
+            summary = when {
+                taskThreadCount.toIntOrNull() == null || taskThreadCount.toInt() <= 0 -> "自动（按模型数）"
+                taskThreadCount.toInt() > 2 -> "核心 $taskThreadCount，最大 ${taskThreadCount.toInt() * 3}；设置过多容易异常哟~"
+                else -> "核心 $taskThreadCount，最大 ${taskThreadCount.toInt() * 3}"
+            },
+            onClick = { threadExpanded = !threadExpanded }
+        )
+        if (threadExpanded) {
+            top.yukonga.miuix.kmp.basic.TextField(
+                value = taskThreadCount,
+                onValueChange = { text ->
+                    val filtered = text.filter { it.isDigit() }.take(2)
+                    taskThreadCount = filtered
+                    filtered.toIntOrNull()?.let { value ->
+                        if (value in 1..16) {
+                            AppConfig.INSTANCE.setTaskThreadCount(value)
+                            AppConfig.save()
+                            activity.broadcastReloadConfig()
+                        }
+                    }
+                },
                 label = "",
                 modifier = Modifier
                     .fillMaxWidth()

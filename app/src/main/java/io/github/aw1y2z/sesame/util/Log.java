@@ -65,6 +65,49 @@ public class Log {
     /** 通用运行日志（不在模块上下文时使用），tag 为 RUNTIME */
     private static final Logger runtimeLogger = XLog.tag("RUNTIME").printers(RUNTIME_FILE_PRINTER).build();
 
+    /** 总记录：所有模块的流程+结果日志都复制一份，便于一次性排查。 */
+    private static final Printer TOTAL_FILE_PRINTER = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
+            .fileNameGenerator(new CustomDateFileNameGenerator("total"))
+            .backupStrategy(new NeverBackupStrategy())
+            .cleanStrategy(new NeverCleanStrategy())
+            .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
+            .build();
+    private static final Logger totalLogger = XLog.tag("TOTAL").printers(TOTAL_FILE_PRINTER).build();
+
+    /** 模块分类文件：module-<GROUP>.<date>.log */
+    private static final Map<String, Logger> MODULE_LOGGERS = new ConcurrentHashMap<>();
+
+    private static Logger moduleLoggerOf(String moduleCode) {
+        if (StringUtil.isEmpty(moduleCode)) {
+            return null;
+        }
+        Logger logger = MODULE_LOGGERS.get(moduleCode);
+        if (logger == null) {
+            Printer printer = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
+                    .fileNameGenerator(new CustomDateFileNameGenerator("module-" + moduleCode))
+                    .backupStrategy(new NeverBackupStrategy())
+                    .cleanStrategy(new NeverCleanStrategy())
+                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {m}"))
+                    .build();
+            logger = XLog.tag(moduleCode).printers(printer).build();
+            MODULE_LOGGERS.put(moduleCode, logger);
+        }
+        return logger;
+    }
+
+    /** 同时写「总记录」和当前模块文件（模块线程才有 group tag）。 */
+    private static void writeExtraFiles(String s) {
+        try {
+            String msg = withUser(s);
+            totalLogger.i(msg);
+            Logger moduleLogger = moduleLoggerOf(MODULE_TAG.get());
+            if (moduleLogger != null) {
+                moduleLogger.i(msg);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
      * 当前线程所属模块（{@code ModelGroup.getCode()}，如 FOREST/FARM/…）。
      * <p>只决定流程日志在运行日志里的 tag：查看器的 tag 过滤条据此按模块切分流程。
@@ -117,6 +160,7 @@ public class Log {
             return;
         }
         runtimeLoggerOf(MODULE_TAG.get()).i(withUser(s));
+        writeExtraFiles(s);
     }
 
     private static final Logger debugLogger = XLog.tag("DEBUG").printers(
@@ -201,6 +245,7 @@ public class Log {
             return;
         }
         fileTarget.i(withUser(s));
+        writeExtraFiles(s);
     }
 
     /** 本线程在「代际作废」期间被静音的错误日志条数 */
@@ -244,6 +289,7 @@ public class Log {
         if (toRuntime) {
             runtimeLoggerOf(MODULE_TAG.get()).i(msg);
         }
+        writeExtraFiles(s);
     }
 
     public static void i(String s) {
@@ -362,6 +408,14 @@ public class Log {
             return;
         }
         debugLogger.d(withUser(s));
+    }
+
+    /** 强制写抓包日志（不受「抓包记录」开关限制，用于游戏抓包全量留痕）。 */
+    public static void capture(String s) {
+        try {
+            debugLogger.d(withUser(s));
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void error(String s) {

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import io.github.aw1y2z.sesame.data.AppConfig
 import io.github.aw1y2z.sesame.data.ConfigPreload
 import io.github.aw1y2z.sesame.data.ConfigV2
 import io.github.aw1y2z.sesame.data.Model
@@ -183,16 +184,14 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                 if (text.isNullOrBlank()) throw IllegalArgumentException("empty config")
                 Model.initAllModel()
                 if (!ConfigV2.importFromText(text)) throw IllegalArgumentException("not a config_v2 json")
-                // 覆盖前先备份现有配置：即时快照与每日滚动备份各自独立
-                FileUtil.backupConfigV2BeforeWrite(userId ?: "")
-                FileUtil.backupConfigV2WithRolling(if (StringUtil.isEmpty(userId)) "默认" else userId!!)
-                val json = ConfigV2.INSTANCE.toSaveStr()
-                val ok = if (StringUtil.isEmpty(userId)) {
-                    FileUtil.setDefaultConfigV2File(json)
-                } else {
-                    FileUtil.setConfigV2File(userId, json)
+                // 覆盖前先备份现有配置：全局模式跳过账号备份，避免串配置
+                if (!AppConfig.isGlobalConfigMode(userId)) {
+                    FileUtil.backupConfigV2BeforeWrite(userId ?: "")
+                    FileUtil.backupConfigV2WithRolling(if (StringUtil.isEmpty(userId)) "默认" else userId!!)
                 }
-                if (!ok) throw IllegalStateException("write config failed")
+                val json = ConfigV2.INSTANCE.toSaveStr()
+                val target = ConfigPreload.getConfigFile(userId)
+                if (!FileUtil.write2File(json, target)) throw IllegalStateException("write config failed")
                 ConfigV2.load(userId)
                 if (!StringUtil.isEmpty(userId)) {
                     try {
@@ -240,6 +239,36 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
+            var globalConfigMode by remember { mutableStateOf(AppConfig.isGlobalConfigMode(userId)) }
+            BooleanSwitch(
+                "使用全局配置",
+                globalConfigMode,
+                summary = "全局模式：本账号编辑/执行共用 global_config_v2.json；关闭则为账号独立配置"
+            ) { enabled ->
+                val uid = userId ?: "默认"
+                try {
+                    // 切换前先落盘当前配置，避免丢改动
+                    ConfigV2.save(uid, true)
+                    if (enabled && !FileUtil.getGlobalConfigV2File().exists()) {
+                        // 首次切全局：用当前账号配置作为全局模板
+                        FileUtil.setGlobalConfigV2File(ConfigV2.INSTANCE.toSaveStr())
+                    }
+                    AppConfig.setGlobalConfigMode(uid, enabled)
+                    AppConfig.save()
+                    ConfigV2.load(userId)
+                    ConfigPreload.prepare(userId)
+                    globalConfigMode = enabled
+                    ToastUtil.show(activity, if (enabled) "已切换为全局配置" else "已切换为账号配置")
+                    try {
+                        activity.sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.restart").putExtra("userId", userId))
+                    } catch (th: Throwable) {
+                        Log.printStackTrace(th)
+                    }
+                } catch (e: Exception) {
+                    Log.printStackTrace(e)
+                    ToastUtil.show(activity, "切换失败: ${e.message}")
+                }
+            }
             // 搜索框：与三级/四级页同款
             Row(
                 Modifier

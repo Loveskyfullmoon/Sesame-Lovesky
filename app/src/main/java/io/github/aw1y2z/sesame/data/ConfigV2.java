@@ -137,9 +137,11 @@ public class ConfigV2 {
         String json = null;
         File configV2File;
         if (StringUtil.isEmpty(userId)) {
-            configV2File = FileUtil.getDefaultConfigV2File();
+            configV2File = AppConfig.isGlobalConfigMode(null)
+                    ? FileUtil.getGlobalConfigV2File() : FileUtil.getDefaultConfigV2File();
         } else {
-            configV2File = FileUtil.getConfigV2File(userId);
+            configV2File = AppConfig.isGlobalConfigMode(userId)
+                    ? FileUtil.getGlobalConfigV2File() : FileUtil.getConfigV2File(userId);
         }
         if (configV2File.exists()) {
             json = FileUtil.readFromFile(configV2File);
@@ -170,15 +172,22 @@ public class ConfigV2 {
             return true;
         }
         String json = INSTANCE.toSaveStr();
-        // 写盘前固定留一份上一版（覆盖式即时快照），与「每日一次」的滚动备份解耦
-        FileUtil.backupConfigV2BeforeWrite(userId);
-        FileUtil.backupConfigV2WithRolling(StringUtil.isEmpty(userId) ? "默认" : userId);
+        // 全局配置没有账号备份目录，跳过账号滚动备份，避免把账号备份写进全局文件
+        if (!AppConfig.isGlobalConfigMode(userId)) {
+            // 写盘前固定留一份上一版（覆盖式即时快照），与「每日一次」的滚动备份解耦
+            FileUtil.backupConfigV2BeforeWrite(userId);
+            FileUtil.backupConfigV2WithRolling(StringUtil.isEmpty(userId) ? "默认" : userId);
+        }
         boolean success;
         if (StringUtil.isEmpty(userId)) {
             userId = "默认";
-            success = FileUtil.setDefaultConfigV2File(json);
+            success = AppConfig.isGlobalConfigMode(userId)
+                    ? FileUtil.setGlobalConfigV2File(json)
+                    : FileUtil.setDefaultConfigV2File(json);
         } else {
-            success = FileUtil.setConfigV2File(userId, json);
+            success = AppConfig.isGlobalConfigMode(userId)
+                    ? FileUtil.setGlobalConfigV2File(json)
+                    : FileUtil.setConfigV2File(userId, json);
         }
         
         if (success) {
@@ -196,10 +205,12 @@ public class ConfigV2 {
         File configV2File = null;
         try {
             if (StringUtil.isEmpty(userId)) {
-                configV2File = FileUtil.getDefaultConfigV2File();
+                configV2File = AppConfig.isGlobalConfigMode(null)
+                        ? FileUtil.getGlobalConfigV2File() : FileUtil.getDefaultConfigV2File();
                 userName = "默认";
             } else {
-                configV2File = FileUtil.getConfigV2File(userId);
+                configV2File = AppConfig.isGlobalConfigMode(userId)
+                        ? FileUtil.getGlobalConfigV2File() : FileUtil.getConfigV2File(userId);
                 UserEntity userEntity = UserIdMap.get(userId);
                 if (userEntity == null) {
                     userName = userId;
@@ -224,7 +235,15 @@ public class ConfigV2 {
                     }
                 }
             } else {
-                File defaultConfigV2File = FileUtil.getDefaultConfigV2File();
+                // 全局文件缺失时优先用当前账号配置作为种子，避免注入进程先启动时用根默认覆盖预期
+                File seedFile = null;
+                if (AppConfig.isGlobalConfigMode(userId) && !StringUtil.isEmpty(userId)) {
+                    File accountFile = FileUtil.getConfigV2File(userId);
+                    if (accountFile.exists()) {
+                        seedFile = accountFile;
+                    }
+                }
+                File defaultConfigV2File = seedFile != null ? seedFile : FileUtil.getDefaultConfigV2File();
                 if (defaultConfigV2File.exists()) {
                     String json = FileUtil.readFromFile(defaultConfigV2File);
                     JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
@@ -288,6 +307,10 @@ public class ConfigV2 {
      */
     private static boolean restoreFromBackup(File configV2File, String userId) {
         try {
+            if (AppConfig.isGlobalConfigMode(userId)) {
+                // 全局文件不使用账号滚动备份，避免把别的账号配置恢复进全局文件
+                return false;
+            }
             // save() 落盘时把空 userId 归一成"默认"，备份文件名跟着用这个，这里保持一致
             File backupFile = FileUtil.findLatestBackupFile(StringUtil.isEmpty(userId) ? "默认" : userId);
             if (backupFile == null || !backupFile.exists()) {
@@ -385,7 +408,9 @@ public class ConfigV2 {
      */
     private static boolean mergeDiskChanges(String userId) {
         try {
-            File configV2File = StringUtil.isEmpty(userId) ? FileUtil.getDefaultConfigV2File() : FileUtil.getConfigV2File(userId);
+            File configV2File = AppConfig.isGlobalConfigMode(userId)
+                    ? FileUtil.getGlobalConfigV2File()
+                    : (StringUtil.isEmpty(userId) ? FileUtil.getDefaultConfigV2File() : FileUtil.getConfigV2File(userId));
             if (!configV2File.exists() || lastSyncedText == null) {
                 return false;
             }

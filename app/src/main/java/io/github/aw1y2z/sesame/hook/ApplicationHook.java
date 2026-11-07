@@ -55,6 +55,7 @@ import io.github.aw1y2z.sesame.entity.RpcEntity;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
 import io.github.aw1y2z.sesame.model.extensions.TestRpc;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
+import io.github.aw1y2z.sesame.model.task.antForest.AntForestV2;
 import io.github.aw1y2z.sesame.model.task.antMember.AntMemberRpcCall;
 import io.github.aw1y2z.sesame.model.task.manual.ManualTaskRunner;
 import io.github.aw1y2z.sesame.rpc.bridge.NewRpcBridge;
@@ -72,6 +73,7 @@ import io.github.aw1y2z.sesame.util.Statistics;
 import io.github.aw1y2z.sesame.util.Status;
 import io.github.aw1y2z.sesame.util.StringUtil;
 import io.github.aw1y2z.sesame.util.TimeUtil;
+import io.github.aw1y2z.sesame.util.UpdateMigrator;
 import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 import lombok.Getter;
 
@@ -100,7 +102,7 @@ public class ApplicationHook extends XposedModule {
     public static volatile String processName; // 供其他方法（如 startIfNeeded）调用
 
     /** 模块 App 自己的包名：须与 app/build.gradle 的 applicationId 一致，用于校验广播发送方 */
-    private static final String MODULE_PACKAGE_NAME = "io.github.aw1y2z.sesame.lovesky";
+    private static final String MODULE_PACKAGE_NAME = "io.github.lovesky.sesame";
     /** adb shell 的 uid：`adb shell am broadcast` 以它发送，放行以便命令行调试 */
     private static final int SHELL_UID = 2000;
 
@@ -163,6 +165,8 @@ public class ApplicationHook extends XposedModule {
         log(4, TAG, "event=module_loaded api=" + getApiVersion()
                 + " framework=" + getFrameworkName() + " version=" + getFrameworkVersion());
         try {
+            // 先导入旧模块当天日志，再写本进程第一条日志，保证导入内容排在新日志之前
+            FileUtil.importLegacyTodayLogs();
             // 主进程模块加载起点标记：置于 AppConfig.load 之前，供 App 日志查看器把整个
             // 加载阶段（hook/CaptchaHook/加载完成等）归到其后一轮执行的开头，而非上一轮末尾。
             // 仅主进程打印，避免各子进程刷噪声；与 handleLoadPackage 内的兜底打印共用去重标志
@@ -720,7 +724,12 @@ public class ApplicationHook extends XposedModule {
                 Model.initAllModel();
                 // 模块版本只在执行阶段打一次，加载阶段不重复打印（否则启动段同一条出现两次）
                 Log.record("开始加载");
+                // 重启/重载路径也必须重新读 AppConfig：配置模式/线程数等全局项在 UI 侧改过后
+                // 只发 restart 广播，不重新 load 会继续用旧值。
+                AppConfig.load();
                 ConfigV2.load(userId);
+                ModelTask.applyThreadPoolSize(AppConfig.INSTANCE.getTaskThreadCount() == null
+                        ? 0 : AppConfig.INSTANCE.getTaskThreadCount());
 
                 boolean enableModule = Model.getModel(BaseModel.class).getEnableField().getValue();
                 if (!enableModule) {
@@ -762,6 +771,20 @@ public class ApplicationHook extends XposedModule {
                 updateDay();
                 BaseModel.initData();
                 BaseModel.initRpcRequest();
+                UpdateMigrator.onVersionChanged();
+                // 启动即同步今日收取能量（必须等 rpcBridge 与模型 boot 完成后）
+                new Thread(() -> {
+                    try {
+                        if (Model.hasModel(AntForestV2.class)) {
+                            AntForestV2 forest = Model.getModel(AntForestV2.class);
+                            if (forest != null) {
+                                forest.syncTodayCollectedAtStartup();
+                            }
+                        }
+                    } catch (Throwable t) {
+                        Log.err(TAG, "startup energy sync err:", t);
+                    }
+                }, "Sesame-EnergySync").start();
                 Log.record("加载完成");
                 Toast.show("芝麻粒加载成功");
                 init = true;
@@ -1230,6 +1253,7 @@ public class ApplicationHook extends XposedModule {
                         // 配置页"执行"按钮会带 group（ModelGroup 的 code）：BASE＝全部任务，
                         // 其余只跑该分组的任务；不带 group 时保持原行为（整轮执行）。
                         String groupCode = intent.getStringExtra("group");
+                        boolean force = intent.getBooleanExtra("force", false);
                         BroadcastReceiver.PendingResult r2 = goAsync();
                         new Thread(() -> {
                             try {
@@ -1241,11 +1265,21 @@ public class ApplicationHook extends XposedModule {
                                     initHandler(false);
                                 } else if (ModelGroup.BASE == ModelGroup.getByCode(groupCode)) {
                                     ModelTask.stopAllTask();
+                                    if (force) {
+                                        TimeUtil.sleep(1200L);
+                                        Status.clearDailyExecutionState();
+                                        Log.record("强制执行：已清空当日执行标记");
+                                    }
                                     // 同分组分支：先打提示，避免被森林的同步执行挡在后面
                                     Log.record("开始执行全部任务");
                                     ModelTask.startAllTask(false);
                                 } else {
                                     ModelTask.stopAllTask();
+                                    if (force) {
+                                        TimeUtil.sleep(1200L);
+                                        Status.clearDailyExecutionState();
+                                        Log.record("强制执行：已清空当日执行标记");
+                                    }
                                     // 先打"开始"再启动：森林 isSync=true 会同步阻塞到跑完，
                                     // 若把提示放在 startGroupTask 之后，它会排在森林的执行日志之后（实测晚 20 秒）
                                     Log.record("开始执行分组【" + ModelGroup.getName(groupCode) + "】任务");
@@ -1289,6 +1323,8 @@ public class ApplicationHook extends XposedModule {
                         // UI 侧修改日志开关等共享配置后通知本进程重载,使开关即时生效
                         try {
                             AppConfig.load();
+                            ModelTask.applyThreadPoolSize(AppConfig.INSTANCE.getTaskThreadCount() == null
+                                    ? 0 : AppConfig.INSTANCE.getTaskThreadCount());
                             // 「抓包记录」开关即时装卸钩子（原来只在 initHandler 判定，改了必须重启进程才生效）
                             if (AppConfig.INSTANCE.getEnableDebugLog()) {
                                 installRpcRecordHook();

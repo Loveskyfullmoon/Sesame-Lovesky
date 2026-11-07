@@ -1,5 +1,6 @@
 package io.github.aw1y2z.sesame.model.task.friend;
 
+import io.github.aw1y2z.sesame.data.ConfigV2;
 import io.github.aw1y2z.sesame.data.ModelFields;
 import io.github.aw1y2z.sesame.data.ModelGroup;
 import io.github.aw1y2z.sesame.data.modelFieldExt.BooleanModelField;
@@ -68,7 +69,6 @@ public class FriendManageModel extends ModelTask {
         if (Status.hasFlagToday(todayFlag)) {
             return;
         }
-        Status.flagToday(todayFlag);
 
         String selfId = UserIdMap.getCurrentUid();
         if (StringUtil.isEmpty(selfId)) {
@@ -80,10 +80,14 @@ public class FriendManageModel extends ModelTask {
         List<String> ids = new ArrayList<>(singleDeletedList.getValue());
         if (ids.isEmpty()) {
             Log.record("单向好友管理⏭未选择好友，跳过（先去列表勾选）");
+            deleteSingle.setValue(false);
+            ConfigV2.save(selfId, false);
+            Log.record("单向好友管理：删除开关已自动关闭");
             return;
         }
 
         Log.record("单向好友管理👋开始删除：" + ids.size() + "人");
+        Status.flagToday(todayFlag);
         int ok = 0;
         int fail = 0;
         for (String userId : ids) {
@@ -109,5 +113,9 @@ public class FriendManageModel extends ModelTask {
             TimeUtil.sleep(600L + (long) (Math.random() * 700));
         }
         Log.record("单向好友管理🧹结束：成功" + ok + "，失败" + fail);
+        // 执行完自动关闭删除开关，下次主动打开才执行（避免每轮自动删）
+        deleteSingle.setValue(false);
+        ConfigV2.save(selfId, false);
+        Log.record("单向好友管理：删除开关已自动关闭");
     }
 }

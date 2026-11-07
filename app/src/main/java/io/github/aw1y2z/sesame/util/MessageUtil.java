@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.aw1y2z.sesame.data.ConfigV2;
 import io.github.aw1y2z.sesame.data.ModelFields;
+import io.github.aw1y2z.sesame.data.task.ModelTask;
 import io.github.aw1y2z.sesame.data.modelFieldExt.SelectModelField;
 import io.github.aw1y2z.sesame.model.task.antMember.AntMember;
 import io.github.aw1y2z.sesame.util.idMap.AutoBlackListMap;
@@ -175,12 +176,32 @@ public class MessageUtil {
         return checkResultCode(UNKNOWN_TAG, jo);
     }
 
+    /** 是否服务端风险/验证响应：用于自动关闭当前模块，避免继续刷接口。 */
+    private static boolean isRiskResponse(JSONObject jo) {
+        try {
+            if (jo == null) {
+                return false;
+            }
+            String text = jo.toString();
+            return jo.optInt("error", 0) == 1009
+                    || text.contains("风险")
+                    || text.contains("验证后继续")
+                    || text.contains("操作存在风险")
+                    || text.contains("账号存在风险");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static Boolean checkResultCode(String tag, JSONObject jo) {
         try {
             /// 添加空值检查
             if (jo == null) {
                 Log.i(tag, "JSON对象为空");
                 return false;
+            }
+            if (isRiskResponse(jo)) {
+                ModelTask.disableCurrentModelOnRisk("服务端返回风险/验证提示");
             }
 
             if (jo.optBoolean("success") && jo.optString("desc").equals("处理成功")) {
@@ -256,6 +277,9 @@ public class MessageUtil {
 
     public static Boolean checkSuccess(String tag, JSONObject jo) {
         try {
+            if (isRiskResponse(jo)) {
+                ModelTask.disableCurrentModelOnRisk("服务端返回风险/验证提示");
+            }
             if (!jo.optBoolean("success") && !jo.optBoolean("isSuccess")) {
                 if (jo.has("errorMsg")) {
                     printErrorMessage(tag, jo, "errorMsg");
@@ -388,6 +412,13 @@ public class MessageUtil {
      * 由各模块的 {@link #syncTaskBlackList} 在初始化时登记。
      */
     private static final Map<String, Set<String>> TASK_WHITE_LIST = new HashMap<>();
+
+    /** 版本升级清空黑名单后，当前进程内抑制预置项回填，避免刚清完又被各模块 init 加回来 */
+    private static volatile boolean presetSeedSuppressed = false;
+
+    public static void setPresetSeedSuppressed(boolean suppressed) {
+        presetSeedSuppressed = suppressed;
+    }
 
     /** 400000040「不支持rpc调用」；它不等于任务做不了，见另一种实现方案。 */
     public static final String CODE_UNSUPPORTED_RPC = "400000040";
@@ -889,7 +920,7 @@ public class MessageUtil {
         }
         Set<String> currentValues = field.getValue();
         boolean added = false;
-        if (currentValues != null) {
+        if (currentValues != null && !presetSeedSuppressed) {
             for (String task : blackList) {
                 // 白名单优先：若预置黑名单与白名单冲突，以白名单为准，不自动添加
                 if (whiteList != null && whiteList.contains(task)) {

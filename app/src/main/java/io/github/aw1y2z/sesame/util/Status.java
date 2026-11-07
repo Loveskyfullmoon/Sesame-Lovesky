@@ -142,6 +142,24 @@ public class Status {
             save(); // 清除后需保存状态，避免下次加载时恢复
         }
     }
+
+    /**
+     * 强制执行前清空当日执行状态：已执行标记、当日次数/上限、好友互动计数等，但保留黑名单与账号数据。
+     * 仅由用户二次确认后的「强制执行」调用。
+     */
+    public static synchronized void clearDailyExecutionState() {
+        try {
+            ensureLoadedForCurrentUid();
+            // 只清“当日已执行”标记，保留好友互动次数/浇水次数/兑换次数等计数，
+            // 避免强制执行导致重复浇水、重复兑换或连续触发服务端上限。
+            INSTANCE.flagLogList.clear();
+            INSTANCE.intFlagLogList.clear();
+            save();
+            Log.record("强制执行：已清空当日执行标记（计数与黑名单保留）");
+        } catch (Throwable t) {
+            Log.err("Status", "clearDailyExecutionState err:", t);
+        }
+    }
     
     //根据助力场景记录助力次数
     public static synchronized void forestHuntHelpToday(String taskType, int count, String taskUid) {
