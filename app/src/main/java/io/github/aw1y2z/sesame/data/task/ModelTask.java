@@ -74,16 +74,19 @@ public abstract class ModelTask extends Model {
         return CURRENT_MODEL.get();
     }
 
-    /** 检测到风险/封禁时关闭当前模型并落盘，日志写明关闭了哪个项目。 */
+    /** 检测到风险/封禁时只提示用户，不主动关闭模块（是否关闭由用户决定）。 */
     public static void disableCurrentModelOnRisk(String reason) {
         try {
             Model model = CURRENT_MODEL.get();
-            if (model == null || !Boolean.TRUE.equals(model.getEnableField().getValue())) {
+            if (model == null) {
                 return;
             }
-            model.getEnableField().setValue(false);
-            ConfigV2.save(UserIdMap.getCurrentUid(), true);
-            Log.record("⚠️风控关闭模块: " + model.getName() + "（" + reason + "）");
+            String name = model.getName();
+            String tip = "⚠️风控提示：模块[" + name + "]收到风险/验证响应（" + reason
+                    + "），请到配置页手动关闭该功能，避免继续触发风控";
+            Log.record(tip);
+            Log.other(tip);
+            NotificationUtil.updateStatusText("风控提示：请手动关闭 " + name);
         } catch (Throwable t) {
             Log.err("ModelTask", "disableCurrentModelOnRisk err:", t);
         }

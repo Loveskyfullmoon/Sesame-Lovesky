@@ -776,6 +776,7 @@ fun ConfigTab(activity: MiuixMainActivity) {
         // (userId, 标题, 副标题)：标题固定为「账号N」保证单行不换行，昵称/账号放副标题
         val list = ArrayList<Triple<String?, String, String?>>()
         list.add(Triple(null, "默认", null))
+        list.add(Triple("global", "全局配置", "所有模块共用一份，账号切到全局模式时生效"))
         try {
             val dir = FileUtil.CONFIG_DIRECTORY_FILE
             dir.listFiles()?.forEach { configDir ->
@@ -814,6 +815,10 @@ fun ConfigTab(activity: MiuixMainActivity) {
                 title = title,
                 summary = summary,
                 onClick = {
+                    if (userId == "global") {
+                        AppConfig.setGlobalConfigMode("global", true)
+                        AppConfig.save()
+                    }
                     val intent = Intent(context, MiuixSettingsActivity::class.java)
                     if (userId != null) intent.putExtra("userId", userId)
                     context.startActivity(intent)

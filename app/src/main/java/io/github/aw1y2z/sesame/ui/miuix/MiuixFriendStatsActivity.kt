@@ -1,4 +1,4 @@
-﻿package io.github.aw1y2z.sesame.ui.miuix
+package io.github.aw1y2z.sesame.ui.miuix
 
 import android.content.Context
 import android.content.Intent
@@ -269,7 +269,8 @@ private fun FriendAction(text: String, onClick: () -> Unit) {
 private fun friendPageUrl(appId: String, userId: String, page: String): String {
     val uid = URLEncoder.encode(userId, "UTF-8")
     // 支付宝小程序 H5 实际域名为 <appId>.h5app.alipay.com；
-    // 旧版 hybrid.alipay-eco.com 在当前版本会 ERR_CONNECTION_FAILED。
-    val target = "https://$appId.h5app.alipay.com/www/index.html#/$page?userId=$uid"
-    return "alipays://platformapi/startapp?appId=$appId&url=" + URLEncoder.encode(target, "UTF-8")
+    // 用通用 H5 容器 20000067 打开，和 XRadiant 的跳转方式一致，避免直接 startapp 空白页。
+    val target = "https://$appId.h5app.alipay.com/www/index.html?chInfo=ch_appcenter__chsub_9patch" +
+            "#/$page?userId=$uid"
+    return "alipays://platformapi/startapp?appId=20000067&url=" + URLEncoder.encode(target, "UTF-8")
 }
