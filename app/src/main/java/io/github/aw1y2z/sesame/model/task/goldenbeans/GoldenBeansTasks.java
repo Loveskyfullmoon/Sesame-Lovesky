@@ -304,15 +304,7 @@ public final class GoldenBeansTasks {
                 }
 
                 if (STATUS_TODO.equals(taskStatus)) {
-                    // 底线：付款类/交易类一律不申报、一次即**永久**拉黑
-                    // （原先只"跳过"：不写黑名单，解禁周期外还会反复回到待办）
-                    if (isPayTask(taskId) || TaskAlternative.isTransactionTask(taskId)) {
-                        MessageUtil.MarkTaskBlackList("goldenbeans", "GoldenBeansTaskList",
-                                "金豆夺宝任务", taskName);
-                        Log.goldenBeans("金豆[" + entry.alias + "]任务⏭️[" + taskName
-                                + "]交易/支付类#不申报，已交自动黑名单");
-                        continue;
-                    }
+                    // 交易/支付类不再拦截，按普通任务尝试申报
                     if (goldenbeansRpcCall.TASK_TYPE_EXCHANGE.equals(taskId)) {
                         Log.record("金豆[" + entry.alias + "]任务⏭️[" + taskName + "]"
                                 + (entry == GoldenBeansEntry.ALCHEMY ? "芝麻粒换豆处理" : "肥料换豆处理"));

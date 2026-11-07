@@ -1517,22 +1517,11 @@ public class AntMember extends BaseAntMember {
             String taskStatus = taskObj.getString("taskStatus");
             int prizeAmount = taskObj.optInt("prizeAmount", 0);
 
-            //黑名单任务跳过
+            // 黑名单任务跳过
             if (AntMemberTaskList.getValue().contains(subTitle)) {
                 return;
             }
-            // 底线：交易/支付类任务一律不申报、不伪造申报，统一走可解禁重试的自动黑名单。
-            // 本调用点的 TaskAttemptPolicy.Site 未带 bizKey/listField，handle 顶部那条通用判定到不了这里，
-            // 故在此显式拦；bizKey 取值与 attemptDoTask 伪申报时一致。
-            String txBizKey = taskObj.optString("bizKey", "").trim();
-            if (txBizKey.isEmpty()) {
-                txBizKey = taskId;
-            }
-            if (TaskAlternative.isTransactionTask(txBizKey)) {
-                MessageUtil.MarkTaskBlackList("AntMember", "AntMemberTaskList", "会员任务", subTitle);
-                Log.other("游戏中心⏭️交易/履约类[" + subTitle + "]#不申报，已交自动黑名单");
-                return;
-            }
+            // 交易/履约类不再直接跳过，按普通任务尝试申报
             // 任务未完成且需要报名（needSignUp 可能缺字段，用 optBoolean 避免整条任务被异常打断）
             if ("NOT_DONE".equals(taskStatus) && taskObj.optBoolean("needSignUp", false)) {
                 JSONObject jsonObject = new JSONObject(AntMemberRpcCall.doTaskSignup(taskId));

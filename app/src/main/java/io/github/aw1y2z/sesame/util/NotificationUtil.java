@@ -22,7 +22,7 @@ public class NotificationUtil {
 
     @Getter
     private static volatile long lastNoticeTime = 0;
-    private static String titleText = "Sesame-Lovesky";
+    private static String titleText = "芝麻粒-Lovesky";
     private static String contentText = "";
     /** 活跃任务计数，>0 表示有异步任务仍在执行。由 ModelTask 拿到执行槽后 / finally 里增减 */
     private static final AtomicInteger runningCount = new AtomicInteger(0);
@@ -80,7 +80,7 @@ public class NotificationUtil {
         try {
             NotificationUtil.context = context;
             NotificationUtil.stop();
-            titleText = "Sesame-Lovesky";
+            titleText = "芝麻粒-Lovesky";
             contentText = "启动中";
             mNotifyManager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             Intent it = new Intent(Intent.ACTION_VIEW);

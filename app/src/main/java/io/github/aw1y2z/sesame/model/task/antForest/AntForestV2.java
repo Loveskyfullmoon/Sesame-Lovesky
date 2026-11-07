@@ -3553,20 +3553,7 @@ public class AntForestV2 extends ModelTask {
                     if (AntForestVitalityTaskList.getValue().contains(title)) {
                         continue;
                     }
-                    // 底线：交易/支付/充值类一律不申报、不伪造申报，统一交自动黑名单。
-                    // 必须同时查 groupId：充值类的 taskType 常无关键词，判据在 groupId（cz=充值）
-                    if (TaskAlternative.isTransactionTask(taskType)
-                            || TaskAlternative.isTransactionTask(groupId)
-                            || TaskAlternative.isTransactionTask(sceneCode)) {
-                        // 同一轮只拉一次：该分支不做去重的话，多轮重拉会把同一批任务反复写盘并刷屏
-                        if (attempted.add(blackTaskKey(title))) {
-                            MessageUtil.MarkTaskBlackList("AntForestV2", "AntForestVitalityTaskList",
-                                    "森林乐园限定任务", blackTaskKey(title));
-                            Log.forest("森林乐园⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
-                        }
-                        continue;
-                    }
-
+                    // 交易/履约类不再拦截，按普通任务尝试申报
                     // 已完成待领：领奖。已领满（awardCountForReceive<=0）不再重复请求；
                     // 当日已领过的同一阶段也不再重复请求（见 awardKey 注释：重复领会造成统计虚高）
                     if (TaskStatus.FINISHED.name().equals(taskStatus)) {
@@ -4840,14 +4827,7 @@ public class AntForestV2 extends ModelTask {
                 return false;
             }
             TimeUtil.sleep(TimeUnit.SECONDS.toMillis(seconds));
-            // 交易/履约类：不申报（伪申报会被服务端判风险），直接交自动黑名单
-            if (TaskAlternative.isTransactionTask(taskType)) {
-                // 底线：交易/支付类不伪造申报，统一交自动黑名单
-                Log.forest("新版保护地🌲⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
-                MessageUtil.MarkTaskBlackList("AntForestV2", "MonopolyTaskList", "新版保护地任务",
-                        blackTaskKey(title));
-                return false;
-            }
+            // 交易/履约类也尝试申报，不再直接跳过
             JSONObject jo = monopolyResponse(AntForestRpcCall.finishMonopolyTask(taskType, sceneCode));
             markMonopolyTaskBlackList(title, jo);
             // 不支持rpc调用（400000040）→ 换另一种实现方案（doFarmTask 伪申报）；

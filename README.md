@@ -1,10 +1,10 @@
-﻿# Sesame-Lovesky（基于 Sesame-M / 芝麻粒生态）
+# 芝麻粒-Lovesky（基于 Sesame-M / 芝麻粒生态）
 
 [![License](https://img.shields.io/github/license/aw1y2z/Sesame-M.svg)](LICENSE)
 
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
-- 当前版本：**Sesame-Lovesky 1.0.2**
+- 当前版本：**芝麻粒-Lovesky 1.1.0**
 - applicationId：`io.github.aw1y2z.sesame.lovesky`
 - 可与原版 Sesame-M（`io.github.aw1y2z.sesame`）共存安装；配置目录独立为 `sesame-Lovesky`。两个模块可以同时安装，但**不要同时启用**，否则会重复执行任务。
 

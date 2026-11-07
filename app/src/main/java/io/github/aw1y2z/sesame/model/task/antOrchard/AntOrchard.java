@@ -521,15 +521,7 @@ public class AntOrchard extends ModelTask {
                     if (AntOrchardTaskList.getValue().contains(title)) {
                         continue;
                     }
-                    // 底线：交易/支付/充值类一律不申报、不伪造申报，统一交自动黑名单
-                    if (TaskAlternative.isTransactionTask(taskType)
-                            || TaskAlternative.isTransactionTask(groupId)
-                            || TaskAlternative.isTransactionTask(sceneCode)) {
-                        MessageUtil.MarkTaskBlackList("AntOrchard", "AntOrchardTaskList",
-                                "农场乐园限定任务", title);
-                        Log.farm("农场乐园⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
-                        continue;
-                    }
+                    // 交易/履约类不再拦截，按普通任务尝试申报
 
                     // 待完成 / 多阶段未满：上报完成
                     if (TaskStatus.TODO.name().equals(taskStatus) || rightsTimes < rightsTimesLimit) {
@@ -1393,16 +1385,7 @@ public class AntOrchard extends ModelTask {
                 }
 
                 if (TaskStatus.TODO.name().equals(taskStatus)) {
-                    // 底线：交易/支付类任务一律不申报、一次即**永久**拉黑。
-                    // taskId 与 groupId 都查（服务端两处键名不统一：ORCHARD_NORMAL_CHONGZHI9 /
-                    // ORCHARD_NCLY_CHARGE1_XDDQ 这类"充值"任务正是靠这两个键识别的）。
-                    if (TaskAlternative.isTransactionTask(jo.optString("taskId"))
-                            || TaskAlternative.isTransactionTask(groupId)) {
-                        MessageUtil.MarkTaskBlackList("AntOrchard", "AntOrchardTaskList",
-                                "农场肥料任务", title);
-                        Log.farm("肥料任务⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
-                        continue;
-                    }
+                    // 交易/履约类不再拦截，按普通任务尝试申报
                     // 本日已按列表核对通过：不再重复上报（省一轮全量重做）。
                     // 但**多次任务**（rightsTimes < rightsTimesLimit）还有剩余次数时不能跳过——
                     // 否则当天只做成第一次就卡住，永远推不满。

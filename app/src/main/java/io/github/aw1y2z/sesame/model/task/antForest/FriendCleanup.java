@@ -7,6 +7,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +47,8 @@ public final class FriendCleanup {
     private static final String STATE_DELETED_DATE = "deletedDate";
     private static final String STATE_DELETED_COUNT = "deletedCount";
     private static final String STATE_PENDING = "pending";
+    private static final String STATE_FAILED_DATE = "failedDate";
+    private static final String STATE_FAILED_USERS = "failedUsers";
 
     private static final int RESULT_SUCCESS = 100;
 
@@ -62,6 +65,7 @@ public final class FriendCleanup {
                            boolean weekEnable, int weekEnergy,
                            boolean totalEnable, int totalEnergy,
                            Set<String> whiteList, int maxPerDay, int keepMin,
+                           int retryIntervalMin, int retryCount,
                            boolean force, ShieldQuery shieldQuery) {
         try {
             String selfId = UserIdMap.getCurrentUid();
@@ -72,6 +76,7 @@ public final class FriendCleanup {
             String today = TimeUtil.getDateStr();
             String weekKey = TimeUtil.getWeekKey();
             JSONObject state = loadState(selfId);
+            Set<String> failedToday = loadFailedToday(state, today);
 
             boolean hasDailyDry = state.has(STATE_LAST_DAILY_DRY);
             boolean hasWeekDry = state.has(STATE_LAST_WEEK_DRY);
@@ -136,6 +141,9 @@ public final class FriendCleanup {
             int shieldFailed = 0;
             for (UserEntity friend : friends) {
                 String userId = friend.getUserId();
+                if (failedToday.contains(userId)) {
+                    continue;
+                }
                 if (whiteList != null && whiteList.contains(userId)) {
                     continue;
                 }
@@ -253,15 +261,17 @@ public final class FriendCleanup {
                     break;
                 }
                 attempted++;
-                boolean ok = deleteFriend(c);
+                boolean ok = deleteWithRetry(c, retryIntervalMin, retryCount);
                 if (ok) {
                     success++;
                     Log.forest("好友清理🗑已删除[" + c.name + "]#" + String.join("；", c.reasons));
                 } else {
                     failed++;
+                    failedToday.add(c.userId);
                 }
                 TimeUtil.sleep(1200L + RandomUtil.nextInt(0, 800));
             }
+            saveFailedToday(state, today, failedToday);
 
             if (dryRun) {
                 Log.record("好友清理🧹预演结束：候选" + candidates.size() + "人，未执行删除");
@@ -271,6 +281,9 @@ public final class FriendCleanup {
                 state.put(STATE_DELETED_COUNT, deletedToday);
                 Log.record("好友清理🧹本轮结束：尝试" + attempted + "，成功" + success
                         + "，失败" + failed + "，今日累计" + deletedToday);
+            }
+            if (failed > 0) {
+                Log.record("好友清理🚫本轮有" + failed + "人删除失败，今天不再尝试（次数/间隔可在好友设置里调）");
             }
             markScanned(state, selfId, today, weekKey, dailyCompleted,
                     weekDue && weekScanCompleted, dryRun);
@@ -310,6 +323,61 @@ public final class FriendCleanup {
         if (weekDue) {
             state.put(STATE_LAST_WEEK, weekKey);
             state.put(STATE_LAST_WEEK_DRY, dryRun);
+        }
+    }
+
+    /** 删除失败重试：每次间隔至少 1 分钟；达到最大次数后当天不再尝试该好友。 */
+    private static boolean deleteWithRetry(Candidate candidate, int intervalMin, int retryCount) {
+        int max = Math.max(1, Math.min(5, retryCount));
+        int minutes = Math.max(1, Math.min(10, intervalMin));
+        for (int attempt = 1; attempt <= max; attempt++) {
+            if (deleteFriend(candidate)) {
+                return true;
+            }
+            if (attempt < max) {
+                Log.record("好友清理🔁[" + candidate.name + "]删除失败，"
+                        + minutes + "分钟后第" + (attempt + 1) + "次重试");
+                TimeUtil.sleep(minutes * 60_000L);
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> loadFailedToday(JSONObject state, String today) {
+        Set<String> set = new LinkedHashSet<>();
+        try {
+            if (!today.equals(state.optString(STATE_FAILED_DATE, ""))) {
+                return set;
+            }
+            JSONArray array = state.optJSONArray(STATE_FAILED_USERS);
+            if (array != null) {
+                for (int i = 0; i < array.length(); i++) {
+                    String uid = array.optString(i, "");
+                    if (!StringUtil.isEmpty(uid)) {
+                        set.add(uid);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return set;
+    }
+
+    private static void saveFailedToday(JSONObject state, String today, Set<String> failed) {
+        try {
+            if (failed == null || failed.isEmpty()) {
+                state.remove(STATE_FAILED_USERS);
+                state.remove(STATE_FAILED_DATE);
+                return;
+            }
+            JSONArray array = new JSONArray();
+            for (String uid : failed) {
+                array.put(uid);
+            }
+            state.put(STATE_FAILED_USERS, array);
+            state.put(STATE_FAILED_DATE, today);
+        } catch (Throwable t) {
+            Log.err(TAG, "save failed friends err:", t);
         }
     }
 

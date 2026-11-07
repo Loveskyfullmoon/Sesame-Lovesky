@@ -1,5 +1,25 @@
 # 更新记录
 
+## 1.1.0（2026-11-08）
+
+### 修复
+
+- 兼容导入 Sesame-M 1.5.3 / Sesame-GR / 旧版 Lovesky 导出的 `config_v2.json`：自动识别 `modelFieldsMap`、`data.modelFieldsMap` 和纯 model 映射三种结构，并把旧版 `AntForestV2.deleteFriend*` 字段迁移到 `FriendCleanupModel`。
+- 好友删除失败重试：间隔 1~10 分钟、最多 1~5 次，达到上限后当天不再尝试；间隔/次数可配置。
+
+### 优化
+
+- 游戏抓包改为手动会话：打开「游戏抓包监控」后去玩游戏，后台学习协议；关闭即停止。总开关与监控开关分开。
+- 当天日志不设大小上限、不滚动覆盖；只在新的一天第一次调度时清理前一天旧日志。
+- 交易/履约类任务不再走“不申报”旁路，统一尝试 `doFarmTask` 申报；失败仍走自动黑名单/重试生命周期。
+- 好友统计长按好友名字：可进入好友森林、蚂蚁庄园、好友资料（`alipays://` 深链）。
+- 软件名改为 **芝麻粒-Lovesky**（applicationId、配置目录仍保持 `io.github.aw1y2z.sesame.lovesky` / `sesame-Lovesky` 不变）。
+- versionName：`1.1.0`；versionCode：`2026110801`。
+
+### 参考仓库
+
+- 对比 Xu、Sesame-GR、Sesame-AG、XRadiant、Sesame-M：好友清理、好友统计、金豆/庄园/森林任务等已有功能不重复加入；本版先合入可独立验证的好友相关与抓包/日志能力，其余差异功能在后续版本继续评估。
+
 ## 1.0.2（2026-11-07）
 
 修复好友清理“开着但不动”的问题。

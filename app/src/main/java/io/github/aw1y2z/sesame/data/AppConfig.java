@@ -40,6 +40,8 @@ public class AppConfig {
     private Boolean enableOtherLog = true;
     private Boolean enableDebugLog = false;
     private Boolean gameAutoCapture = true;
+    /** 游戏抓包手动会话：用户在模块里点“开始”后才监控，点“停止”结束 */
+    private Boolean gameCaptureActive = false;
     private Boolean enableViewErrorLog = true;
     private Boolean enableViewRuntimeLog = true;
     private Boolean logViewByRun = false;
@@ -141,6 +143,9 @@ public class AppConfig {
 
     public Boolean getGameAutoCapture() { return gameAutoCapture; }
     public void setGameAutoCapture(Boolean value) { gameAutoCapture = value; }
+
+    public Boolean getGameCaptureActive() { return gameCaptureActive; }
+    public void setGameCaptureActive(Boolean value) { gameCaptureActive = value; }
 
     public Boolean getEnableViewErrorLog() { return enableViewErrorLog; }
     public void setEnableViewErrorLog(Boolean value) { enableViewErrorLog = value; }

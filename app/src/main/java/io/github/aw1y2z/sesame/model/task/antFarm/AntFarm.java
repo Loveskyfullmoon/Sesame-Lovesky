@@ -2850,18 +2850,7 @@ public class AntFarm extends ModelTask {
                     if (AntFarmDrawMachineTaskList.getValue().contains(title)) {
                         continue;
                     }
-                    // 底线：交易/支付/充值类一律不申报、不伪造申报，统一交自动黑名单。
-                    // 必须同时查 groupId：充值的 taskType 是 2026cc_1000lyb_A&h（无关键词），
-                    // 真正的判据在 groupId=2026cc_cz6ylyb_fz（cz=充值）
-                    if (TaskAlternative.isTransactionTask(taskType)
-                            || TaskAlternative.isTransactionTask(groupId)
-                            || TaskAlternative.isTransactionTask(sceneCode)) {
-                        MessageUtil.MarkTaskBlackList("AntFarm", "AntFarmDrawMachineTaskList",
-                                "庄园乐园限定任务", title);
-                        Log.farm("小鸡乐园⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
-                        continue;
-                    }
-
+                    // 交易/履约类不再拦截，按普通任务尝试申报
                     // 已完成待领：领奖。已领满（awardCountForReceive<=0）不再重复请求；
                     // 当日已领过的同一阶段也不再重复请求（见 awardKey 注释）
                     if (TaskStatus.FINISHED.name().equals(taskStatus)) {
@@ -3377,16 +3366,7 @@ public class AntFarm extends ModelTask {
                     // 这里改为全部尝试，确实做不了的交给自动拉黑机制剔除
                     if (!matched) {
                         String bizKey = jo.optString("bizKey");
-                        // 交易/履约类：finishTask 与 doFarmTask 都会被服务端判风险，直接不申报并交自动黑名单
-                        // （本路径不经 TaskAttemptPolicy.handle，拉黑只能在这里做）
-                        if (TaskAlternative.isTransactionTask(bizKey)) {
-                            // 底线：交易/支付类不伪造申报，统一交自动黑名单
-                            MessageUtil.MarkTaskBlackList("AntFarm", "AntFarmDrawMachineTaskList",
-                                    "庄园装扮抽抽乐任务", title);
-                            todoSkipped++;
-                            Log.farm("抽抽乐⏭️交易/履约类[" + title + "]#不申报，已交自动黑名单");
-                            continue;
-                        }
+                        // 交易/履约类也尝试 finishTask/doFarmTask，不再直接跳过
                         // 服务端偶发返回 limit==times 的 TODO 任务，此时仍尝试一次，避免有任务却整轮不执行
                         int tryTimes = remain > 0 ? remain : 1;
                         String via = null;

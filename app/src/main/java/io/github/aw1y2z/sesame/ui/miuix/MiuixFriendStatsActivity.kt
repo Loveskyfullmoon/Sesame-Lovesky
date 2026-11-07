@@ -1,9 +1,14 @@
 package io.github.aw1y2z.sesame.ui.miuix
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,9 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import io.github.aw1y2z.sesame.entity.FriendWatch
 import io.github.aw1y2z.sesame.entity.FriendCleanupPending
 import io.github.aw1y2z.sesame.util.Log
@@ -40,6 +48,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.net.URLEncoder
 
 /** 好友统计二级页:展示单向好友列表及其互动记录,与其它二级页面统一风格(LogTopBar)。 */
 class MiuixFriendStatsActivity : MiuixBaseActivity() {
@@ -60,6 +69,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
     var friends by remember { mutableStateOf<List<FriendWatch>?>(null) }
     var pendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
             try {
@@ -151,40 +161,88 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
                 ) {
                     items(items = filtered, key = { it.id }) { fw ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MiuixTheme.colorScheme.surfaceContainer)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = if (pendingIds.contains(fw.id)) "${fw.name}（待删除）" else fw.name,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MiuixTheme.colorScheme.onBackground
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "开始统计: ${fw.startTime}",
-                                    fontSize = 12.sp,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "周收: ${fw.weekGet} g   总收: ${fw.allGet} g",
-                                    fontSize = 12.sp,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                )
-                                if (fw.totalEnergy >= 0) {
-                                    Spacer(Modifier.height(2.dp))
+                        var menu by remember(fw.id) { mutableStateOf(false) }
+                        Box {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = { menu = true }
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
                                     Text(
-                                        text = "ta的总能量: ${fw.totalEnergy} g",
+                                        text = if (pendingIds.contains(fw.id)) "${fw.name}（待删除）" else fw.name,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onBackground
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "开始统计: ${fw.startTime}",
                                         fontSize = 12.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "周收: ${fw.weekGet} g   总收: ${fw.allGet} g",
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    if (fw.totalEnergy >= 0) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = "ta的总能量: ${fw.totalEnergy} g",
+                                            fontSize = 12.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "长按：进入好友森林 / 庄园 / 资料",
+                                        fontSize = 11.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                }
+                            }
+                            if (menu) {
+                                Dialog(onDismissRequest = { menu = false }) {
+                                    Column(
+                                        Modifier
+                                            .width(280.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                                            .padding(16.dp)
+                                    ) {
+                                        Text(
+                                            text = fw.name,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onBackground
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        FriendAction("进入好友森林") {
+                                            menu = false
+                                            openAlipayPage(context, friendPageUrl("60000002", fw.id, "friendHome"))
+                                        }
+                                        FriendAction("进入蚂蚁庄园") {
+                                            menu = false
+                                            openAlipayPage(context, friendPageUrl("66666674", fw.id, "friendHome"))
+                                        }
+                                        FriendAction("进入好友资料") {
+                                            menu = false
+                                            openAlipayPage(
+                                                context,
+                                                "alipays://platformapi/startapp?appId=20000067&userId=" +
+                                                        URLEncoder.encode(fw.id, "UTF-8")
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -192,5 +250,35 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FriendAction(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        fontSize = 15.sp,
+        color = MiuixTheme.colorScheme.onBackground,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp)
+    )
+}
+
+private fun friendPageUrl(appId: String, userId: String, page: String): String {
+    val uid = URLEncoder.encode(userId, "UTF-8")
+    val target = "https://$appId.hybrid.alipay-eco.com/$appId/index.html#/$page?userId=$uid"
+    return "alipays://platformapi/startapp?appId=$appId&url=" + URLEncoder.encode(target, "UTF-8")
+}
+
+private fun openAlipayPage(context: Context, url: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    } catch (e: Throwable) {
+        Toast.makeText(context, "打开失败：支付宝未安装或页面不支持", Toast.LENGTH_SHORT).show()
+        Log.printStackTrace(e)
     }
 }

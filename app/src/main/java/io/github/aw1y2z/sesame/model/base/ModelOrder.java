@@ -12,6 +12,7 @@ import io.github.aw1y2z.sesame.model.task.antDodo.AntDodo;
 import io.github.aw1y2z.sesame.model.task.antFarm.AntFarm;
 import io.github.aw1y2z.sesame.model.task.antForest.AntForestV2;
 import io.github.aw1y2z.sesame.model.task.friend.FriendCleanupModel;
+import io.github.aw1y2z.sesame.model.task.friend.FriendManageModel;
 import io.github.aw1y2z.sesame.model.task.antMember.AntMember;
 import io.github.aw1y2z.sesame.model.task.antOcean.AntOcean;
 import io.github.aw1y2z.sesame.model.task.antOrchard.AntOrchard;
@@ -31,6 +32,7 @@ public class ModelOrder {
         clazzList.add(BaseModel.class);
         clazzList.add(AntForestV2.class);
         clazzList.add(FriendCleanupModel.class);
+        clazzList.add(FriendManageModel.class);
         clazzList.add(AntFarm.class);
         clazzList.add(AntStall.class);
         clazzList.add(AntOrchard.class);

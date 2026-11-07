@@ -178,17 +178,22 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            val file = ConfigPreload.getConfigFile(userId)
             try {
                 val text = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
-                // 必须是合法的 config_v2（顶层含 modelFieldsMap）：只验 JSON 语法挡不住误选其它 JSON
                 if (text.isNullOrBlank()) throw IllegalArgumentException("empty config")
-                val node = JsonUtil.toNode(text) as? com.fasterxml.jackson.databind.JsonNode
-                if (node?.has("modelFieldsMap") != true) throw IllegalArgumentException("not a config_v2 json")
+                Model.initAllModel()
+                if (!ConfigV2.importFromText(text)) throw IllegalArgumentException("not a config_v2 json")
                 // 覆盖前先备份现有配置：即时快照与每日滚动备份各自独立
                 FileUtil.backupConfigV2BeforeWrite(userId ?: "")
                 FileUtil.backupConfigV2WithRolling(if (StringUtil.isEmpty(userId)) "默认" else userId!!)
-                if (!FileUtil.write2File(text, file)) throw IllegalStateException("write config failed")
+                val json = ConfigV2.INSTANCE.toSaveStr()
+                val ok = if (StringUtil.isEmpty(userId)) {
+                    FileUtil.setDefaultConfigV2File(json)
+                } else {
+                    FileUtil.setConfigV2File(userId, json)
+                }
+                if (!ok) throw IllegalStateException("write config failed")
+                ConfigV2.load(userId)
                 if (!StringUtil.isEmpty(userId)) {
                     try {
                         val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
@@ -198,11 +203,11 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                         Log.printStackTrace(th)
                     }
                 }
-                Model.initAllModel()
                 ConfigPreload.prepare(userId)
                 ToastUtil.show(context, "导入成功！")
             } catch (e: Exception) {
-                ToastUtil.show(context, "导入失败！")
+                Log.printStackTrace(e)
+                ToastUtil.show(context, "导入失败：" + (e.message ?: ""))
             }
         }
     }

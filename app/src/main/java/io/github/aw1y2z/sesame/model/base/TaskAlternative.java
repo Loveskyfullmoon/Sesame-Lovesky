@@ -140,10 +140,6 @@ public final class TaskAlternative {
     /** 完整形态：{@code sceneCode} 与 {@code source} 都按调用方模组给（混用会被判"场景不合法"）。 */
     public static String request(String bizKey, String taskSceneCode, String version, String sceneCode,
                                  String source) {
-        if (isTransactionTask(bizKey)) {
-            Log.i("⏭️跳过交易/履约类任务#bizKey=" + bizKey + "，不自动申报");
-            return "{}";
-        }
         String scene = (sceneCode == null || sceneCode.isEmpty()) ? DEFAULT_SCENE_CODE : sceneCode;
         String src = (source == null || source.isEmpty()) ? DEFAULT_SOURCE : source;
         String args = "[{\"bizKey\":\"" + bizKey + "\",\"requestType\":\"RPC\",\"sceneCode\":\"" + scene + "\","
@@ -216,15 +212,6 @@ public final class TaskAlternative {
                                      String bizKey, String taskSceneCode, String version, String sceneCode,
                                      String source, String logPrefix, LogSink sink) {
         try {
-            if (isTransactionTask(bizKey)) {
-                Log.i(logPrefix + "⏭️跳过[" + taskTitle + "]#bizKey=" + bizKey + "，交易/履约类不自动申报");
-                // 跳过 = 该任务不会完成：同样登记进同轮核对，由调用方的核对机制把它拉黑。
-                // 否则只跳过、不拉黑，任务每天被反复跳过（会员游戏中心/金豆夺宝走的就是这条路）。
-                if (pending != null && taskId != null && !taskId.isEmpty()) {
-                    pending.put(taskId, taskTitle);
-                }
-                return null;
-            }
             JSONObject doFarmJo = doFarmTask(bizKey, taskSceneCode, version, sceneCode, source);
             if (pending != null && taskId != null && !taskId.isEmpty()) {
                 pending.put(taskId, taskTitle);

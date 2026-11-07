@@ -208,6 +208,7 @@ public class ConfigV2 {
                 }
             }
             Log.record("加载配置: " + userName);
+            tryImportLegacyConfig(userId, configV2File);
             if (configV2File.exists()) {
                 String json = FileUtil.readFromFile(configV2File);
                 JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
@@ -444,6 +445,126 @@ public class ConfigV2 {
 
     public String toSaveStr() {
         return JsonUtil.toFormatJsonString(this);
+    }
+
+    /**
+     * 首次启动时从旧目录读一次配置（只读旧文件，不修改原 Sesame-M/GR/Xu 数据）：
+     * sesame-M（Sesame-M/Lovesky 1.0.0）、sesame（Sesame-GR）、Sure-Xu（Xu）。
+     */
+    private static void tryImportLegacyConfig(String userId, File target) {
+        try {
+            if (target == null || target.exists()) {
+                return;
+            }
+            File media = FileUtil.MAIN_DIRECTORY_FILE.getParentFile();
+            if (media == null) {
+                return;
+            }
+            String[] dirs = {"sesame-M", "sesame", "Sure-Xu"};
+            for (String dir : dirs) {
+                File legacyMain = new File(media, dir);
+                java.util.List<File> candidates = new ArrayList<>();
+                if (StringUtil.isEmpty(userId)) {
+                    candidates.add(new File(legacyMain, "config_v2.json"));
+                } else {
+                    candidates.add(new File(new File(legacyMain, "config"), userId + "/config_v2.json"));
+                    candidates.add(new File(legacyMain, "config_v2-" + userId + ".json"));
+                }
+                for (File legacy : candidates) {
+                    if (!legacy.exists() || !legacy.canRead()) {
+                        continue;
+                    }
+                    String text = FileUtil.readFromFile(legacy);
+                    if (importFromText(text) && FileUtil.write2File(INSTANCE.toSaveStr(), target)) {
+                        Log.record("已从旧配置目录导入: " + dir + " -> " + target.getName());
+                        return;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "import legacy config err:", t);
+        }
+    }
+
+    /**
+     * 兼容导入 Sesame-M 1.5.3 / Sesame-GR / 旧版 Lovesky 导出的 config_v2.json。
+     * <p>旧版把好友清理字段放在 AntForestV2 下，1.0.0 起拆到 FriendCleanupModel；
+     * 这里按 code 迁过去，其余字段仍按模型/字段 code 合并，未知字段由 setModelFieldsMap 忽略。
+     */
+    public static synchronized boolean importFromText(String text) {
+        if (text == null) {
+            return false;
+        }
+        String raw = text.trim();
+        if (raw.startsWith("\uFEFF")) {
+            raw = raw.substring(1).trim();
+        }
+        try {
+            org.json.JSONObject root = new org.json.JSONObject(raw);
+            org.json.JSONObject mapNode = root.optJSONObject("modelFieldsMap");
+            if (mapNode == null) {
+                org.json.JSONObject data = root.optJSONObject("data");
+                if (data != null) {
+                    mapNode = data.optJSONObject("modelFieldsMap");
+                }
+            }
+            if (mapNode == null) {
+                // 兼容只保存了 modelFieldsMap 内容的文件
+                mapNode = root;
+            }
+            org.json.JSONObject normalized = new org.json.JSONObject();
+            normalized.put("modelFieldsMap", mapNode);
+            ConfigV2 imported = JsonUtil.parseObject(normalized.toString(), ConfigV2.class);
+            if (imported == null || imported.getModelFieldsMap() == null) {
+                return false;
+            }
+
+            Map<String, ModelFields> incoming = new LinkedHashMap<>();
+            for (Map.Entry<String, ModelFields> entry : imported.getModelFieldsMap().entrySet()) {
+                String code = entry.getKey();
+                int dot = code.lastIndexOf('.');
+                if (dot >= 0) {
+                    code = code.substring(dot + 1);
+                }
+                if (entry.getValue() != null) {
+                    incoming.put(code, entry.getValue());
+                }
+            }
+
+            // 旧版好友清理字段：AntForestV2.deleteFriendXxx -> FriendCleanupModel.xxx
+            ModelFields oldForest = incoming.get("AntForestV2");
+            if (oldForest != null) {
+                ModelFields friend = incoming.get("FriendCleanupModel");
+                if (friend == null) {
+                    friend = new ModelFields();
+                    incoming.put("FriendCleanupModel", friend);
+                }
+                String[][] aliases = {
+                        {"deleteFriendEnable", "enable"},
+                        {"deleteFriendDryRun", "dryRun"},
+                        {"deleteFriendShieldEnable", "shieldEnable"},
+                        {"deleteFriendShieldHours", "shieldHours"},
+                        {"deleteFriendWeekEnable", "weekEnable"},
+                        {"deleteFriendWeekEnergy", "weekEnergy"},
+                        {"deleteFriendTotalEnable", "totalEnable"},
+                        {"deleteFriendTotalEnergy", "totalEnergy"},
+                        {"deleteFriendWhiteList", "whiteList"},
+                        {"deleteFriendMaxPerDay", "maxPerDay"},
+                        {"deleteFriendKeepMin", "keepMin"},
+                };
+                for (String[] alias : aliases) {
+                    if (oldForest.containsKey(alias[0]) && !friend.containsKey(alias[1])) {
+                        friend.put(alias[1], oldForest.get(alias[0]));
+                    }
+                }
+            }
+
+            INSTANCE.setModelFieldsMap(incoming);
+            return true;
+        } catch (Throwable t) {
+            Log.err(TAG, "import config err:", t);
+            return false;
+        }
     }
 
 }

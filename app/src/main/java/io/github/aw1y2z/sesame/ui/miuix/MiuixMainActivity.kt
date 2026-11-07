@@ -426,7 +426,7 @@ fun HomeTab(activity: MiuixMainActivity) {
     val version = ViewAppInfo.getAppVersion()
 
     Text(
-        text = "Sesame-Lovesky",
+        text = "芝麻粒-Lovesky",
         fontSize = 32.sp,
         fontWeight = FontWeight.Bold,
         color = MiuixTheme.colorScheme.onBackground,
@@ -862,10 +862,19 @@ fun ConfigTab(activity: MiuixMainActivity) {
             activity.broadcastReloadConfig()
         }
         var gameAutoCapture by remember { mutableStateOf(AppConfig.INSTANCE.gameAutoCapture ?: true) }
-        BooleanSwitch("游戏任务自动抓包", gameAutoCapture, summary = "学习游戏上报协议，自动完成可重放的游戏任务") {
+        BooleanSwitch("允许游戏抓包", gameAutoCapture, summary = "总开关；关闭后不再学习任何游戏上报协议") {
             AppConfig.INSTANCE.gameAutoCapture = it
+            if (!it) AppConfig.INSTANCE.gameCaptureActive = false
             AppConfig.save()
             gameAutoCapture = it
+            activity.broadcastReloadConfig()
+        }
+        var gameCaptureActive by remember { mutableStateOf(AppConfig.INSTANCE.gameCaptureActive ?: false) }
+        BooleanSwitch("游戏抓包监控（手动开始/停止）", gameCaptureActive,
+            summary = "开启后去支付宝里手动玩游戏，模块在后台学习上报协议；回来关闭即停止") {
+            AppConfig.INSTANCE.gameCaptureActive = it
+            AppConfig.save()
+            gameCaptureActive = it
             activity.broadcastReloadConfig()
         }
     }

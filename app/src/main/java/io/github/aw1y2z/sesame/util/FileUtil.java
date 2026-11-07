@@ -708,10 +708,9 @@ public class FileUtil {
         String today = sdf.format(new Date());
         for (File file : files) {
             String name = file.getName();
+            // 当天日志不设大小上限，也不滚动覆盖；只清理前一天的旧文件
             if (name.endsWith(today + ".log")) {
-                if (file.length() < 104_857_600) {
-                    continue;
-                }
+                continue;
             }
             try {
                 file.delete();

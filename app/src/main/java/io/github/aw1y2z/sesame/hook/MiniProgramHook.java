@@ -571,11 +571,12 @@ public final class MiniProgramHook {
         }
     }
 
-    /** 是否需要安装小程序网络 hook：抓包记录或「游戏任务自动抓包」任一开启 */
+    /** 是否需要安装小程序网络 hook：抓包记录或「游戏抓包监控」任一开启 */
     private static boolean captureEnabled() {
         try {
             return AppConfig.INSTANCE.getEnableDebugLog()
-                    || Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture());
+                    || (Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture())
+                    && Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive()));
         } catch (Throwable ignored) {
             return false;
         }

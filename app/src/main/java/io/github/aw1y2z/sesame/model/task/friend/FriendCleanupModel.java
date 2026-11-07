@@ -47,6 +47,8 @@ public class FriendCleanupModel extends ModelTask {
     private SelectModelField whiteList;
     private IntegerModelField maxPerDay;
     private IntegerModelField keepMin;
+    private IntegerModelField retryIntervalMin;
+    private IntegerModelField retryCount;
 
     /** 手动点「执行」时置位：忽略今日/本周已扫描标记，立即重新扫描 */
     private volatile boolean forceNextRun;
@@ -74,6 +76,8 @@ public class FriendCleanupModel extends ModelTask {
         modelFields.addField(whiteList = new SelectModelField("whiteList", "白名单", new LinkedHashSet<>(), AlipayUser::getList));
         modelFields.addField(maxPerDay = new IntegerModelField("maxPerDay", "每日最多删除(0不限)", 0, 0, 100));
         modelFields.addField(keepMin = new IntegerModelField("keepMin", "至少保留好友数", 20, 0, 10000));
+        modelFields.addField(retryIntervalMin = new IntegerModelField("retryIntervalMin", "删除失败重试间隔(分钟)", 2, 1, 10));
+        modelFields.addField(retryCount = new IntegerModelField("retryCount", "删除失败最多重试(次)", 3, 1, 5));
         modelFields.addField(new EmptyModelField("viewPendingList", "查看待删除名单", this::openPendingList));
         return modelFields;
     }
@@ -127,6 +131,8 @@ public class FriendCleanupModel extends ModelTask {
                     whiteList.getValue(),
                     maxPerDay.getValue(),
                     keepMin.getValue(),
+                    retryIntervalMin.getValue(),
+                    retryCount.getValue(),
                     force,
                     this::queryFriendShieldRemainMs
             );

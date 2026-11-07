@@ -438,23 +438,8 @@ public class TaskAttemptPolicy {
             return Outcome.SKIPPED;
         }
         String flag = FLAG_PREFIX + sanitize(key);
-        // 交易/履约类（识别依据见 TaskAlternative 的关键词表）：**一律不发任何申报/伪造请求**
-        // （伪申报会被服务端判风险操作、回 1009），并当场交自动黑名单停掉。
-        // 不能指望下面"🧊兜底未生效"那条：跳过路径的 outcome 多为 UNABLE，永远不会 markTriggered，
-        // 于是任务只会在每轮被反复跳过、永远进不了黑名单（实测农场饲料任务即如此）。
-        if (site != null && site.bizKey != null && TaskAlternative.isTransactionTask(site.bizKey)) {
-            // 这类任务常驻列表、每轮都在，拉黑是**一次性**动作；已处理过就直接静默跳过，
-            // 否则每轮都重打一遍"永久拉黑"，日志被刷屏（且毫无新信息）。
-            if (Status.hasFlagToday(flag)) {
-                return Outcome.TRIED_TODAY;
-            }
-            // 交易/支付类不再特殊永久拉黑：统一走可解禁重试的自动黑名单生命周期
-            boolean blacklisted = autoBlackList(site, title);
-            Status.flagToday(flag);
-            log.accept("任务尝试⏭️交易/履约类[" + title + "]"
-                    + (blacklisted ? "#不申报，已交自动黑名单" : "#不申报（自动黑名单列表未登记）"));
-            return Outcome.UNABLE;
-        }
+        // 交易/履约类不再走“一律不申报”的旁路：按普通任务尝试 doFarmTask 申报，
+        // 失败仍由下面的可解禁自动黑名单/重试生命周期处理。
         // **同一天内**又见到它（上次已伪申报、这轮仍在待办）⇒ 兜底没写成 ⇒ 按自动黑名单规则停掉。
         // 必须限定同一天：日任务次日会重新回到待办，那是新实例，据此拉黑会误伤能做的任务。
         // 可靠性依据：伪申报被服务端接受后任务会很快判定完成，故"同一天内再次出现"才是兜底没写成的可靠证据；
