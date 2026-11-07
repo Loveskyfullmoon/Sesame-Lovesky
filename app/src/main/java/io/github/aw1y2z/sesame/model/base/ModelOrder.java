@@ -9,6 +9,7 @@ import io.github.aw1y2z.sesame.model.normal.answerAI.AnswerAI;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
 import io.github.aw1y2z.sesame.model.task.ancientTree.AncientTree;
 import io.github.aw1y2z.sesame.model.task.antAnimalGuess.AntAnimalGuess;
+import io.github.aw1y2z.sesame.model.task.antBookRead.AntBookRead;
 import io.github.aw1y2z.sesame.model.task.antDodo.AntDodo;
 import io.github.aw1y2z.sesame.model.task.antFarm.AntFarm;
 import io.github.aw1y2z.sesame.model.task.antForest.AntForestV2;
@@ -48,6 +49,7 @@ public class ModelOrder {
         clazzList.add(ProtectEcology.class);
         clazzList.add(AncientTree.class);
         clazzList.add(AntAnimalGuess.class);
+        clazzList.add(AntBookRead.class);
         clazzList.add(AntDodo.class);
         clazzList.add(AntOcean.class);
         clazzList.add(AntSports.class);
