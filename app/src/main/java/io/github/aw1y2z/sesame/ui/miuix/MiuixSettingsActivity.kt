@@ -125,7 +125,7 @@ class MiuixSettingsActivity : MiuixBaseActivity() {
         if (!StringUtil.isEmpty(userId)) {
             try {
                 val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
-                intent.putExtra("userId", userId)
+                if (!ConfigV2.isGlobalPage(userId)) intent.putExtra("userId", userId)
                 sendBroadcast(intent)
             } catch (th: Throwable) {
                 Log.printStackTrace(th)
@@ -249,10 +249,6 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                 try {
                     // 切换前先落盘当前配置，避免丢改动
                     ConfigV2.save(uid, true)
-                    if (enabled && !FileUtil.getGlobalConfigV2File().exists()) {
-                        // 首次切全局：用当前账号配置作为全局模板
-                        FileUtil.setGlobalConfigV2File(ConfigV2.INSTANCE.toSaveStr())
-                    }
                     AppConfig.setGlobalConfigMode(uid, enabled)
                     AppConfig.save()
                     ConfigV2.load(userId)

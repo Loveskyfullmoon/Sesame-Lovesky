@@ -140,15 +140,13 @@ public class ConfigV2 {
     }*/
 
     public static synchronized Boolean isModify(String userId) {
-        String json = null;
-        File configV2File;
-        if (StringUtil.isEmpty(userId)) {
-            configV2File = AppConfig.isGlobalConfigMode(null)
-                    ? FileUtil.getGlobalConfigV2File() : FileUtil.getDefaultConfigV2File();
-        } else {
-            configV2File = AppConfig.isGlobalConfigMode(userId)
-                    ? FileUtil.getGlobalConfigV2File() : FileUtil.getConfigV2File(userId);
+        if (isGlobalPage(userId) || (!StringUtil.isEmpty(userId) && AppConfig.isGlobalConfigMode(userId))) {
+            // 全局页/全局模式账号走增量保存，必须允许写盘
+            return true;
         }
+        String json = null;
+        File configV2File = StringUtil.isEmpty(userId)
+                ? FileUtil.getDefaultConfigV2File() : FileUtil.getConfigV2File(userId);
         if (configV2File.exists()) {
             json = FileUtil.readFromFile(configV2File);
         }
@@ -164,7 +162,19 @@ public class ConfigV2 {
         return !valueBaseline.isEmpty() && !collectChangedFields().isEmpty();
     }
 
+    public static final String GLOBAL_USER_ID = "global";
+
+    public static boolean isGlobalPage(String userId) {
+        return GLOBAL_USER_ID.equals(userId);
+    }
+
     public static synchronized Boolean save(String userId, Boolean force) {
+        // 全局配置页只写“全局覆盖层”，账号模式下账号页只写账号增量；
+        // 这样全局与账号互不覆盖，加载时账号优先、全局覆盖项最后应用。
+        if (isGlobalPage(userId) || (!StringUtil.isEmpty(userId) && AppConfig.isGlobalConfigMode(userId))) {
+            return savePartial(isGlobalPage(userId) ? FileUtil.getGlobalConfigV2File()
+                    : FileUtil.getConfigV2File(userId), userId);
+        }
         // 本进程没有任何字段级改动时直接返回：写盘只会把磁盘上本进程不认识的键整份覆盖丢失
         if (!valueBaseline.isEmpty() && collectChangedFields().isEmpty()) {
             return true;
@@ -178,31 +188,106 @@ public class ConfigV2 {
             return true;
         }
         String json = INSTANCE.toSaveStr();
-        // 全局配置没有账号备份目录，跳过账号滚动备份，避免把账号备份写进全局文件
-        if (!AppConfig.isGlobalConfigMode(userId)) {
-            // 写盘前固定留一份上一版（覆盖式即时快照），与「每日一次」的滚动备份解耦
-            FileUtil.backupConfigV2BeforeWrite(userId);
-            FileUtil.backupConfigV2WithRolling(StringUtil.isEmpty(userId) ? "默认" : userId);
-        }
+        // 写盘前固定留一份上一版（覆盖式即时快照），与「每日一次」的滚动备份解耦
+        FileUtil.backupConfigV2BeforeWrite(userId);
+        FileUtil.backupConfigV2WithRolling(StringUtil.isEmpty(userId) ? "默认" : userId);
         boolean success;
         if (StringUtil.isEmpty(userId)) {
-            userId = "默认";
-            success = AppConfig.isGlobalConfigMode(userId)
-                    ? FileUtil.setGlobalConfigV2File(json)
-                    : FileUtil.setDefaultConfigV2File(json);
+            success = FileUtil.setDefaultConfigV2File(json);
         } else {
-            success = AppConfig.isGlobalConfigMode(userId)
-                    ? FileUtil.setGlobalConfigV2File(json)
-                    : FileUtil.setConfigV2File(userId, json);
+            success = FileUtil.setConfigV2File(userId, json);
         }
-        
+
         if (success) {
             lastSyncedText = json;
             captureBaseline();
         }
-        
+
         Log.record("保存配置: " + userId);
         return success;
+    }
+
+    /**
+     * 只把本进程改过的字段合并进目标文件（账号增量或全局覆盖层）。
+     * 目标文件里已有的其它字段保持不变，不会把整份配置写成合并后的快照。
+     */
+    private static boolean savePartial(File target, String userId) {
+        try {
+            Map<String, Object> changed = collectChangedFields();
+            if (changed.isEmpty()) {
+                return true;
+            }
+            org.json.JSONObject root;
+            String old = target.exists() ? FileUtil.readFromFile(target) : "";
+            root = old == null || old.trim().isEmpty() ? new org.json.JSONObject() : new org.json.JSONObject(old);
+            org.json.JSONObject map = root.optJSONObject("modelFieldsMap");
+            if (map == null) {
+                map = new org.json.JSONObject();
+            }
+            for (Map.Entry<String, Object> entry : changed.entrySet()) {
+                int separator = entry.getKey().indexOf('|');
+                if (separator <= 0) {
+                    continue;
+                }
+                String modelCode = entry.getKey().substring(0, separator);
+                String fieldCode = entry.getKey().substring(separator + 1);
+                org.json.JSONObject model = map.optJSONObject(modelCode);
+                if (model == null) {
+                    model = new org.json.JSONObject();
+                    map.put(modelCode, model);
+                }
+                org.json.JSONObject field = new org.json.JSONObject();
+                field.put("value", org.json.JSONObject.wrap(entry.getValue()));
+                model.put(fieldCode, field);
+            }
+            root.put("modelFieldsMap", map);
+            if (!FileUtil.write2File(root.toString(), target)) {
+                return false;
+            }
+            lastSyncedText = target.exists() ? FileUtil.readFromFile(target) : null;
+            captureBaseline();
+            Log.record("保存配置增量: " + userId + "（" + changed.size() + " 项）");
+            return true;
+        } catch (Throwable t) {
+            Log.err(TAG, "savePartial err:", t);
+            return false;
+        }
+    }
+
+    /** 把全局覆盖层应用到当前 INSTANCE；只覆盖文件里出现的字段，其它保持账号值。 */
+    private static void applyGlobalOverlay() {
+        try {
+            File file = FileUtil.getGlobalConfigV2File();
+            if (!file.exists()) {
+                return;
+            }
+            String text = FileUtil.readFromFile(file);
+            if (StringUtil.isEmpty(text)) {
+                return;
+            }
+            ConfigV2 overlay = JsonUtil.parseObject(text, ConfigV2.class);
+            if (overlay == null || overlay.getModelFieldsMap() == null) {
+                return;
+            }
+            for (Map.Entry<String, ModelFields> entry : overlay.getModelFieldsMap().entrySet()) {
+                ModelFields targetFields = INSTANCE.modelFieldsMap.get(entry.getKey());
+                if (targetFields == null || entry.getValue() == null) {
+                    continue;
+                }
+                for (ModelField<?> source : entry.getValue().values()) {
+                    if (source == null || source.getCode() == null) {
+                        continue;
+                    }
+                    ModelField<?> target = targetFields.get(source.getCode());
+                    if (target != null && source.getValue() != null) {
+                        target.setObjectValue(source.getValue());
+                    }
+                }
+            }
+            Log.record("已应用全局配置覆盖层");
+        } catch (Throwable t) {
+            Log.err(TAG, "applyGlobalOverlay err:", t);
+        }
     }
     
     public static synchronized ConfigV2 load(String userId) {
@@ -210,13 +295,15 @@ public class ConfigV2 {
         String userName = "";
         File configV2File = null;
         try {
-            if (StringUtil.isEmpty(userId)) {
-                configV2File = AppConfig.isGlobalConfigMode(null)
-                        ? FileUtil.getGlobalConfigV2File() : FileUtil.getDefaultConfigV2File();
+            if (isGlobalPage(userId)) {
+                // 全局页：以根默认配置为底，再应用全局覆盖层，编辑只保存差量
+                configV2File = FileUtil.getDefaultConfigV2File();
+                userName = "全局配置";
+            } else if (StringUtil.isEmpty(userId)) {
+                configV2File = FileUtil.getDefaultConfigV2File();
                 userName = "默认";
             } else {
-                configV2File = AppConfig.isGlobalConfigMode(userId)
-                        ? FileUtil.getGlobalConfigV2File() : FileUtil.getConfigV2File(userId);
+                configV2File = FileUtil.getConfigV2File(userId);
                 UserEntity userEntity = UserIdMap.get(userId);
                 if (userEntity == null) {
                     userName = userId;
@@ -225,7 +312,9 @@ public class ConfigV2 {
                 }
             }
             Log.record("加载配置: " + userName);
-            tryImportLegacyConfig(userId, configV2File);
+            if (!isGlobalPage(userId)) {
+                tryImportLegacyConfig(userId, configV2File);
+            }
             if (configV2File.exists()) {
                 String json = FileUtil.readFromFile(configV2File);
                 JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
@@ -241,15 +330,7 @@ public class ConfigV2 {
                     }
                 }
             } else {
-                // 全局文件缺失时优先用当前账号配置作为种子，避免注入进程先启动时用根默认覆盖预期
-                File seedFile = null;
-                if (AppConfig.isGlobalConfigMode(userId) && !StringUtil.isEmpty(userId)) {
-                    File accountFile = FileUtil.getConfigV2File(userId);
-                    if (accountFile.exists()) {
-                        seedFile = accountFile;
-                    }
-                }
-                File defaultConfigV2File = seedFile != null ? seedFile : FileUtil.getDefaultConfigV2File();
+                File defaultConfigV2File = FileUtil.getDefaultConfigV2File();
                 if (defaultConfigV2File.exists()) {
                     String json = FileUtil.readFromFile(defaultConfigV2File);
                     JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
@@ -273,6 +354,9 @@ public class ConfigV2 {
                     FileUtil.write2File(INSTANCE.toSaveStr(), configV2File);
                 }
             }
+        }
+        if (isGlobalPage(userId) || (!StringUtil.isEmpty(userId) && AppConfig.isGlobalConfigMode(userId))) {
+            applyGlobalOverlay();
         }
         clampAllFields();
         INSTANCE.setInit(true);
@@ -414,9 +498,8 @@ public class ConfigV2 {
      */
     private static boolean mergeDiskChanges(String userId) {
         try {
-            File configV2File = AppConfig.isGlobalConfigMode(userId)
-                    ? FileUtil.getGlobalConfigV2File()
-                    : (StringUtil.isEmpty(userId) ? FileUtil.getDefaultConfigV2File() : FileUtil.getConfigV2File(userId));
+            File configV2File = StringUtil.isEmpty(userId)
+                    ? FileUtil.getDefaultConfigV2File() : FileUtil.getConfigV2File(userId);
             if (!configV2File.exists() || lastSyncedText == null) {
                 return false;
             }

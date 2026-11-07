@@ -265,7 +265,7 @@ fun SelectionEditContent(
             if (userId != null) {
                 try {
                     val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
-                    intent.putExtra("userId", userId)
+                    if (!ConfigV2.isGlobalPage(userId)) intent.putExtra("userId", userId)
                     activity.sendBroadcast(intent)
                 } catch (th: Throwable) {
                     Log.printStackTrace(th)

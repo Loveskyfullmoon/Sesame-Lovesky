@@ -141,10 +141,12 @@ class MiuixGroupFieldsActivity : MiuixBaseActivity() {
     }
 
     private fun sendRestartIfNeeded() {
+        // 全局配置页没有真实账号：不带 userId 让注入进程按当前账号重载（应用全局覆盖层）
+        val restartUid: String? = if (ConfigV2.isGlobalPage(userId)) null else userId
         if (!StringUtil.isEmpty(userId)) {
             try {
                 val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
-                intent.putExtra("userId", userId)
+                if (!StringUtil.isEmpty(restartUid)) intent.putExtra("userId", restartUid)
                 sendBroadcast(intent)
             } catch (th: Throwable) {
                 Log.printStackTrace(th)
