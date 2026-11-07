@@ -23,6 +23,7 @@ import io.github.aw1y2z.sesame.model.task.antStall.AntStall;
 import io.github.aw1y2z.sesame.model.task.consumeGold.ConsumeGold;
 import io.github.aw1y2z.sesame.model.task.greenFinance.GreenFinance;
 import io.github.aw1y2z.sesame.model.task.localTheme.LocalTheme;
+import io.github.aw1y2z.sesame.model.task.manual.ManualTaskModel;
 import io.github.aw1y2z.sesame.model.task.videoRewards.VideoRewards;
 import io.github.aw1y2z.sesame.model.task.dayDaySave.DayDaySave;
 import io.github.aw1y2z.sesame.model.task.dailyCash.DailyCash;
@@ -57,6 +58,7 @@ public class ModelOrder {
         clazzList.add(ConsumeGold.class);
         clazzList.add(GreenFinance.class);
         clazzList.add(LocalTheme.class);
+        clazzList.add(ManualTaskModel.class);
         clazzList.add(VideoRewards.class);
         clazzList.add(DayDaySave.class);
         clazzList.add(DailyCash.class);

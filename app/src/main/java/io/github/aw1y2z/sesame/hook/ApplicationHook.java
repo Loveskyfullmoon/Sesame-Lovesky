@@ -56,6 +56,7 @@ import io.github.aw1y2z.sesame.model.base.TaskCommon;
 import io.github.aw1y2z.sesame.model.extensions.TestRpc;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
 import io.github.aw1y2z.sesame.model.task.antMember.AntMemberRpcCall;
+import io.github.aw1y2z.sesame.model.task.manual.ManualTaskRunner;
 import io.github.aw1y2z.sesame.rpc.bridge.NewRpcBridge;
 import io.github.aw1y2z.sesame.rpc.bridge.OldRpcBridge;
 import io.github.aw1y2z.sesame.data.AppConfig;
@@ -1280,6 +1281,10 @@ public class ApplicationHook extends XposedModule {
                             Log.err(TAG, "sesame rpctest err:", th);
                         }
                         break;
+                    case "com.eg.android.AlipayGphone.lovesky.manualTask":
+                        final String manualTask = intent.getStringExtra("task");
+                        new Thread(() -> ManualTaskRunner.run(manualTask), "Sesame-ManualTask").start();
+                        break;
                     case "com.eg.android.AlipayGphone.lovesky.reloadConfig":
                         // UI 侧修改日志开关等共享配置后通知本进程重载,使开关即时生效
                         try {
@@ -1377,6 +1382,7 @@ public class ApplicationHook extends XposedModule {
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.status");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.rpctest");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.reloadConfig");
+            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.manualTask");
 
             broadcastReceiver = new AlipayBroadcastReceiver();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

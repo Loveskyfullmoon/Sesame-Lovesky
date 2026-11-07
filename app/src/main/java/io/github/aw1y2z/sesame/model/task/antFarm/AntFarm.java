@@ -969,6 +969,29 @@ public class AntFarm extends ModelTask {
         }, System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(10)));
     }
 
+    /** 手动执行一次遣返小鸡（来自 AG 手动任务面板） */
+    public void manualSendBackAnimal() {
+        try {
+            sendBackAnimal();
+            Log.record("手动任务🐤已触发遣返小鸡");
+        } catch (Throwable t) {
+            Log.err(TAG, "manualSendBackAnimal err:", t);
+        }
+    }
+
+    /** 手动执行一轮庄园游戏改分 */
+    public void manualFarmGame() {
+        try {
+            recordFarmGame(GameType.starGame);
+            recordFarmGame(GameType.jumpGame);
+            recordFarmGame(GameType.flyGame);
+            recordFarmGame(GameType.hitGame);
+            Log.record("手动任务🎮已触发庄园游戏改分");
+        } catch (Throwable t) {
+            Log.err(TAG, "manualFarmGame err:", t);
+        }
+    }
+
     private void sendBackAnimal() {
         if (animals == null) {
             return;

@@ -1874,11 +1874,37 @@ public class AntForestV2 extends ModelTask {
         return false;
     }
 
+    /** 手动执行一次 6 秒拼手速（忽略当日标记；来自 AG 手动任务面板） */
+    public void manualWhackMole(int games) {
+        try {
+            int mode = whackModeName == null ? 0 : whackModeName.getValue();
+            if (mode == 0) {
+                mode = 1;
+            }
+            WhackMole.setTotalGames(Math.max(1, Math.min(20, games)));
+            int moleCount = whackModeCount == null ? 15 : whackModeCount.getValue();
+            WhackMole.setMoleCount(moleCount);
+            WhackMole.start(mode == 1 ? WhackMole.Mode.COMPATIBLE : WhackMole.Mode.AGGRESSIVE);
+            Log.record("手动任务🎮已触发森林打地鼠");
+        } catch (Throwable t) {
+            Log.err(TAG, "manualWhackMole err:", t);
+        }
+    }
+
+    /** 手动执行一次能量雨（不强制兑换能量雨卡） */
+    public void manualEnergyRain() {
+        try {
+            energyRain();
+            Log.record("手动任务🌧️已触发能量雨");
+        } catch (Throwable t) {
+            Log.err(TAG, "manualEnergyRain err:", t);
+        }
+    }
+
     /**
      * 检查并处理6秒拼手速逻辑（每天主动执行一次）
      */
-    private void whackMole() {
-        try {
+    private void whackMole() {        try {
             if (whackModeName.getValue() == whackModeNames.CLOSE) {
                 // 检查今天是否已执行过打地鼠
                 if (Status.hasFlagToday("forest::whackMole::executed")) {
