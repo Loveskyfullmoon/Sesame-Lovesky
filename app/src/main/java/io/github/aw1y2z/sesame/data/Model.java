@@ -64,6 +64,9 @@ public abstract class Model {
 
     public void prepare() {}
 
+    /** 配置页手动点「执行」时回调；默认无操作，需要忽略周期标记的模型可覆盖 */
+    public void onManualExecute() {}
+
     public void boot(ClassLoader classLoader) {}
 
     public void destroy() {}

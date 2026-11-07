@@ -48,6 +48,9 @@ public class FriendCleanupModel extends ModelTask {
     private IntegerModelField maxPerDay;
     private IntegerModelField keepMin;
 
+    /** 手动点「执行」时置位：忽略今日/本周已扫描标记，立即重新扫描 */
+    private volatile boolean forceNextRun;
+
     @Override
     public String getName() {
         return "好友清理";
@@ -69,10 +72,15 @@ public class FriendCleanupModel extends ModelTask {
         modelFields.addField(totalEnable = new BooleanModelField("totalEnable", "好友总能量过低", false));
         modelFields.addField(totalEnergy = new IntegerModelField("totalEnergy", "好友总能量少于(g)", 1000, 0, 10000000).setDependsOn("totalEnable"));
         modelFields.addField(whiteList = new SelectModelField("whiteList", "白名单", new LinkedHashSet<>(), AlipayUser::getList));
-        modelFields.addField(maxPerDay = new IntegerModelField("maxPerDay", "每日最多删除(0不限)", 3, 0, 100));
+        modelFields.addField(maxPerDay = new IntegerModelField("maxPerDay", "每日最多删除(0不限)", 0, 0, 100));
         modelFields.addField(keepMin = new IntegerModelField("keepMin", "至少保留好友数", 20, 0, 10000));
         modelFields.addField(new EmptyModelField("viewPendingList", "查看待删除名单", this::openPendingList));
         return modelFields;
+    }
+
+    @Override
+    public void onManualExecute() {
+        forceNextRun = true;
     }
 
     @Override
@@ -106,6 +114,8 @@ public class FriendCleanupModel extends ModelTask {
             waitForForest();
             AntForestV2 forest = Model.hasModel(AntForestV2.class) ? Model.getModel(AntForestV2.class) : null;
             boolean collectEnabled = forest != null && forest.isEnable() && forest.isCollectEnergyEnabled();
+            boolean force = forceNextRun;
+            forceNextRun = false;
             FriendCleanup.run(
                     dryRun.getValue(),
                     shieldEnable.getValue(),
@@ -117,6 +127,7 @@ public class FriendCleanupModel extends ModelTask {
                     whiteList.getValue(),
                     maxPerDay.getValue(),
                     keepMin.getValue(),
+                    force,
                     this::queryFriendShieldRemainMs
             );
         } catch (Throwable t) {

@@ -41,6 +41,8 @@ public final class FriendCleanup {
     private static final String STATE_UID = "uid";
     private static final String STATE_LAST_DAILY = "lastDailyScanDate";
     private static final String STATE_LAST_WEEK = "lastWeekScanKey";
+    private static final String STATE_LAST_DAILY_DRY = "lastDailyScanDryRun";
+    private static final String STATE_LAST_WEEK_DRY = "lastWeekScanDryRun";
     private static final String STATE_DELETED_DATE = "deletedDate";
     private static final String STATE_DELETED_COUNT = "deletedCount";
     private static final String STATE_PENDING = "pending";
@@ -60,7 +62,7 @@ public final class FriendCleanup {
                            boolean weekEnable, int weekEnergy,
                            boolean totalEnable, int totalEnergy,
                            Set<String> whiteList, int maxPerDay, int keepMin,
-                           ShieldQuery shieldQuery) {
+                           boolean force, ShieldQuery shieldQuery) {
         try {
             String selfId = UserIdMap.getCurrentUid();
             if (StringUtil.isEmpty(selfId)) {
@@ -71,12 +73,29 @@ public final class FriendCleanup {
             String weekKey = TimeUtil.getWeekKey();
             JSONObject state = loadState(selfId);
 
+            boolean hasDailyDry = state.has(STATE_LAST_DAILY_DRY);
+            boolean hasWeekDry = state.has(STATE_LAST_WEEK_DRY);
+            // 只有“确实存在对应扫描记录”时才用 dry-run 标记判断变化；
+            // 否则只跑了日扫描、周标记缺失会把 dailyDue 一直顶成 true，每轮重扫 840 人。
+            boolean lastDailyDry = hasDailyDry ? state.optBoolean(STATE_LAST_DAILY_DRY) : true;
+            boolean lastWeekDry = hasWeekDry ? state.optBoolean(STATE_LAST_WEEK_DRY) : true;
+            boolean dryChangedDaily = state.has(STATE_LAST_DAILY)
+                    && (!hasDailyDry || lastDailyDry != dryRun);
+            boolean dryChangedWeek = state.has(STATE_LAST_WEEK)
+                    && (!hasWeekDry || lastWeekDry != dryRun);
             boolean dailyDue = (shieldEnable || totalEnable)
-                    && !today.equals(state.optString(STATE_LAST_DAILY, ""));
+                    && (force || dryChangedDaily || !today.equals(state.optString(STATE_LAST_DAILY, "")));
             boolean weekDue = weekEnable && TimeUtil.isWeekend()
-                    && !weekKey.equals(state.optString(STATE_LAST_WEEK, ""));
+                    && (force || dryChangedWeek || !weekKey.equals(state.optString(STATE_LAST_WEEK, "")));
             if (!dailyDue && !weekDue) {
+                Log.record("好友清理⏭今日/本周已扫描（" + state.optString(STATE_LAST_DAILY, "-")
+                        + "），本次不重复扫描；要立即重扫请在好友分组点「执行」");
                 return;
+            }
+            if (force) {
+                Log.record("好友清理⚡手动执行，忽略今日/本周已扫描标记");
+            } else if (dryChangedDaily || dryChangedWeek) {
+                Log.record("好友清理⚡预演开关已变化，本次重新扫描");
             }
             boolean dailyCompleted = dailyDue;
             if (!dryRun) {
@@ -180,7 +199,7 @@ public final class FriendCleanup {
                     // 清掉上一轮遗留的名单，避免页面继续显示已经不满足条件的人
                     savePending(state, candidates);
                 }
-                markScanned(state, selfId, today, weekKey, dailyCompleted, weekDue);
+                markScanned(state, selfId, today, weekKey, dailyCompleted, weekDue, dryRun);
                 saveState(state);
                 return;
             }
@@ -253,7 +272,8 @@ public final class FriendCleanup {
                 Log.record("好友清理🧹本轮结束：尝试" + attempted + "，成功" + success
                         + "，失败" + failed + "，今日累计" + deletedToday);
             }
-            markScanned(state, selfId, today, weekKey, dailyCompleted, weekDue && weekScanCompleted);
+            markScanned(state, selfId, today, weekKey, dailyCompleted,
+                    weekDue && weekScanCompleted, dryRun);
             saveState(state);
         } catch (Throwable t) {
             Log.err(TAG, "friendCleanup err:", t);
@@ -280,13 +300,16 @@ public final class FriendCleanup {
     }
 
     private static void markScanned(JSONObject state, String selfId, String today,
-                                    String weekKey, boolean dailyDue, boolean weekDue) throws JSONException {
+                                    String weekKey, boolean dailyDue, boolean weekDue,
+                                    boolean dryRun) throws JSONException {
         state.put(STATE_UID, selfId);
         if (dailyDue) {
             state.put(STATE_LAST_DAILY, today);
+            state.put(STATE_LAST_DAILY_DRY, dryRun);
         }
         if (weekDue) {
             state.put(STATE_LAST_WEEK, weekKey);
+            state.put(STATE_LAST_WEEK_DRY, dryRun);
         }
     }
 

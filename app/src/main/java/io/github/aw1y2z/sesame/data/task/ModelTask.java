@@ -295,6 +295,8 @@ public abstract class ModelTask extends Model {
         NotificationUtil.startRound();
         int count = 0;
         for (Model model : targets) {
+            // 先通知模型这是手动执行，再启动（好友清理据此忽略今日/本周已扫描标记）
+            model.onManualExecute();
             if (((ModelTask) model).startTask(false)) {
                 count++;
             }

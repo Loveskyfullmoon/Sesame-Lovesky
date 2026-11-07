@@ -1,4 +1,4 @@
-# 本地构建与签名
+﻿# 本地构建与签名
 
 ## 一键构建
 
@@ -6,13 +6,13 @@
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 ```
 
-默认输出：`dist\Sesame-Lovesky-1.0.0.apk`（已签名）。
+默认输出：`dist\Sesame-Lovesky-1.0.2.apk`（已签名）。
 
 指定版本号：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
-  -Version "1.0.0" -VersionCode 2026110701
+  -Version "1.0.2" -VersionCode 2026110703
 ```
 
 ## 环境
