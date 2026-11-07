@@ -21,6 +21,13 @@ import io.github.aw1y2z.sesame.model.task.antSports.AntSports;
 import io.github.aw1y2z.sesame.model.task.antStall.AntStall;
 import io.github.aw1y2z.sesame.model.task.consumeGold.ConsumeGold;
 import io.github.aw1y2z.sesame.model.task.greenFinance.GreenFinance;
+import io.github.aw1y2z.sesame.model.task.localTheme.LocalTheme;
+import io.github.aw1y2z.sesame.model.task.videoRewards.VideoRewards;
+import io.github.aw1y2z.sesame.model.task.dayDaySave.DayDaySave;
+import io.github.aw1y2z.sesame.model.task.dailyCash.DailyCash;
+import io.github.aw1y2z.sesame.model.task.luckCard.LuckCardStatus;
+import io.github.aw1y2z.sesame.model.task.promoprodRewards.PromoprodRewards;
+import io.github.aw1y2z.sesame.model.task.healthIslandRewards.HealthIslandRewards;
 import io.github.aw1y2z.sesame.model.task.goldenbeans.goldenbeans;
 import io.github.aw1y2z.sesame.model.task.protectEcology.ProtectEcology;
 import lombok.Getter;
@@ -47,6 +54,13 @@ public class ModelOrder {
         clazzList.add(AntMember.class);
         clazzList.add(ConsumeGold.class);
         clazzList.add(GreenFinance.class);
+        clazzList.add(LocalTheme.class);
+        clazzList.add(VideoRewards.class);
+        clazzList.add(DayDaySave.class);
+        clazzList.add(DailyCash.class);
+        clazzList.add(LuckCardStatus.class);
+        clazzList.add(PromoprodRewards.class);
+        clazzList.add(HealthIslandRewards.class);
         clazzList.add(goldenbeans.class);
         clazzList.add(AnswerAI.class);
 

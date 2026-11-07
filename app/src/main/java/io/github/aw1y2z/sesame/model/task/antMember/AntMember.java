@@ -100,6 +100,10 @@ public class AntMember extends BaseAntMember {
 
     private BooleanModelField KuaiDiFuLiJia;
 
+    /** 商家服务：签到 / 开门打卡（来自 GR） */
+    private BooleanModelField merchantSignIn;
+    private BooleanModelField merchantKMDK;
+
     /** 网商银行福利金 */
     private BooleanModelField welfareFund;
     private BooleanModelField welfareFundSign;
@@ -129,6 +133,8 @@ public class AntMember extends BaseAntMember {
         //modelFields.addField(promise = new BooleanModelField("promise", "生活记录 | 坚持做", false));
         //modelFields.addField(promiseList = new SelectModelField("promiseList", "生活记录 | 坚持做列表", new LinkedHashSet<>(), PromiseSimpleTemplate::getList));
         modelFields.addField(KuaiDiFuLiJia = new BooleanModelField("KuaiDiFuLiJia", "我的快递 | 福利加", false));
+        modelFields.addField(merchantSignIn = new BooleanModelField("merchantSignIn", "商家服务 | 签到", false));
+        modelFields.addField(merchantKMDK = new BooleanModelField("merchantKMDK", "商家服务 | 开门打卡", false));
         modelFields.addField(enableGoldTicketTask = new BooleanModelField("enableGoldTicketTask", "黄金票 | 开启", false));
         modelFields.addField(enableGoldTicketSign = new BooleanModelField("enableGoldTicketSign", "黄金票 | 签到", false).setDependsOn("enableGoldTicketTask"));
         modelFields.addField(enableGoldTicketConsume = new BooleanModelField("enableGoldTicketConsume", "黄金票 | 提取", false).setDependsOn("enableGoldTicketTask"));
@@ -215,6 +221,17 @@ public class AntMember extends BaseAntMember {
             if (KuaiDiFuLiJia.getValue()) {
                 RecommendTask();
                 OrdinaryTask();
+            }
+            // 商家服务（签到/开门打卡）：仅已开通商家有收益
+            if (merchantSignIn.getValue() || merchantKMDK.getValue()) {
+                if (MerchantService.transcodeCheck()) {
+                    if (merchantSignIn.getValue()) {
+                        MerchantService.taskListQueryV2();
+                    }
+                    if (merchantKMDK.getValue()) {
+                        MerchantService.merchantKMDK();
+                    }
+                }
             }
             if (enableGoldTicketTask.getValue()) {
                 goldTicket();
