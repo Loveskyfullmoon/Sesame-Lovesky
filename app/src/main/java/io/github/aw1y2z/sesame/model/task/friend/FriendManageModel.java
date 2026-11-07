@@ -79,15 +79,7 @@ public class FriendManageModel extends ModelTask {
 
         List<String> ids = new ArrayList<>(singleDeletedList.getValue());
         if (ids.isEmpty()) {
-            // 没手动选就默认处理本地识别出的全部单向好友
-            for (UserEntity user : UserIdMap.getUserEntityCollection()) {
-                if (user != null && (user.getFriendStatus() == null || user.getFriendStatus() != 1)) {
-                    ids.add(user.getUserId());
-                }
-            }
-        }
-        if (ids.isEmpty()) {
-            Log.record("单向好友管理✅没有单向好友");
+            Log.record("单向好友管理⏭未选择好友，跳过（先去列表勾选）");
             return;
         }
 
