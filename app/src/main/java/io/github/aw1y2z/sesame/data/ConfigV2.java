@@ -560,6 +560,7 @@ public class ConfigV2 {
             }
 
             INSTANCE.setModelFieldsMap(incoming);
+            Log.record("配置导入完成: 模型数=" + incoming.size());
             return true;
         } catch (Throwable t) {
             Log.err(TAG, "import config err:", t);
