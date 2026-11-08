@@ -836,7 +836,7 @@ public class AntForestV2 extends ModelTask {
     private static final int ENERGY_RECORD_PAGE_SIZE = 200;
 
     /** 明细翻页上限：防服务端异常恒回 hasMore 时死循环。 */
-    private static final int ENERGY_RECORD_MAX_PAGES = 20;
+    private static final int ENERGY_RECORD_MAX_PAGES = 100;
 
     /** 启动时同步一次今日收取能量（用于首页收水数值，不必等森林任务跑完） */
     public void syncTodayCollectedAtStartup() {
