@@ -69,6 +69,7 @@ import io.github.aw1y2z.sesame.util.LanguageUtil
 import io.github.aw1y2z.sesame.util.Log
 import io.github.aw1y2z.sesame.util.PermissionUtil
 import io.github.aw1y2z.sesame.util.HomeDashboard
+import io.github.aw1y2z.sesame.util.Status
 import io.github.aw1y2z.sesame.util.Statistics
 import io.github.aw1y2z.sesame.util.Statistics.DataType
 import io.github.aw1y2z.sesame.util.Statistics.TimeType
@@ -538,6 +539,12 @@ private fun DashboardCards(activity: MiuixMainActivity) {
                 "g / 帮 " + Statistics.getData(Statistics.TimeType.DAY, Statistics.DataType.HELPED) +
                 " / 浇 " + Statistics.getData(Statistics.TimeType.DAY, Statistics.DataType.WATERED) + "g"
     )
+    val teamWater = remember(activity.statisticsVersion) {
+        try {
+            Status.getforestHuntHelpToday("FLAG_TEAM_WATER_DAILY_COUNT") ?: 0
+        } catch (t: Throwable) { 0 }
+    }
+    StatusRow("组队合种今日", teamWater.toString() + "g")
     ArrowPreference(title = "查看运行日志", summary = "本轮任务流程", onClick = {
         openLog(activity, LogType.RUNTIME)
     })
