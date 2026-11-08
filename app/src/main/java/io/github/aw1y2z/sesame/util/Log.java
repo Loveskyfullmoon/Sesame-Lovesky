@@ -65,6 +65,23 @@ public class Log {
     /** 通用运行日志（不在模块上下文时使用），tag 为 RUNTIME */
     private static final Logger runtimeLogger = XLog.tag("RUNTIME").printers(RUNTIME_FILE_PRINTER).build();
 
+    /** 首页仪表盘用的结构化信息日志 */
+    private static final Printer INFO_FILE_PRINTER = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
+            .fileNameGenerator(new CustomDateFileNameGenerator("info"))
+            .backupStrategy(new NeverBackupStrategy())
+            .cleanStrategy(new NeverCleanStrategy())
+            .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {m}"))
+            .build();
+    private static final Logger infoLogger = XLog.tag("INFO").printers(INFO_FILE_PRINTER).build();
+
+    /** 只写 info 日志，供 HomeDashboard 解析，不进入普通运行日志 */
+    public static void info(String s) {
+        try {
+            infoLogger.i(withUser(s));
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 总记录：所有模块的流程+结果日志都复制一份，便于一次性排查。 */
     private static final Printer TOTAL_FILE_PRINTER = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
             .fileNameGenerator(new CustomDateFileNameGenerator("total"))

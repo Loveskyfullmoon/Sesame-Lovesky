@@ -1038,6 +1038,9 @@ public class AntForestV2 extends ModelTask {
             }
             String ForestInfo = "森林榜单🌳收取" + obtainTotal + "g;被收" + robbedTotal + "g;能量球" + bubblesNumber + "个;活力值" + totalVitalityAmount + ";当前能量" + currentEnergy + "g;证书" + totalCertCount + ";😡" + dayenergySummationtop3 + weekenergySummationtop3 + "😁日榜第" + dayrank + "名:" + dayenergySummation + "g;周榜第" + weekrank + "名:" + weekenergySummation + "g;总榜第" + totalrank + "名:" + totalenergySummation + "g;";
             Log.record(ForestInfo);
+            // 首页仪表盘数据源（不额外发请求，复用本次已查到的结果）
+            Log.info(ForestInfo);
+            logPkDashboardInfo();
 
         } catch (Throwable th) {
             Log.err(TAG, "ForestEnergyInfo err:", th);
@@ -1045,8 +1048,30 @@ public class AntForestV2 extends ModelTask {
 
     }
 
-    private void collectPKEnergy() {
+    /** 首页仪表盘 PK 榜数据：复用现有查询，不额外发请求 */
+    private void logPkDashboardInfo() {
         try {
+            JSONObject pkJo = new JSONObject(AntForestRpcCall.queryTopEnergyChallengeRanking());
+            if (!MessageUtil.checkResultCode(TAG, pkJo)) {
+                return;
+            }
+            JSONObject myself = pkJo.optJSONObject("myself");
+            if (myself == null) {
+                return;
+            }
+            String levelName = myself.optString("challengeRankLevelName", "");
+            String level = myself.optString("challengeRankLevel", "");
+            int rank = myself.optInt("rank", 0);
+            int energy = myself.optInt("energySummation", 0);
+            if (!levelName.isEmpty()) {
+                Log.info("森林比赛🆚[" + UserIdMap.getShowName(UserIdMap.getCurrentUid())
+                        + "](PK赛)" + levelName + "LV" + level + "第" + rank + "名:" + energy + "g;");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void collectPKEnergy() {        try {
             JSONObject pkObject = new JSONObject(AntForestRpcCall.queryTopEnergyChallengeRanking());
             if (!MessageUtil.checkResultCode(TAG + "获取PK排行榜失败:", pkObject)) {
                 Log.error("获取PK排行榜失败: " + pkObject.optString("resultDesc"));
@@ -5878,6 +5903,9 @@ public class AntForestV2 extends ModelTask {
                 int defenderWinCount = currentEnergyPvpBattleRecord.optInt("defenderWinCount");
                 String battleStatus = currentEnergyPvpBattleRecord.optString("battleStatus");
                 Log.record("比赛情况🆚" + battleType + "赛" + battleStatus + "[" + attackerDisplayName + "]" + attackerWinCount + "胜(" + attackerEnergy + "g)VS[" + defenderDisplayName + "]" + attackerWinCount + "胜(" + defenderEnergy + "g)");
+                Log.info("森林比赛🆚[" + attackerDisplayName + "](" + battleType + "赛)" + battleStatus
+                        + "[" + attackerDisplayName + "]" + attackerWinCount + "胜(" + attackerEnergy + "g)VS["
+                        + defenderDisplayName + "]" + defenderWinCount + "胜(" + defenderEnergy + "g)");
                 //领取奖励
                 if (currentEnergyPvpBattleRecord.optBoolean("hasReward")) {
                     jo = new JSONObject(AntForestRpcCall.receivePvpRewards());

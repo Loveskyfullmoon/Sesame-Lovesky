@@ -68,6 +68,7 @@ import io.github.aw1y2z.sesame.util.FileUtil
 import io.github.aw1y2z.sesame.util.LanguageUtil
 import io.github.aw1y2z.sesame.util.Log
 import io.github.aw1y2z.sesame.util.PermissionUtil
+import io.github.aw1y2z.sesame.util.HomeDashboard
 import io.github.aw1y2z.sesame.util.Statistics
 import io.github.aw1y2z.sesame.util.Statistics.DataType
 import io.github.aw1y2z.sesame.util.Statistics.TimeType
@@ -486,11 +487,51 @@ fun HomeTab(activity: MiuixMainActivity) {
     }
     Spacer(Modifier.height(16.dp))
 
+    SmallTitle(text = "首页仪表盘")
+    CardColumn {
+        DashboardCards(activity)
+    }
+    Spacer(Modifier.height(16.dp))
+
     SmallTitle(text = "数据统计")
     CardColumn {
         StatisticsTable(activity)
     }
     Spacer(Modifier.height(16.dp))
+}
+
+/** 首页仪表盘：数据来自 info 日志解析，不额外发网络请求 */
+@Composable
+private fun DashboardCards(activity: MiuixMainActivity) {
+    val dash = remember(activity.statisticsVersion) {
+        try { HomeDashboard.load() } catch (t: Throwable) { null }
+    }
+    if (dash == null) {
+        StatusRow("仪表盘", "待获取")
+        return
+    }
+    if (dash.dayCollected >= 0 || dash.currentEnergy >= 0) {
+        StatusRow("今日收取", HomeDashboard.fmt(dash.dayCollected) + "g")
+        StatusRow("当前能量", HomeDashboard.fmt(dash.currentEnergy) + "g")
+        StatusRow("被收/证书", HomeDashboard.fmt(dash.robbed) + "g / " + HomeDashboard.fmt(dash.certCount))
+    } else {
+        StatusRow("森林数据", "待获取")
+    }
+    if (dash.hasPk()) {
+        StatusRow("PK 榜", dash.pkRankName + " LV" + dash.pkLevel + " 第" + dash.pkRank + "名")
+    }
+    if (dash.hasPvp()) {
+        StatusRow("1v1 挑战", dash.pvpSelfName + " " + dash.pvpSelfEnergy + "g VS " + dash.pvpRivalName + " " + dash.pvpRivalEnergy + "g")
+    }
+    if (dash.hasTeam()) {
+        StatusRow("组队浇水", "小队 " + HomeDashboard.fmt(dash.teamTotalWater) + "g")
+    }
+    if (dash.hasFarm()) {
+        StatusRow("芭芭农场", dash.farmSeed + " " + dash.farmStage)
+    }
+    if (!dash.shieldFriends.isEmpty()) {
+        StatusRow("保护罩好友", dash.shieldFriends.size.toString() + " 人")
+    }
 }
 
 @Composable

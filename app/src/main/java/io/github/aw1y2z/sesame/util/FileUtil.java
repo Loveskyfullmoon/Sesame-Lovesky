@@ -717,6 +717,10 @@ public class FileUtil {
         return ensureFileExists(getFile(LOG_DIRECTORY_FILE, Log.getLogFileName("total")));
     }
 
+    public static File getInfoLogFile() {
+        return ensureFileExists(getFile(LOG_DIRECTORY_FILE, Log.getLogFileName("info")));
+    }
+
     public static File getModuleLogFile(String moduleCode) {
         return ensureFileExists(getFile(LOG_DIRECTORY_FILE,
                 Log.getLogFileName("module-" + moduleCode)));
