@@ -837,6 +837,8 @@ public class AntForestV2 extends ModelTask {
 
     /** 明细翻页上限：防服务端异常恒回 hasMore 时死循环。 */
     private static final int ENERGY_RECORD_MAX_PAGES = 100;
+    /** 单轮最多开几局能量雨，防止服务端恒返回 canPlayToday 时死循环 */
+    private static final int ENERGY_RAIN_MAX_ROUNDS_PER_RUN = 6;
 
     /** 启动时同步一次今日收取能量（用于首页收水数值，不必等森林任务跑完） */
     public void syncTodayCollectedAtStartup() {
@@ -3295,13 +3297,29 @@ public class AntForestV2 extends ModelTask {
         }
     }
 
+    /** 开尽当前能量雨额度：`canPlayToday` 为真就开一局，直到服务端说没有 */
+    private void drainEnergyRainQuota() {
+        try {
+            for (int round = 0; round < ENERGY_RAIN_MAX_ROUNDS_PER_RUN; round++) {
+                JSONObject jo = new JSONObject(AntForestRpcCall.queryEnergyRainHome());
+                TimeUtil.sleep(500);
+                if (!MessageUtil.checkResultCode(TAG, jo) || !jo.getBoolean("canPlayToday")) {
+                    return;
+                }
+                startEnergyRain();
+            }
+        } catch (Throwable th) {
+            Log.err(TAG, "drainEnergyRainQuota err:", th);
+        }
+    }
+
     private void energyRain() {
         try {
             JSONObject joEnergyRainHome = new JSONObject(AntForestRpcCall.queryEnergyRainHome());
             TimeUtil.sleep(500);
             if (MessageUtil.checkResultCode(TAG, joEnergyRainHome)) {
                 if (joEnergyRainHome.getBoolean("canPlayToday")) {
-                    startEnergyRain();
+                    drainEnergyRainQuota();
                 }
                 if (joEnergyRainHome.getBoolean("canGrantStatus")) {
                     Log.record("有送能量雨的机会");
@@ -3332,7 +3350,7 @@ public class AntForestV2 extends ModelTask {
                                 // 20230724能量雨调整为列表中没有可赠送的好友则不赠送
                                 if (MessageUtil.checkResultCode(TAG, joEnergyRainChance)) {
                                     Log.forest("送能量雨🌧️[" + UserIdMap.getMaskName(userId) + "]");
-                                    startEnergyRain();
+                                    drainEnergyRainQuota();
                                 }
                                 break;
                             }
@@ -3357,7 +3375,7 @@ public class AntForestV2 extends ModelTask {
             joEnergyRainHome = new JSONObject(AntForestRpcCall.queryEnergyRainHome());
             TimeUtil.sleep(500);
             if (MessageUtil.checkResultCode(TAG, joEnergyRainHome) && joEnergyRainHome.getBoolean("canPlayToday")) {
-                startEnergyRain();
+                drainEnergyRainQuota();
             }
         } catch (Throwable th) {
             Log.err(TAG, "energyRain err:", th);
