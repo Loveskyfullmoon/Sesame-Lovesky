@@ -840,7 +840,7 @@ fun LogTopBar(
 private const val MAX_TAIL_BYTES = 256L * 1024 * 1024
 
 /** 日志查看时最多展示的条目数 */
-private const val MAX_LOG_ENTRIES = 200000
+private const val MAX_LOG_ENTRIES = Int.MAX_VALUE
 
 /**
  * 从文件尾部读取文本,最多 maxBytes 字节。
