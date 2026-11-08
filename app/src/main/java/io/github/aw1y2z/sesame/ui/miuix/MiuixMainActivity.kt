@@ -532,6 +532,12 @@ private fun DashboardCards(activity: MiuixMainActivity) {
     if (!dash.shieldFriends.isEmpty()) {
         StatusRow("保护罩好友", dash.shieldFriends.size.toString() + " 人")
     }
+    ArrowPreference(title = "查看运行日志", summary = "本轮任务流程", onClick = {
+        openLog(activity, LogType.RUNTIME)
+    })
+    ArrowPreference(title = "查看总记录", summary = "所有模块汇总", onClick = {
+        openLog(activity, LogType.TOTAL)
+    })
 }
 
 @Composable

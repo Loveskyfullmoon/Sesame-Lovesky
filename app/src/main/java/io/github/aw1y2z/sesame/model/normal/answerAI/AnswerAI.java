@@ -49,6 +49,7 @@ public class AnswerAI extends Model {
     private static volatile CustomAI customAI;
 
     private final StringModelField customAIUrl = new StringModelField("customAIUrl", "自定义AI | 接口地址(根地址,如/v1)", "");
+    private final EmptyModelField customAIAutoModel = new EmptyModelField("customAIAutoModel", "自定义AI | 自动识别模型名", this::autoDetectModel);
     private final StringModelField customAIModel = new StringModelField("customAIModel", "自定义AI | 模型名", "");
     private final StringModelField customAIKey = new StringModelField("customAIKey", "自定义AI | 令牌", "");
     private final IntegerModelField customAIMaxTokens = new IntegerModelField("customAIMaxTokens", "自定义AI | 输出Token上限(0=不发)", 1024, 0, 8192);
@@ -58,6 +59,7 @@ public class AnswerAI extends Model {
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
         modelFields.addField(customAIUrl);
+        modelFields.addField(customAIAutoModel);
         modelFields.addField(customAIModel);
         modelFields.addField(customAIKey);
         modelFields.addField(customAIMaxTokens);
@@ -73,6 +75,29 @@ public class AnswerAI extends Model {
             customAI = null;
             Log.record("AI🧠接口地址/模型名/令牌未填齐，答题不会调用AI，将直接使用题库或首个选项");
         }
+    }
+
+    /**
+     * 「自动识别模型名」按钮：请求 /models，把第一个对话模型写回模型名字段。
+     */
+    private void autoDetectModel() {
+        String url = customAIUrl.getValue();
+        String token = customAIKey.getValue();
+        if (url == null || url.trim().isEmpty()) {
+            showToast("请先填写接口地址");
+            return;
+        }
+        showToast("正在识别模型...");
+        new Thread(() -> {
+            String model = CustomAI.fetchFirstModel(url, token);
+            if (model == null || model.trim().isEmpty()) {
+                showToast("自动识别失败：请检查接口地址/令牌，或手动填写模型名");
+                return;
+            }
+            customAIModel.setObjectValue(model.trim());
+            showToast("已识别模型：" + model);
+            Log.record("AI🧠自动识别模型：" + model);
+        }).start();
     }
 
     /**

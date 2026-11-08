@@ -99,6 +99,72 @@ public class CustomAI {
     }
 
     /**
+     * 自动识别模型名：调用 OpenAI 兼容的 {@code GET <根地址>/models}，取第一个可用对话模型。
+     * 失败返回空串。
+     */
+    public static String fetchFirstModel(String rawUrl, String token) {
+        Response response = null;
+        try {
+            String base = rawUrl == null ? "" : rawUrl.trim();
+            while (base.endsWith("/")) {
+                base = base.substring(0, base.length() - 1);
+            }
+            if (base.endsWith(CHAT_COMPLETIONS_PATH)) {
+                base = base.substring(0, base.length() - CHAT_COMPLETIONS_PATH.length());
+            }
+            if (base.isEmpty()) {
+                return "";
+            }
+            Request.Builder rb = new Request.Builder().url(base + "/models").get();
+            if (token != null && !token.trim().isEmpty()) {
+                rb.addHeader("Authorization", "Bearer " + token.trim());
+            }
+            response = CLIENT.newCall(rb.build()).execute();
+            String body = response.body() == null ? "" : response.body().string();
+            if (!response.isSuccessful()) {
+                Log.record("AI🧠自动识别模型失败 HTTP " + response.code());
+                return "";
+            }
+            JSONObject jo = new JSONObject(body);
+            JSONArray data = jo.optJSONArray("data");
+            if (data == null) {
+                return "";
+            }
+            String fallback = "";
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject item = data.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+                String id = item.optString("id", "");
+                if (id.isEmpty()) {
+                    continue;
+                }
+                if (fallback.isEmpty()) {
+                    fallback = id;
+                }
+                String lower = id.toLowerCase();
+                if (lower.contains("embed") || lower.contains("whisper")
+                        || lower.contains("tts") || lower.contains("dall")) {
+                    continue;
+                }
+                return id;
+            }
+            return fallback;
+        } catch (Throwable t) {
+            Log.record("AI🧠自动识别模型异常：" + t.getMessage());
+            return "";
+        } finally {
+            if (response != null) {
+                try {
+                    response.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /**
      * 获取AI回答结果
      *
      * @param text 问题内容
