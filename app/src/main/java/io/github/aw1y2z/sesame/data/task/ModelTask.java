@@ -289,6 +289,22 @@ public abstract class ModelTask extends Model {
         // 整轮开始：清零本轮收取能量。单分组执行（startGroupTask）不算整轮，故不在此清零
         NotificationUtil.startRound();
         scheduleSwitchAccountPrompt();
+        // 记录本轮实际启用的任务，排查“看起来没执行”时可直接对照
+        try {
+            StringBuilder enabled = new StringBuilder();
+            int count = 0;
+            for (Model model : getModelArray()) {
+                if (model != null && ModelType.TASK == model.getType()
+                        && Boolean.TRUE.equals(model.getEnableField().getValue())) {
+                    if (count++ > 0) {
+                        enabled.append("、");
+                    }
+                    enabled.append(model.getName());
+                }
+            }
+            Log.record("本轮启用任务(" + count + "): " + enabled);
+        } catch (Throwable ignored) {
+        }
         //自动触发备份配置文件
         if (!Status.hasFlagToday("Config::backup")) {
             FileUtil.backupConfigV2WithRolling(UserIdMap.getCurrentUid());

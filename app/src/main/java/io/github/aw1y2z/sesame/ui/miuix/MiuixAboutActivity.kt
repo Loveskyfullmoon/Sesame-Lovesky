@@ -95,7 +95,7 @@ fun AboutScreen(activity: MiuixAboutActivity) {
             CardColumn {
                 ArrowPreference(
                     title = "应用更新说明",
-                    onClick = { openWebUrl(activity, "https://github.com/aw1y2z/Sesame-M/releases") }
+                    onClick = { showUpdateLog(activity) }
                 )
                 ArrowPreference(
                     title = "芝麻粒-M 源码",
@@ -131,6 +131,23 @@ fun AboutScreen(activity: MiuixAboutActivity) {
             )
         }
     }
+}
+
+private fun showUpdateLog(activity: MiuixBaseActivity) {
+    android.app.AlertDialog.Builder(activity)
+        .setTitle("1.4.1 更新说明")
+        .setMessage(
+            "1. 优化抓包记录打开速度\n" +
+                    "2. 修复部分账号任务不执行/记录不完整\n" +
+                    "3. 首页数据统计去重，只保留收/帮/浇/被水次数\n" +
+                    "4. 首页移除重复的日志入口\n" +
+                    "5. 组队合种数据合并进数据统计\n" +
+                    "6. 日志页总记录移到最上方\n" +
+                    "7. 关于页链接与免责声明\n" +
+                    "8. 好友统计菜单移除庄园字样"
+        )
+        .setPositiveButton("知道了", null)
+        .show()
 }
 
 private fun openWebUrl(activity: MiuixBaseActivity, url: String) {

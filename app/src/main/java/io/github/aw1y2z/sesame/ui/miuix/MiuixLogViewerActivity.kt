@@ -1,4 +1,4 @@
-﻿package io.github.aw1y2z.sesame.ui.miuix
+package io.github.aw1y2z.sesame.ui.miuix
 
 import android.content.Intent
 import android.net.Uri
@@ -939,7 +939,10 @@ private class LogTailReader {
 
     /** 整份读取文件尾部,并把「还没写完的最后一行」留作 pending */
     private fun loadTail(target: File) {
-        val text = readTailText(target, MAX_TAIL_BYTES)
+        // 抓包日志单日可达数百 MB，只读取尾部 16MB，避免打开抓包页时卡顿/OOM；
+        // 运行/异常等日志仍按 256MB 上限读取。
+        val maxBytes = if (target.name.startsWith("debug")) 16L * 1024 * 1024 else MAX_TAIL_BYTES
+        val text = readTailText(target, maxBytes)
         val cut = text.lastIndexOf('\n')
         if (cut < 0) {
             pending = text

@@ -511,33 +511,10 @@ private fun DashboardCards(activity: MiuixMainActivity) {
         StatusRow("仪表盘", "待获取")
         return
     }
-    if (dash.hasPk()) {
-        StatusRow("PK 榜", dash.pkRankName + " LV" + dash.pkLevel + " 第" + dash.pkRank + "名")
-    }
-    if (dash.hasPvp()) {
-        StatusRow("1v1 挑战", dash.pvpSelfName + " " + dash.pvpSelfEnergy + "g VS " + dash.pvpRivalName + " " + dash.pvpRivalEnergy + "g")
-    }
-    if (dash.hasTeam()) {
-        StatusRow("组队浇水", "小队 " + HomeDashboard.fmt(dash.teamTotalWater) + "g")
-    }
-    if (dash.hasFarm()) {
-        StatusRow("芭芭农场", dash.farmSeed + " " + dash.farmStage)
-    }
-    if (!dash.shieldFriends.isEmpty()) {
-        StatusRow("保护罩好友", dash.shieldFriends.size.toString() + " 人")
-    }
-    val teamWater = remember(activity.statisticsVersion) {
-        try {
-            Status.getforestHuntHelpToday("FLAG_TEAM_WATER_DAILY_COUNT") ?: 0
-        } catch (t: Throwable) { 0 }
-    }
-    StatusRow("组队合种今日", teamWater.toString() + "g")
-    ArrowPreference(title = "查看运行日志", summary = "本轮任务流程", onClick = {
-        openLog(activity, LogType.RUNTIME)
-    })
-    ArrowPreference(title = "查看总记录", summary = "所有模块汇总", onClick = {
-        openLog(activity, LogType.TOTAL)
-    })
+    StatusRow("PK 榜", if (dash.hasPk()) dash.pkRankName + " LV" + dash.pkLevel + " 第" + dash.pkRank + "名" else "待获取")
+    StatusRow("1v1 挑战", if (dash.hasPvp()) dash.pvpSelfName + " " + dash.pvpSelfEnergy + "g VS " + dash.pvpRivalName + " " + dash.pvpRivalEnergy + "g" else "待获取")
+    StatusRow("芭芭农场", if (dash.hasFarm()) dash.farmSeed + " " + dash.farmStage else "待获取")
+    StatusRow("保护罩好友", if (dash.shieldFriends.isEmpty()) "待获取" else dash.shieldFriends.size.toString() + " 人")
 }
 
 @Composable
@@ -619,6 +596,17 @@ fun StatisticsTable(activity: MiuixMainActivity) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
             StatisticsGrid(pages[page % pages.size].statistics)
         }
+        val teamWater = try {
+            Status.getforestHuntHelpToday("FLAG_TEAM_WATER_DAILY_COUNT") ?: 0
+        } catch (t: Throwable) {
+            0
+        }
+        Text(
+            text = "组队合种今日：${teamWater}g",
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(top = 12.dp)
+        )
     }
 }
 
@@ -629,8 +617,7 @@ private fun StatisticsGrid(statistics: Statistics) {
         "收" to listOf(DataType.COLLECTED),
         "帮" to listOf(DataType.HELPED),
         "浇" to listOf(DataType.WATERED),
-        "被水" to listOf(DataType.WATEREDCOUNT),
-        "浇水" to listOf(DataType.WATERINGCOUNT)
+        "被水次数" to listOf(DataType.WATEREDCOUNT)
     )
     val columns = listOf(TimeType.DAY, TimeType.MONTH, TimeType.YEAR)
     val headers = listOf("今日", "本月", "今年")
@@ -685,6 +672,7 @@ fun LogsTab(activity: MiuixMainActivity) {
 
     SmallTitle(text = "记录")
     CardColumn {
+        ModuleLogSwitch(activity, "TOTAL", "总记录", "所有模块汇总", LogType.TOTAL)
         var forest by remember { mutableStateOf(AppConfig.INSTANCE.enableForestLog ?: true) }
         LogSwitchRow("森林记录", forest, onClick = { openLog(activity, LogType.FOREST) }) {
             forest = it
@@ -717,7 +705,6 @@ fun LogsTab(activity: MiuixMainActivity) {
             activity.broadcastReloadConfig()
             if (!it) FileUtil.clearLog("other")
         }
-        ModuleLogSwitch(activity, "TOTAL", "总记录", "所有模块汇总", LogType.TOTAL)
         ModuleLogSwitch(activity, "FRIEND", "好友记录", "好友清理 / 单向好友", LogType.MODULE_FRIEND)
         ModuleLogSwitch(activity, "PROTECT", "保护记录", "保护地 / 古树等", LogType.MODULE_PROTECT)
         ModuleLogSwitch(activity, "SPECIES", "物种记录", "神奇物种", LogType.MODULE_SPECIES)
