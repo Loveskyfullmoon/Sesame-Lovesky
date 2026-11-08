@@ -137,6 +137,12 @@ public class AntForestV2 extends ModelTask {
     private static final long VITALITY_PROBE_INTERVAL_MS = 3000L;
     private static final int VITALITY_PROBE_ROUNDS = 3;
 
+    private static final long ENERGY_RAIN_GRANT_INTERVAL_MS = 3000L;
+    private static final int ENERGY_RAIN_GRANT_ROUNDS = 3;
+    private static final String SLJYD_FLAG = "forest::sljydReported";
+    private static final String SLJYD_MISSING = "MISSING";
+    private static final long SLJYD_PROBE_INTERVAL_MS = 2000L;
+    private static final int SLJYD_PROBE_ROUNDS = 2;
     private static final AverageMath offsetTimeMath = new AverageMath(5);
 
     private static final Map<String, Long> usingProps = new ConcurrentHashMap<>();
@@ -3389,6 +3395,10 @@ public class AntForestV2 extends ModelTask {
             if (!MessageUtil.checkResultCode(TAG, jo)) {
                 return null;
             }
+            if (!jo.has("energyRainEndGameGroupTask")) {
+                // 连任务组都没有：要么今天没有这项，要么就是已经做完被整组摘掉
+                return SLJYD_MISSING;
+            }
             JSONObject groupTask = jo.optJSONObject("energyRainEndGameGroupTask");
             JSONArray taskInfoList = groupTask != null ? groupTask.optJSONArray("taskInfoList") : null;
             if (taskInfoList == null) {
@@ -3410,6 +3420,15 @@ public class AntForestV2 extends ModelTask {
         return null;
     }
 
+    /**
+     * 救援队是否已达成：任务项被移除、或状态不在待办/未触发，都算已完成。
+     * <p>{@code null}（响应残缺）不作已完成，留待下次判断。
+     */
+    private static boolean isSljydDone(String status) {
+        return SLJYD_MISSING.equals(status)
+                || (status != null && !"TODO".equals(status) && !"NOT_TRIGGER".equals(status));
+    }
+
     public static void checkAndDoEndGameTask() {
         try {
             // 1. 查询游戏任务列表
@@ -3418,15 +3437,16 @@ public class AntForestV2 extends ModelTask {
             if (!MessageUtil.checkResultCode(TAG, jo)) {
                 return;
             }
-            if (!jo.has("energyRainEndGameGroupTask")) {
-                // 响应里没有任务组：可能今天确实没有，也可能是响应缺项。
-                // 不打当日标记，留给下一轮重试（多一次查询的成本远低于整天漏掉任务）。
-                Log.record("森林救援队🐱未取到任务组#下次运行重试");
+            boolean needInit = jo.optBoolean("needInitTask", false);
+            if (!jo.has("energyRainEndGameGroupTask") && !needInit) {
+                // 无任务组且未要求接入 = 已做完或今天没下发，置位以免每轮重复查
+                Status.flagToday(SLJYD_FLAG);
+                Log.record("森林救援队🐱无未完结任务组#今日跳过");
                 return;
             }
 
             // 2. 初始化新任务（需要接入森林救援队）
-            if (jo.optBoolean("needInitTask", false)) {
+            if (needInit) {
                 Log.record("检测到新任务，准备接入[森林救援队]...");
                 String initResStr = AntForestRpcCall.initTask("GAME_DONE_SLJYD");
                 JSONObject initRes = new JSONObject(initResStr);
@@ -3435,42 +3455,61 @@ public class AntForestV2 extends ModelTask {
                 }
             }
 
-            // 3. 仅当森林救援队(GAME_DONE_SLJYD)未完结时才上报，避免每轮重复发起外部请求
+            // 3. 状态未完结才上报，避免每轮重复发起外部请求
             String sljydStatus = queryEnergyRainSljydStatus();
+            // 刚 initTask 的一轮，「列表里没有」只说明服务端还没落库，不能当已完成
+            if (!needInit && SLJYD_MISSING.equals(sljydStatus)) {
+                Status.flagToday(SLJYD_FLAG);
+                Log.record("森林救援队🐱已完结#任务项已从列表移除");
+                return;
+            }
 
-            // 需要初始化、或任务处于待办/未触发时上报；已完结则仅标记今日已处理
-            boolean needInit = jo.optBoolean("needInitTask", false);
             boolean shouldReport = needInit
                     || "TODO".equals(sljydStatus)
                     || "NOT_TRIGGER".equals(sljydStatus);
 
             if (shouldReport) {
-                GameTask.Forest_sljyd.report("森林", 1);
-                // 上报是异步的：等一会儿回读，确认任务已脱离待办才打当日标记。
-                // 发完即标记会导致服务端未接受时当天不再重试，任务整天领不到。
-                TimeUtil.sleep(3000);
-                String after = queryEnergyRainSljydStatus();
-                if (after != null && !"TODO".equals(after) && !"NOT_TRIGGER".equals(after)) {
-                    Status.flagToday("EnergyRain::PlayGame");
-                    Log.record("森林救援队🐱上报后确认完成(状态:" + after + ")");
+                // 每发一次就回读一次状态：达成所需次数协议未给出，以真实推进为准、不按固定次数硬发。
+                // 必须同步——异步版会让回读抢在请求之前，读到旧状态。
+                final String[] after = {sljydStatus};
+                int successes = GameTask.Forest_sljyd.reportSync("森林救援队", 1, null, () -> {
+                    TimeUtil.sleep(SLJYD_PROBE_INTERVAL_MS);
+                    after[0] = queryEnergyRainSljydStatus();
+                    return isSljydDone(after[0]);
+                });
+                if (successes <= 0) {
+                    // 一次都没发出去，不打标记，下一轮可再试
+                    Log.record("森林救援队🐱上报失败#下次运行重试");
+                    return;
+                }
+                // 上报发出即置位：状态推进是异步的，没确认也不能每轮重发外网请求
+                Status.flagToday(SLJYD_FLAG);
+                if (isSljydDone(after[0])) {
+                    Log.record("森林救援队🐱已完成[" + successes + "次上报](状态:" + after[0] + ")");
                 } else {
-                    Log.record("森林救援队🐱上报后未确认(状态:" + after + ")#下次运行重试");
+                    // 未推进时继续轮询几轮作旁证，不额外发请求
+                    for (int round = 0; round < SLJYD_PROBE_ROUNDS; round++) {
+                        TimeUtil.sleep(SLJYD_PROBE_INTERVAL_MS);
+                        after[0] = queryEnergyRainSljydStatus();
+                        if (isSljydDone(after[0])) {
+                            break;
+                        }
+                    }
+                    Log.i(TAG, "森林救援队🐱上报已发出[" + successes + "次]，状态暂未推进(" + after[0] + ")");
                 }
                 return;
             }
             if (sljydStatus == null) {
-                // 列表里没取到这项：可能是响应不含该项，不能凭猜就打整日标记
+                // 响应残缺，判断不了状态
                 Log.record("森林救援队🐱未取到任务状态#下次运行重试");
                 return;
             }
             Log.record("森林救援队🐱无需上报(状态:" + sljydStatus + ")，今日跳过");
-            Status.flagToday("EnergyRain::PlayGame");
-
+            Status.flagToday(SLJYD_FLAG);
         } catch (Throwable th) {
             Log.printStackTrace("执行能量雨后续任务出错:", th);
         }
     }
-
     public void doforestgame() {
         try {
             String response = AntForestRpcCall.queryGameList();
