@@ -348,6 +348,36 @@ public class UserIdMap {
         friendListLoaded = true;
     }
     
+    /**
+     * 全局配置页专用：合并所有账号的好友，供「与好友相关」的选择框显示。
+     * 只读操作，不切换当前账号、不写任何账号文件。
+     */
+    public synchronized static void loadAllAccountsFriends() {
+        userMap.clear();
+        try {
+            java.io.File[] dirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles();
+            if (dirs != null) {
+                for (java.io.File dir : dirs) {
+                    if (dir == null || !dir.isDirectory()) {
+                        continue;
+                    }
+                    String body = FileUtil.readFromFile(FileUtil.getFriendIdMapFile(dir.getName()));
+                    if (body == null || body.isEmpty()) {
+                        continue;
+                    }
+                    Map<String, UserEntity.UserDto> dtoMap = JsonUtil.parseObject(body,
+                            new TypeReference<Map<String, UserEntity.UserDto>>() {});
+                    for (UserEntity.UserDto dto : dtoMap.values()) {
+                        userMap.put(dto.getUserId(), dto.toEntity());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.printStackTrace(e);
+        }
+        friendListLoaded = true;
+    }
+
     public synchronized static void unload() {
         userMap.clear();
         friendListLoaded = false;

@@ -94,10 +94,41 @@ fun AboutScreen(activity: MiuixAboutActivity) {
             Spacer(Modifier.height(24.dp))
             CardColumn {
                 ArrowPreference(
-                    title = "在 GitHub 查看源码",
+                    title = "应用更新说明",
+                    onClick = { openWebUrl(activity, "https://github.com/aw1y2z/Sesame-M/releases") }
+                )
+                ArrowPreference(
+                    title = "芝麻粒-M 源码",
                     onClick = { openWebUrl(activity, "https://github.com/aw1y2z/Sesame-M") }
                 )
+                ArrowPreference(
+                    title = "芝麻粒-GR",
+                    onClick = { openWebUrl(activity, "https://github.com/Dragon813/Sesame-GR/releases") }
+                )
+                ArrowPreference(
+                    title = "芝麻粒-Xu",
+                    onClick = { openWebUrl(activity, "https://github.com/yu1989324402/Xu") }
+                )
+                ArrowPreference(
+                    title = "芝麻粒-AG",
+                    onClick = { openWebUrl(activity, "https://github.com/Sesame-AG/Sesame-AG/actions/workflows/android.yml") }
+                )
+                ArrowPreference(
+                    title = "芝麻粒-XR",
+                    onClick = { openWebUrl(activity, "https://github.com/Xposed-Modules-Repo/com.leo.xposed.xradiant/releases") }
+                )
+                ArrowPreference(
+                    title = "芝麻粒XR频道",
+                    onClick = { openWebUrl(activity, "https://pd.qq.com/s/68wjgvgsd") }
+                )
             }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = "感谢 Sesame-M、Sesame-GR、Sesame-Xu、Sesame-AG、Sesame-XR 及所有开源作者的无私分享。本软件仅供学习研究，请于下载后 24 小时内删除，不得用于商业用途；使用本软件产生的任何后果由使用者自行承担。",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

@@ -54,6 +54,10 @@ public final class ConfigPreload {
     public static void prepare(String userId) {
         UserIdMap.setCurrentUserId(userId);
         UserIdMap.load(userId);
+        if (ConfigV2.isGlobalPage(userId)) {
+            // 全局配置页与好友相关的选项需要显示所有账号的好友
+            UserIdMap.loadAllAccountsFriends();
+        }
         CooperationIdMap.load(userId);
         VitalityBenefitIdMap.load(userId);
         GameCenterMallItemMap.load(userId);

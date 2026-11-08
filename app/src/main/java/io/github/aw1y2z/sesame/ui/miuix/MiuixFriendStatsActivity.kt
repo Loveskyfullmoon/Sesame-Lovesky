@@ -204,7 +204,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "长按：进入好友森林 / 庄园 / 资料",
+                                        text = "长按：进入好友森林 / 资料",
                                         fontSize = 11.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )

@@ -56,6 +56,8 @@ public class AppConfig {
     private String lastRunVersion = "";
     /** 账号配置模式：uid -> global/account；global 使用全局配置，account 使用账号配置 */
     private java.util.Map<String, String> accountConfigModes = new java.util.HashMap<>();
+    /** 各模块记录开关：FRIEND/PROTECT/SPECIES/OCEAN/MEMBER/ORCHARD/STALL/SPORTS/TOTAL，缺省 true */
+    private java.util.Map<String, Boolean> moduleLogFlags = new java.util.HashMap<>();
     private Integer toastOffsetY = 0;
     private Boolean enableOnGoing = false;
     private Boolean closeCaptchaDialog = true;
@@ -212,6 +214,18 @@ public class AppConfig {
 
     public void setTaskThreadCount(Integer taskThreadCount) {
         this.taskThreadCount = taskThreadCount;
+    }
+
+    public boolean isModuleLogEnabled(String code) {
+        Boolean value = moduleLogFlags == null ? null : moduleLogFlags.get(code);
+        return value == null || value;
+    }
+
+    public void setModuleLogEnabled(String code, boolean enabled) {
+        if (moduleLogFlags == null) {
+            moduleLogFlags = new java.util.HashMap<>();
+        }
+        moduleLogFlags.put(code, enabled);
     }
 
     public static boolean isGlobalConfigMode(String userId) {

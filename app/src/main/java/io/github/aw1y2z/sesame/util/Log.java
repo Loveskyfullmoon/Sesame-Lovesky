@@ -116,9 +116,12 @@ public class Log {
     private static void writeExtraFiles(String s) {
         try {
             String msg = withUser(s);
-            totalLogger.i(msg);
+            if (io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.isModuleLogEnabled("TOTAL")) {
+                totalLogger.i(msg);
+            }
             Logger moduleLogger = moduleLoggerOf(MODULE_TAG.get());
-            if (moduleLogger != null) {
+            if (moduleLogger != null
+                    && io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.isModuleLogEnabled(MODULE_TAG.get())) {
                 moduleLogger.i(msg);
             }
         } catch (Throwable ignored) {

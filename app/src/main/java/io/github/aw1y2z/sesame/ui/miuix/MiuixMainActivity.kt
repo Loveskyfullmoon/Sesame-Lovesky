@@ -511,13 +511,6 @@ private fun DashboardCards(activity: MiuixMainActivity) {
         StatusRow("仪表盘", "待获取")
         return
     }
-    if (dash.dayCollected >= 0 || dash.currentEnergy >= 0) {
-        StatusRow("今日收取", HomeDashboard.fmt(dash.dayCollected) + "g")
-        StatusRow("当前能量", HomeDashboard.fmt(dash.currentEnergy) + "g")
-        StatusRow("被收/证书", HomeDashboard.fmt(dash.robbed) + "g / " + HomeDashboard.fmt(dash.certCount))
-    } else {
-        StatusRow("森林数据", "待获取")
-    }
     if (dash.hasPk()) {
         StatusRow("PK 榜", dash.pkRankName + " LV" + dash.pkLevel + " 第" + dash.pkRank + "名")
     }
@@ -533,12 +526,6 @@ private fun DashboardCards(activity: MiuixMainActivity) {
     if (!dash.shieldFriends.isEmpty()) {
         StatusRow("保护罩好友", dash.shieldFriends.size.toString() + " 人")
     }
-    StatusRow(
-        "今日数据汇总",
-        "收 " + Statistics.getData(Statistics.TimeType.DAY, Statistics.DataType.COLLECTED) +
-                "g / 帮 " + Statistics.getData(Statistics.TimeType.DAY, Statistics.DataType.HELPED) +
-                " / 浇 " + Statistics.getData(Statistics.TimeType.DAY, Statistics.DataType.WATERED) + "g"
-    )
     val teamWater = remember(activity.statisticsVersion) {
         try {
             Status.getforestHuntHelpToday("FLAG_TEAM_WATER_DAILY_COUNT") ?: 0
@@ -696,7 +683,7 @@ fun LogsTab(activity: MiuixMainActivity) {
         modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
     )
 
-    SmallTitle(text = "分类记录")
+    SmallTitle(text = "记录")
     CardColumn {
         var forest by remember { mutableStateOf(AppConfig.INSTANCE.enableForestLog ?: true) }
         LogSwitchRow("森林记录", forest, onClick = { openLog(activity, LogType.FOREST) }) {
@@ -730,29 +717,15 @@ fun LogsTab(activity: MiuixMainActivity) {
             activity.broadcastReloadConfig()
             if (!it) FileUtil.clearLog("other")
         }
-    }
-    Spacer(Modifier.height(16.dp))
-
-    SmallTitle(text = "模块记录")
-    CardColumn {
-        ArrowPreference(title = "总记录", summary = "所有模块的流程与结果汇总",
-            onClick = { openLog(activity, LogType.TOTAL) })
-        ArrowPreference(title = "好友记录", summary = "好友清理 / 单向好友",
-            onClick = { openLog(activity, LogType.MODULE_FRIEND) })
-        ArrowPreference(title = "保护记录", summary = "保护地 / 古树等",
-            onClick = { openLog(activity, LogType.MODULE_PROTECT) })
-        ArrowPreference(title = "物种记录", summary = "神奇物种",
-            onClick = { openLog(activity, LogType.MODULE_SPECIES) })
-        ArrowPreference(title = "海洋记录", summary = "神奇海洋",
-            onClick = { openLog(activity, LogType.MODULE_OCEAN) })
-        ArrowPreference(title = "会员记录", summary = "会员任务 / 商家服务",
-            onClick = { openLog(activity, LogType.MODULE_MEMBER) })
-        ArrowPreference(title = "农场记录", summary = "芭芭农场",
-            onClick = { openLog(activity, LogType.MODULE_ORCHARD) })
-        ArrowPreference(title = "新村记录", summary = "蚂蚁新村",
-            onClick = { openLog(activity, LogType.MODULE_STALL) })
-        ArrowPreference(title = "运动记录", summary = "运动 / 健康岛",
-            onClick = { openLog(activity, LogType.MODULE_SPORTS) })
+        ModuleLogSwitch(activity, "TOTAL", "总记录", "所有模块汇总", LogType.TOTAL)
+        ModuleLogSwitch(activity, "FRIEND", "好友记录", "好友清理 / 单向好友", LogType.MODULE_FRIEND)
+        ModuleLogSwitch(activity, "PROTECT", "保护记录", "保护地 / 古树等", LogType.MODULE_PROTECT)
+        ModuleLogSwitch(activity, "SPECIES", "物种记录", "神奇物种", LogType.MODULE_SPECIES)
+        ModuleLogSwitch(activity, "OCEAN", "海洋记录", "神奇海洋", LogType.MODULE_OCEAN)
+        ModuleLogSwitch(activity, "MEMBER", "会员记录", "会员任务 / 商家服务", LogType.MODULE_MEMBER)
+        ModuleLogSwitch(activity, "ORCHARD", "农场记录", "芭芭农场", LogType.MODULE_ORCHARD)
+        ModuleLogSwitch(activity, "STALL", "新村记录", "蚂蚁新村", LogType.MODULE_STALL)
+        ModuleLogSwitch(activity, "SPORTS", "运动记录", "运动 / 健康岛", LogType.MODULE_SPORTS)
     }
     Spacer(Modifier.height(16.dp))
 
@@ -784,6 +757,30 @@ fun LogsTab(activity: MiuixMainActivity) {
         }
     }
     Spacer(Modifier.height(16.dp))
+}
+
+/**
+ * 模块记录行：左侧点按查看该模块日志，右侧开关控制是否写入。
+ */
+@Composable
+fun ModuleLogSwitch(
+    activity: MiuixMainActivity,
+    code: String,
+    title: String,
+    summary: String,
+    logType: LogType
+) {
+    var enabled by remember(code) { mutableStateOf(AppConfig.INSTANCE.isModuleLogEnabled(code)) }
+    LogSwitchRow(title, enabled, onClick = { openLog(activity, logType) }) {
+        enabled = it
+        AppConfig.INSTANCE.setModuleLogEnabled(code, it)
+        AppConfig.save()
+        activity.broadcastReloadConfig()
+        if (!it) {
+            val fileName = if (code == "TOTAL") "total" else "module-$code"
+            FileUtil.clearLog(fileName)
+        }
+    }
 }
 
 /**
@@ -1018,10 +1015,6 @@ fun SettingsTab(activity: MiuixMainActivity) {
         ArrowPreference(
             title = "好友统计",
             onClick = { context.startActivity(Intent(context, MiuixFriendStatsActivity::class.java)) }
-        )
-        ArrowPreference(
-            title = "待删除好友",
-            onClick = { context.startActivity(Intent(context, MiuixFriendCleanupActivity::class.java)) }
         )
         ArrowPreference(
             title = "扩展功能",
