@@ -92,9 +92,14 @@ public class FriendWatch extends IdAndName {
             JSONObject jo = ensureLoaded();
             jo.put(META_LAST_COLLECT_WEEK, TimeUtil.getWeekKey());
             JSONObject joSingle = jo.optJSONObject(id);
+            String maskName = UserIdMap.getMaskName(id);
+            if (maskName == null && UserIdMap.isFriendListLoaded()) {
+                // 通讯录已载入却查不到名字：多为种树 PK 等渠道来的陌生关系，不纳入好友统计
+                return;
+            }
             if (joSingle == null) {
                 joSingle = new JSONObject();
-                joSingle.put("name", UserIdMap.getMaskName(id));
+                joSingle.put("name", maskName);
                 joSingle.put("allGet", 0);
                 joSingle.put("weekGet", 0);
                 joSingle.put("startTime", TimeUtil.getDateStr());
@@ -229,6 +234,25 @@ public class FriendWatch extends IdAndName {
         }
     }
 
+    /** 剔除没有名字的旧记录（PK 陌生关系），返回是否有删除 */
+    private static boolean pruneNonFriends(JSONObject jo) {
+        boolean changed = false;
+        List<String> remove = new ArrayList<>();
+        Iterator<String> ids = jo.keys();
+        while (ids.hasNext()) {
+            String id = ids.next();
+            JSONObject friend = jo.optJSONObject(id);
+            if (friend == null || friend.optString("name").trim().isEmpty()) {
+                remove.add(id);
+            }
+        }
+        for (String id : remove) {
+            jo.remove(id);
+            changed = true;
+        }
+        return changed;
+    }
+
     public static synchronized Boolean load() {
         try {
             String uid = UserIdMap.getCurrentUid();
@@ -243,6 +267,10 @@ public class FriendWatch extends IdAndName {
                 joFriendWatch = new JSONObject(strFriendWatch);
             } else {
                 joFriendWatch = new JSONObject();
+            }
+            // 清掉历史脏数据（PK 好友等无名字记录）
+            if (pruneNonFriends(joFriendWatch)) {
+                FileUtil.write2File(joFriendWatch.toString(), file);
             }
             // 旧文件把多个账号的好友混在一起，按当前账号好友表过滤
             java.util.Map<String, UserEntity> currentFriends = UserIdMap.getUserMap();
@@ -325,6 +353,9 @@ public class FriendWatch extends IdAndName {
                 joFriendWatch = new JSONObject();
             } else {
                 joFriendWatch = new JSONObject(strFriendWatch);
+            }
+            if (pruneNonFriends(joFriendWatch)) {
+                FileUtil.write2File(joFriendWatch.toString(), FileUtil.getFriendWatchFile());
             }
             String thisWeek = TimeUtil.getWeekKey();
             Iterator<String> ids = joFriendWatch.keys();
