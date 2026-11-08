@@ -1,4 +1,4 @@
-package io.github.aw1y2z.sesame.ui.miuix
+﻿package io.github.aw1y2z.sesame.ui.miuix
 
 import android.content.Intent
 import android.net.Uri
@@ -837,10 +837,10 @@ fun LogTopBar(
 }
 
 /** 日志查看时最多从文件尾部读取的字节数(避免大文件全量加载导致卡顿) */
-private const val MAX_TAIL_BYTES = 1024 * 1024L
+private const val MAX_TAIL_BYTES = 256L * 1024 * 1024
 
 /** 日志查看时最多展示的条目数 */
-private const val MAX_LOG_ENTRIES = 500
+private const val MAX_LOG_ENTRIES = 200000
 
 /**
  * 从文件尾部读取文本,最多 maxBytes 字节。

@@ -23,6 +23,9 @@ public class FriendWatch extends IdAndName {
 
     private static JSONObject joFriendWatch;
 
+    /** 当前缓存属于哪个账号；账号切换后必须重新加载，否则会串号显示 */
+    private static String loadedUid = "";
+
     private String startTime;
 
     /** 首次统计时间（毫秒），用于周清理判断「已跟踪满 7 天」；0 表示旧数据未知 */
@@ -37,6 +40,9 @@ public class FriendWatch extends IdAndName {
 
     /** 当前条目里的 weekGet 是否属于本周（false 时按 0 处理） */
     private boolean weekDataCurrent;
+
+    /** 旧数据迁移标记：allGet 是否已改为“每次实时累加”口径 */
+    private boolean allGetMigrated;
 
     public FriendWatch(String id, String name) {
         this.id = id;
@@ -55,7 +61,8 @@ public class FriendWatch extends IdAndName {
     }
 
     private static synchronized JSONObject ensureLoaded() {
-        if (joFriendWatch == null) {
+        String uid = UserIdMap.getCurrentUid();
+        if (joFriendWatch == null || !StringUtil.isEmpty(uid) && !uid.equals(loadedUid)) {
             load();
         }
         return joFriendWatch;
@@ -93,13 +100,17 @@ public class FriendWatch extends IdAndName {
                 joSingle.put("startTime", TimeUtil.getDateStr());
                 joSingle.put("startTimeMillis", System.currentTimeMillis());
                 joSingle.put("weekKey", TimeUtil.getWeekKey());
+                joSingle.put("allGetMigrated", true);
                 jo.put(id, joSingle);
             }
             String thisWeek = TimeUtil.getWeekKey();
             String storedWeek = joSingle.optString("weekKey", "");
             if (!storedWeek.isEmpty() && !storedWeek.equals(thisWeek)) {
-                // 跨周：上周累计滚入总收
-                joSingle.put("allGet", joSingle.optInt("allGet", 0) + joSingle.optInt("weekGet", 0));
+                if (!joSingle.optBoolean("allGetMigrated", false)) {
+                    // 旧数据：把尚未滚入的上一周补进总收，只做一次
+                    joSingle.put("allGet", joSingle.optInt("allGet", 0) + joSingle.optInt("weekGet", 0));
+                    joSingle.put("allGetMigrated", true);
+                }
                 joSingle.put("weekGet", 0);
             }
             if (!joSingle.has("startTimeMillis")) {
@@ -107,6 +118,8 @@ public class FriendWatch extends IdAndName {
             }
             joSingle.put("weekKey", thisWeek);
             joSingle.put("weekGet", joSingle.optInt("weekGet", 0) + collectedEnergy);
+            // 总收 = 从统计之日起每天偷取能量之和，每次实时累加
+            joSingle.put("allGet", joSingle.optInt("allGet", 0) + collectedEnergy);
         } catch (Throwable th) {
             Log.err(TAG, "friendWatch err:", th);
         }
@@ -218,11 +231,42 @@ public class FriendWatch extends IdAndName {
 
     public static synchronized Boolean load() {
         try {
-            String strFriendWatch = FileUtil.readFromFile(FileUtil.getFriendWatchFile());
+            String uid = UserIdMap.getCurrentUid();
+            java.io.File file = FileUtil.getFriendWatchFile();
+            String strFriendWatch = FileUtil.readFromFile(file);
+            // 从旧的全局 friendWatch.json 首次迁移到本账号文件：只保留当前账号好友
+            if (StringUtil.isEmpty(strFriendWatch) && !file.equals(FileUtil.getLegacyFriendWatchFile())
+                    && FileUtil.getLegacyFriendWatchFile().exists()) {
+                strFriendWatch = FileUtil.readFromFile(FileUtil.getLegacyFriendWatchFile());
+            }
             if (strFriendWatch != null && !strFriendWatch.isEmpty()) {
                 joFriendWatch = new JSONObject(strFriendWatch);
             } else {
                 joFriendWatch = new JSONObject();
+            }
+            // 旧文件把多个账号的好友混在一起，按当前账号好友表过滤
+            java.util.Map<String, UserEntity> currentFriends = UserIdMap.getUserMap();
+            if (currentFriends != null && !currentFriends.isEmpty()) {
+                List<String> remove = new ArrayList<>();
+                java.util.Iterator<String> ids = joFriendWatch.keys();
+                while (ids.hasNext()) {
+                    String id = ids.next();
+                    if (id.startsWith("__")) {
+                        continue;
+                    }
+                    if (!currentFriends.containsKey(id)) {
+                        remove.add(id);
+                    }
+                }
+                for (String id : remove) {
+                    joFriendWatch.remove(id);
+                }
+            }
+            loadedUid = uid == null ? "" : uid;
+            // 迁移后写回本账号文件，旧全局文件保持不动
+            if (!file.equals(FileUtil.getLegacyFriendWatchFile())
+                    && !file.exists() && joFriendWatch.length() > 0) {
+                FileUtil.write2File(joFriendWatch.toString(), file);
             }
             return true;
         } catch (JSONException e) {
@@ -234,6 +278,7 @@ public class FriendWatch extends IdAndName {
 
     public static synchronized void unload() {
         joFriendWatch = new JSONObject();
+        loadedUid = "";
     }
 
     /** 本周是否已有收取记录（用于判断周统计数据是否可信） */
@@ -299,9 +344,9 @@ public class FriendWatch extends IdAndName {
                 friendWatch.weekDataCurrent = thisWeek.equals(friend.optString("weekKey", ""));
                 int storedWeekGet = friend.optInt("weekGet", 0);
                 friendWatch.weekGet = friendWatch.weekDataCurrent ? storedWeekGet : 0;
-                // 非本周的 weekGet 还没滚入 allGet（要等下一次实际偷取才滚），展示时补上，避免总收少一周
+                friendWatch.allGetMigrated = friend.optBoolean("allGetMigrated", false);
                 friendWatch.allGet = friend.optInt("allGet", 0)
-                        + (friendWatch.weekDataCurrent ? 0 : storedWeekGet);
+                        + (friendWatch.allGetMigrated ? 0 : storedWeekGet);
                 friendWatch.totalEnergy = friend.optInt("totalEnergy", -1);
                 list.add(friendWatch);
             }

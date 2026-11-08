@@ -230,17 +230,19 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                                             menu = false
                                             openAlipayPage(context, friendPageUrl("60000002", fw.id, "friendHome"))
                                         }
-                                        FriendAction("进入蚂蚁庄园") {
-                                            menu = false
-                                            openAlipayPage(context, friendPageUrl("66666674", fw.id, "friendHome"))
-                                        }
                                         FriendAction("进入好友资料") {
                                             menu = false
                                             openAlipayPage(
                                                 context,
-                                                "alipays://platformapi/startapp?appId=20000289&actionType=profile&userId=" +
+                                                "alipays://platformapi/startapp?appId=20000166&actionType=profile&userId=" +
                                                         URLEncoder.encode(fw.id, "UTF-8")
                                             )
+                                        }
+                                        FriendAction("复制好友ID") {
+                                            menu = false
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            cm.setPrimaryClip(android.content.ClipData.newPlainText("好友ID", fw.id))
+                                            Toast.makeText(context, "已复制好友ID", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
@@ -268,8 +270,11 @@ private fun FriendAction(text: String, onClick: () -> Unit) {
 
 private fun friendPageUrl(appId: String, userId: String, page: String): String {
     val uid = URLEncoder.encode(userId, "UTF-8")
-    // 支付宝小程序 H5 实际域名为 <appId>.h5app.alipay.com；
-    // 用通用 H5 容器 20000067 打开，和 XRadiant 的跳转方式一致，避免直接 startapp 空白页。
+    // 烟尊版验证过的写法：saId=10000007 + qrcode 打开森林 H5 好友主页
+    if (appId == "60000002") {
+        val target = "https://60000002.h5app.alipay.com/www/home.html?userId=$uid"
+        return "alipays://platformapi/startapp?saId=10000007&qrcode=" + URLEncoder.encode(target, "UTF-8")
+    }
     val target = "https://$appId.h5app.alipay.com/www/index.html?chInfo=ch_appcenter__chsub_9patch" +
             "#/$page?userId=$uid"
     return "alipays://platformapi/startapp?appId=20000067&url=" + URLEncoder.encode(target, "UTF-8")

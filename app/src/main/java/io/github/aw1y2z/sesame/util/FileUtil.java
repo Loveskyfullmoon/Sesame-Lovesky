@@ -635,8 +635,16 @@ public class FileUtil {
     }
     
     public static File getFriendWatchFile() {
-        File friendWatchFile = getFile(MAIN_DIRECTORY_FILE, "friendWatch.json");
-        return friendWatchFile;
+        String uid = io.github.aw1y2z.sesame.util.idMap.UserIdMap.getCurrentUid();
+        if (uid == null || uid.isEmpty()) {
+            return new File(MAIN_DIRECTORY_FILE, "friendWatch.json");
+        }
+        return getFile(getUserConfigDirectoryFile(uid), "friendWatch.json");
+    }
+
+    /** 1.2.2 及之前的全局好友统计文件（所有账号混在一起） */
+    public static File getLegacyFriendWatchFile() {
+        return new File(MAIN_DIRECTORY_FILE, "friendWatch.json");
     }
 
     public static File getFriendCleanupFile() {

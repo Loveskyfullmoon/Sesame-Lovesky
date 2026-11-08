@@ -12,6 +12,7 @@ import io.github.aw1y2z.sesame.data.ModelFields;
 import io.github.aw1y2z.sesame.data.ModelGroup;
 import io.github.aw1y2z.sesame.data.ModelType;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
+import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.NotificationUtil;
 import io.github.aw1y2z.sesame.util.RunGeneration;
@@ -287,6 +288,7 @@ public abstract class ModelTask extends Model {
     public static void startAllTask(Boolean force) {
         // 整轮开始：清零本轮收取能量。单分组执行（startGroupTask）不算整轮，故不在此清零
         NotificationUtil.startRound();
+        scheduleSwitchAccountPrompt();
         //自动触发备份配置文件
         if (!Status.hasFlagToday("Config::backup")) {
             FileUtil.backupConfigV2WithRolling(UserIdMap.getCurrentUid());
@@ -323,6 +325,34 @@ public abstract class ModelTask extends Model {
      *
      * @return 实际触发的任务数
      */
+    /** 一轮任务全部结束后提示切换账号；每轮只提示一次（日志 + 气泡） */
+    private static final AtomicBoolean SWITCH_PROMPT_PENDING = new AtomicBoolean(false);
+
+    private static void scheduleSwitchAccountPrompt() {
+        if (!SWITCH_PROMPT_PENDING.compareAndSet(false, true)) {
+            return;
+        }
+        new Thread(() -> {
+            try {
+                Thread.sleep(3000);
+                while (!MAIN_TASK_MAP.isEmpty()) {
+                    Thread.sleep(2000);
+                }
+                Thread.sleep(2000);
+                if (!SWITCH_PROMPT_PENDING.compareAndSet(true, false)) {
+                    return;
+                }
+                String uid = UserIdMap.getCurrentUid();
+                String name = uid == null ? "" : uid;
+                Log.record("✅本轮任务全部结束，请切换账号（当前 " + name + "）");
+                Toast.show("本轮任务结束，请切换账号", true);
+                NotificationUtil.updateStatusText("本轮任务结束，可切换账号");
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }, "Sesame-SwitchPrompt").start();
+    }
+
     public static int startGroupTask(String groupCode) {
         List<Model> targets = new ArrayList<>();
         for (Model model : getModelArray()) {
