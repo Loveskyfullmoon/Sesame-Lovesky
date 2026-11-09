@@ -304,6 +304,19 @@ public class FriendWatch extends IdAndName {
         return false;
     }
 
+    /** 删除好友后同步移除统计记录 */
+    public static synchronized void remove(String id) {
+        try {
+            JSONObject jo = ensureLoaded();
+            if (jo.has(id)) {
+                jo.remove(id);
+                FileUtil.write2File(jo.toString(), FileUtil.getFriendWatchFile());
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "remove friend watch err:", t);
+        }
+    }
+
     public static synchronized void unload() {
         joFriendWatch = new JSONObject();
         loadedUid = "";

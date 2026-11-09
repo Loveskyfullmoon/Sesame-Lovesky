@@ -286,6 +286,10 @@ public class UserIdMap {
         Log.setAccountLabel(getAccountLabel(userId));
     }
     
+    public static String getCurrentUid() {
+        return currentUid;
+    }
+
     public static String getCurrentMaskName() {
         return getMaskName(currentUid);
     }

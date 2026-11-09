@@ -90,6 +90,7 @@ public class FriendManageModel extends ModelTask {
         Status.flagToday(todayFlag);
         int ok = 0;
         int fail = 0;
+        java.util.Set<String> removedIds = new java.util.HashSet<>();
         for (String userId : ids) {
             UserEntity user = UserIdMap.getUserMap().get(userId);
             String name = user == null ? userId : user.getShowName();
@@ -100,7 +101,13 @@ public class FriendManageModel extends ModelTask {
                         || jo.optInt("resultCode", jo.optInt("code", 0)) == 100;
                 if (success) {
                     ok++;
+                    removedIds.add(userId);
                     Log.forest("单向好友管理🗑已删除[" + name + "]");
+                    try {
+                        io.github.aw1y2z.sesame.entity.FriendWatch.remove(userId);
+                        io.github.aw1y2z.sesame.entity.FriendCleanupPending.remove(userId);
+                    } catch (Throwable ignored) {
+                    }
                 } else {
                     fail++;
                     Log.record("单向好友管理⚠️删除失败[" + name + "]#" + jo.optString("memo",
@@ -113,6 +120,10 @@ public class FriendManageModel extends ModelTask {
             TimeUtil.sleep(600L + (long) (Math.random() * 700));
         }
         Log.record("单向好友管理🧹结束：成功" + ok + "，失败" + fail);
+        // 成功删除的从已选列表移除，页面不再显示
+        if (!removedIds.isEmpty()) {
+            singleDeletedList.getValue().removeAll(removedIds);
+        }
         // 执行完自动关闭删除开关，下次主动打开才执行（避免每轮自动删）
         deleteSingle.setValue(false);
         ConfigV2.save(selfId, false);

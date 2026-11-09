@@ -183,8 +183,16 @@ public class HomeDashboard {
 
     /* ---------- 加载 ---------- */
 
+    /** 当前解析时按账号标签过滤（空=不过滤） */
+    private String filterLabel = "";
+
     public static HomeDashboard load() {
+        return load("");
+    }
+
+    public static HomeDashboard load(String accountLabel) {
         HomeDashboard d = new HomeDashboard();
+        d.filterLabel = accountLabel == null ? "" : accountLabel.trim();
         d.loadFamily();
         try {
             /* 多账号：每个账号目录各有自己的 info 日志。
@@ -236,6 +244,9 @@ public class HomeDashboard {
         for (int i = lines.length - 1; i >= 0; i--) {
             String line = lines[i];
             if (StringUtil.isEmpty(line)) {
+                continue;
+            }
+            if (!filterLabel.isEmpty() && !line.contains("[" + filterLabel + "]")) {
                 continue;
             }
             /* 森林各项独立锁定：只拿到收取数不代表能拿到当前能量，缺哪项就补解析哪项 */

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aw1y2z.sesame.util.FileUtil
+import io.github.aw1y2z.sesame.util.Log
 import io.github.aw1y2z.sesame.util.ToastUtil
 import io.github.aw1y2z.sesame.data.AppConfig
 import top.yukonga.miuix.kmp.basic.Icon
@@ -939,10 +940,17 @@ private class LogTailReader {
 
     /** 整份读取文件尾部,并把「还没写完的最后一行」留作 pending */
     private fun loadTail(target: File) {
-        // 抓包日志单日可达数百 MB，只读取尾部 16MB，避免打开抓包页时卡顿/OOM；
+        // 抓包日志单日可达数百 MB，只读取尾部 4MB，避免打开抓包页时卡顿/闪退；
         // 运行/异常等日志仍按 256MB 上限读取。
-        val maxBytes = if (target.name.startsWith("debug")) 16L * 1024 * 1024 else MAX_TAIL_BYTES
-        val text = readTailText(target, maxBytes)
+        val maxBytes = if (target.name.startsWith("debug")) 4L * 1024 * 1024 else MAX_TAIL_BYTES
+        val text = try {
+            readTailText(target, maxBytes)
+        } catch (t: Throwable) {
+            Log.printStackTrace(t)
+            entries.clear()
+            pending = ""
+            return
+        }
         val cut = text.lastIndexOf('\n')
         if (cut < 0) {
             pending = text

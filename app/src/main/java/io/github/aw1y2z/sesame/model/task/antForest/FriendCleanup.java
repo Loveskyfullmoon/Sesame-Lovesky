@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.github.aw1y2z.sesame.entity.FriendCleanupPending;
 import io.github.aw1y2z.sesame.entity.FriendWatch;
 import io.github.aw1y2z.sesame.entity.UserEntity;
 import io.github.aw1y2z.sesame.hook.ApplicationHook;
@@ -183,6 +184,13 @@ public final class FriendCleanup {
                         && watch.getWeekGet() < weekEnergy) {
                     candidate.weekGet = watch.getWeekGet();
                     candidate.reasons.add("周偷取" + watch.getWeekGet() + "g<" + weekEnergy + "g");
+                }
+
+                // 周偷取过低但统计未满 7 天：即使周能量低于阈值也先不删
+                if (weekDue && weekEnable && weekDataReliable && watch != null
+                        && watch.getWeekGet() < weekEnergy
+                        && trackedDays(watch.getStartTimeMillis()) < 7) {
+                    continue;
                 }
 
                 if (!candidate.reasons.isEmpty()) {
@@ -451,6 +459,12 @@ public final class FriendCleanup {
         }
         try {
             UserIdMap.remove(userId);
+        } catch (Throwable ignored) {
+        }
+        try {
+            // 删除成功后同步清掉待删除名单和好友统计，避免页面继续显示
+            FriendCleanupPending.remove(userId);
+            FriendWatch.remove(userId);
         } catch (Throwable ignored) {
         }
     }

@@ -504,8 +504,15 @@ fun HomeTab(activity: MiuixMainActivity) {
 /** 首页仪表盘：数据来自 info 日志解析，不额外发网络请求 */
 @Composable
 private fun DashboardCards(activity: MiuixMainActivity) {
-    val dash = remember(activity.statisticsVersion) {
-        try { HomeDashboard.load() } catch (t: Throwable) { null }
+    val accountLabel = try {
+        io.github.aw1y2z.sesame.util.idMap.UserIdMap.getAccountLabel(
+            io.github.aw1y2z.sesame.util.idMap.UserIdMap.getCurrentUid()
+        ) ?: ""
+    } catch (t: Throwable) {
+        ""
+    }
+    val dash = remember(activity.statisticsVersion, accountLabel) {
+        try { HomeDashboard.load(accountLabel) } catch (t: Throwable) { null }
     }
     if (dash == null) {
         StatusRow("仪表盘", "待获取")

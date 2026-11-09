@@ -23,8 +23,7 @@ public class FriendCleanupPending {
     public long shieldRemainMs;
     public long time;
 
-    public static List<FriendCleanupPending> getList() {
-        List<FriendCleanupPending> list = new ArrayList<>();
+    public static List<FriendCleanupPending> getList() {        List<FriendCleanupPending> list = new ArrayList<>();
         try {
             String body = FileUtil.readFromFile(FileUtil.getFriendCleanupFile());
             if (StringUtil.isEmpty(body)) {
@@ -54,5 +53,37 @@ public class FriendCleanupPending {
             // 文件不存在/尚未预演时按空列表处理
         }
         return list;
+    }
+
+    /** 删除成功后从待删除名单移除，避免页面继续显示已删好友 */
+    public static void remove(String userId) {
+        try {
+            String body = FileUtil.readFromFile(FileUtil.getFriendCleanupFile());
+            if (StringUtil.isEmpty(body)) {
+                return;
+            }
+            JSONObject root = new JSONObject(body);
+            JSONArray array = root.optJSONArray("pending");
+            if (array == null) {
+                return;
+            }
+            JSONArray remain = new JSONArray();
+            boolean changed = false;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item != null && userId.equals(item.optString("userId", ""))) {
+                    changed = true;
+                    continue;
+                }
+                if (item != null) {
+                    remain.put(item);
+                }
+            }
+            if (changed) {
+                root.put("pending", remain);
+                FileUtil.write2File(root.toString(), FileUtil.getFriendCleanupFile());
+            }
+        } catch (Throwable ignored) {
+        }
     }
 }

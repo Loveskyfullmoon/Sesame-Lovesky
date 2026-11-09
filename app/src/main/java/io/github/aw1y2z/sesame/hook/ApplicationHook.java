@@ -660,6 +660,11 @@ public class ApplicationHook extends XposedModule {
         // 主线程调用则丢到后台线程执行，避免卡 UI；广播重启等已在后台线程的场景直接同步执行
         if (Looper.myLooper() == Looper.getMainLooper()) {
             if (initializing) {
+                // 切号时上一次重载可能还没结束：直接丢掉会让新账号一直等不到执行，
+                // 延迟重试一次，等旧重载收尾后再按新账号 reload + execute。
+                final Boolean f = force;
+                final boolean e = exec;
+                mainHandler.postDelayed(() -> initHandler(f, e), 2000);
                 return false;
             }
             initializing = true;
