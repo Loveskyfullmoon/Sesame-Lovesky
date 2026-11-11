@@ -604,6 +604,12 @@ public class MessageUtil {
         }
     }
 
+    public static void MarkTaskBlackListPermanent(String ModelFieldsType, String listTitle, String TaskListName,
+                                                  String taskTitle) {
+        // 兼容 Sesame-M 1.5.7：永久拉黑当前仍走自动拉黑记录，避免任务持续重试
+        MarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle);
+    }
+
     public static void MarkTaskBlackList(String ModelFieldsType, String listTitle, String TaskListName, String taskTitle) {
         // 延迟拉黑：处于捕获模式时先入缓冲，由调用方在列表核对后决定落盘/丢弃
         if (deferBlackList(() -> doMarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle))) {
