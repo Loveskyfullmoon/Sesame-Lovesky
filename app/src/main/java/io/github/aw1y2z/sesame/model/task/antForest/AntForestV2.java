@@ -257,6 +257,8 @@ public class AntForestV2 extends ModelTask {
     private BooleanModelField monopolyExchangeCert;
     private BooleanModelField monopolyAnimalEnergy;
     private BooleanModelField monopolyDispatchAnimal;
+    private BooleanModelField monopolyContinuousDispatch;
+    private BooleanModelField monopolyMaxEnergyDispatch;
     private ChoiceModelField monopolyDispatchPriority;
     private BooleanModelField AutoMonopolyTaskList;
     private SelectModelField MonopolyTaskList;
@@ -374,6 +376,8 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(monopolyExchangeCert = new BooleanModelField("monopolyExchangeCert", "新版保护地 | 自动兑换证书(每张图消耗5000g能量)", false));
         modelFields.addField(monopolyAnimalEnergy = new BooleanModelField("monopolyAnimalEnergy", "新版动物伙伴 | 领取能量", false));
         modelFields.addField(monopolyDispatchAnimal = new BooleanModelField("monopolyDispatchAnimal", "新版动物伙伴 | 自动派遣", false));
+        modelFields.addField(monopolyContinuousDispatch = new BooleanModelField("monopolyContinuousDispatch", "新版动物伙伴 | 连续派遣(剩余<7天)", false).setDependsOn("monopolyDispatchAnimal"));
+        modelFields.addField(monopolyMaxEnergyDispatch = new BooleanModelField("monopolyMaxEnergyDispatch", "新版动物伙伴 | 最大收能量派遣", false).setDependsOn("monopolyDispatchAnimal"));
         modelFields.addField(monopolyDispatchPriority = new ChoiceModelField("monopolyDispatchPriority", "新版动物伙伴 | 派遣优先级", 0, new String[]{"新版优先", "旧版优先"}).setDependsOn("monopolyDispatchAnimal"));
         modelFields.addField(AutoMonopolyTaskList = new BooleanModelField("AutoMonopolyTaskList", "新版保护地 | 自动黑名单", true).setDependsOn("monopolyTasks"));
         modelFields.addField(MonopolyTaskList = new SelectModelField("MonopolyTaskList", "新版保护地 | 黑名单列表", new LinkedHashSet<>(), AlipayMonopolyTaskList::getList).setDependsOn("AutoMonopolyTaskList"));
@@ -5138,6 +5142,20 @@ public class AntForestV2 extends ModelTask {
                 return false;
             }
             if (jo.optBoolean("usingMonopolyCreature")) {
+                JSONObject usingCreature = jo.optJSONObject("usingCreature");
+                if (Boolean.TRUE.equals(monopolyContinuousDispatch.getValue()) && usingCreature != null) {
+                    JSONObject rob = usingCreature.optJSONObject("robEnergyVO");
+                    int remainDays = rob == null ? 0 : rob.optInt("robRemainDays", 0);
+                    String code = usingCreature.optString("creatureCode", "");
+                    if (remainDays > 0 && remainDays < 7 && !StringUtil.isEmpty(code)) {
+                        JSONObject assigned = new JSONObject(AntForestRpcCall.assignMonopolyCreature(code));
+                        if (MessageUtil.checkResultCode(TAG, assigned)) {
+                            Log.forest("新版伙伴🦩连续派遣[" + usingCreature.optString("creatureName", code)
+                                    + "]" + remainDays + "天→续派");
+                            return true;
+                        }
+                    }
+                }
                 Log.record("新版动物伙伴🦩已有动物在巡护，保留当前伙伴");
                 return true;
             }
@@ -5164,7 +5182,8 @@ public class AntForestV2 extends ModelTask {
             }
             // 按"派遣动物伙伴"配置选人：默认顺序取第一个；按最多能量派遣时新版按预计产出最高选
             JSONObject selected = candidates.get(0);
-            if (consumePropType == ConsumeAnimalPropType.QUANTITY && allHasInitialRobEnergy) {
+            if ((consumePropType == ConsumeAnimalPropType.QUANTITY
+                    || Boolean.TRUE.equals(monopolyMaxEnergyDispatch.getValue())) && allHasInitialRobEnergy) {
                 for (JSONObject candidate : candidates) {
                     if (candidate.optInt("initialRobEnergy") > selected.optInt("initialRobEnergy")) {
                         selected = candidate;
