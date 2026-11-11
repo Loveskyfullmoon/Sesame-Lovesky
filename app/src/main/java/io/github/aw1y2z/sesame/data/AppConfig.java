@@ -184,7 +184,7 @@ public class AppConfig {
                 // 导致「运行日志已关闭」时启动进程仍写入加载日志
                 if (!loadLogged) {
                     loadLogged = true;
-                    Log.i("加载APP配置");
+                    Log.debug("加载APP配置");
                 }
                 String formatted = toSaveStr();
                 if (formatted != null && !formatted.equals(json)) {

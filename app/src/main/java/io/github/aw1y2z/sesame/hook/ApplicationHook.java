@@ -292,7 +292,7 @@ public class ApplicationHook extends XposedModule {
                 XHelpers.findAndHookMethod("com.alipay.mobile.quinox.LauncherActivity", classLoader, "onResume", new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        Log.i(TAG, "Activity onResume");
+                        // Activity onResume 不再写运行日志，避免刷屏
                         String targetUid = getUserId();
                         if (targetUid == null) {
                             Log.record("用户未登录");
@@ -862,7 +862,7 @@ public class ApplicationHook extends XposedModule {
                 }
 
             });
-            Log.i(TAG, "hook record request successfully");
+            // hook 成功日志从运行日志移除
         } catch (Throwable t) {
             Log.err(TAG, "hook record request err:", t);
         }
@@ -880,7 +880,7 @@ public class ApplicationHook extends XposedModule {
                 }
 
             });
-            Log.i(TAG, "hook record response successfully");
+            // hook 成功日志从运行日志移除
         } catch (Throwable t) {
             Log.err(TAG, "hook record response err:", t);
         }

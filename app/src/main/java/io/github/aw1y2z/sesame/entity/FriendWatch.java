@@ -35,6 +35,14 @@ public class FriendWatch extends IdAndName {
 
     private int weekGet;
 
+    private int dayGet;
+
+    private int monthGet;
+
+    private int wateredCount;
+
+    private int wateringCount;
+
     /** 好友总能量（能量榜 energySummation），-1 表示尚未获取 */
     private int totalEnergy = -1;
 
@@ -93,13 +101,16 @@ public class FriendWatch extends IdAndName {
             jo.put(META_LAST_COLLECT_WEEK, TimeUtil.getWeekKey());
             JSONObject joSingle = jo.optJSONObject(id);
             String maskName = UserIdMap.getMaskName(id);
-            if (maskName == null && UserIdMap.isFriendListLoaded()) {
-                // 通讯录已载入却查不到名字：多为种树 PK 等渠道来的陌生关系，不纳入好友统计
+            boolean friendMapReady = UserIdMap.isFriendListLoaded()
+                    && UserIdMap.getUserMap() != null && !UserIdMap.getUserMap().isEmpty();
+            if (maskName == null && friendMapReady) {
+                // 通讯录已载入且确实有好友表，却查不到名字：多为种树 PK 等渠道来的陌生关系
                 return;
             }
             if (joSingle == null) {
                 joSingle = new JSONObject();
-                joSingle.put("name", maskName);
+                // 好友表尚未同步时先用 id 占位，避免被当成“无名脏数据”清掉
+                joSingle.put("name", maskName == null ? id : maskName);
                 joSingle.put("allGet", 0);
                 joSingle.put("weekGet", 0);
                 joSingle.put("startTime", TimeUtil.getDateStr());
@@ -123,15 +134,51 @@ public class FriendWatch extends IdAndName {
             }
             joSingle.put("weekKey", thisWeek);
             joSingle.put("weekGet", joSingle.optInt("weekGet", 0) + collectedEnergy);
+            // 日/月收：跨天/跨月自动清零
+            String today = TimeUtil.getDateStr();
+            String month = today.length() >= 7 ? today.substring(0, 7) : today;
+            if (!today.equals(joSingle.optString("dayKey", ""))) {
+                joSingle.put("dayKey", today);
+                joSingle.put("dayGet", 0);
+            }
+            if (!month.equals(joSingle.optString("monthKey", ""))) {
+                joSingle.put("monthKey", month);
+                joSingle.put("monthGet", 0);
+            }
+            joSingle.put("dayGet", joSingle.optInt("dayGet", 0) + collectedEnergy);
+            joSingle.put("monthGet", joSingle.optInt("monthGet", 0) + collectedEnergy);
             // 总收 = 从统计之日起每天偷取能量之和，每次实时累加
             joSingle.put("allGet", joSingle.optInt("allGet", 0) + collectedEnergy);
+            // 每次收取立即落盘：任务中途异常/切号时也不会丢统计
+            FileUtil.write2File(jo.toString(), FileUtil.getFriendWatchFile());
         } catch (Throwable th) {
             Log.err(TAG, "friendWatch err:", th);
         }
     }
 
-    public static synchronized void save() {
+    /** 记录好友浇水/被水次数；watered=true 表示对方给我浇水（被水） */
+    public static synchronized void waterFriendWatch(String id, boolean watered) {
         try {
+            JSONObject jo = ensureLoaded();
+            JSONObject joSingle = jo.optJSONObject(id);
+            if (joSingle == null) {
+                joSingle = new JSONObject();
+                joSingle.put("name", UserIdMap.getShowName(id));
+                joSingle.put("startTime", TimeUtil.getDateStr());
+                joSingle.put("startTimeMillis", System.currentTimeMillis());
+                joSingle.put("allGet", 0);
+                joSingle.put("weekGet", 0);
+                jo.put(id, joSingle);
+            }
+            String field = watered ? "wateredCount" : "wateringCount";
+            joSingle.put(field, joSingle.optInt(field, 0) + 1);
+            FileUtil.write2File(jo.toString(), FileUtil.getFriendWatchFile());
+        } catch (Throwable t) {
+            Log.err(TAG, "waterFriendWatch err:", t);
+        }
+    }
+
+    public static synchronized void save() {        try {
             if (joFriendWatch == null) {
                 return;
             }
@@ -236,6 +283,10 @@ public class FriendWatch extends IdAndName {
 
     /** 剔除没有名字的旧记录（PK 陌生关系），返回是否有删除 */
     private static boolean pruneNonFriends(JSONObject jo) {
+        // 好友表尚未载入时不能按名字判空清理，否则会把真实好友一起删掉
+        if (UserIdMap.getUserMap() == null || UserIdMap.getUserMap().isEmpty()) {
+            return false;
+        }
         boolean changed = false;
         List<String> remove = new ArrayList<>();
         Iterator<String> ids = jo.keys();
@@ -349,6 +400,22 @@ public class FriendWatch extends IdAndName {
         return allGet;
     }
 
+    public int getDayGet() {
+        return dayGet;
+    }
+
+    public int getMonthGet() {
+        return monthGet;
+    }
+
+    public int getWateredCount() {
+        return wateredCount;
+    }
+
+    public int getWateringCount() {
+        return wateringCount;
+    }
+
     public int getTotalEnergy() {
         return totalEnergy;
     }
@@ -392,15 +459,20 @@ public class FriendWatch extends IdAndName {
                 friendWatch.allGet = friend.optInt("allGet", 0)
                         + (friendWatch.allGetMigrated ? 0 : storedWeekGet);
                 friendWatch.totalEnergy = friend.optInt("totalEnergy", -1);
+                String today = TimeUtil.getDateStr();
+                String month = today.length() >= 7 ? today.substring(0, 7) : today;
+                friendWatch.dayGet = today.equals(friend.optString("dayKey", "")) ? friend.optInt("dayGet", 0) : 0;
+                friendWatch.monthGet = month.equals(friend.optString("monthKey", "")) ? friend.optInt("monthGet", 0) : 0;
+                friendWatch.wateredCount = friend.optInt("wateredCount", 0);
+                friendWatch.wateringCount = friend.optInt("wateringCount", 0);
+                if (StringUtil.isEmpty(friendWatch.name)) {
+                    friendWatch.name = UserIdMap.getShowName(id);
+                }
                 list.add(friendWatch);
             }
         } catch (Throwable t) {
+            // 解析失败时绝不能覆盖原文件，否则一次坏数据会把整个统计清空
             Log.err(TAG, "FriendWatch getList: ", t);
-            try {
-                FileUtil.write2File(new JSONObject().toString(), FileUtil.getFriendWatchFile());
-            } catch (Exception e) {
-                Log.printStackTrace(e);
-            }
         }
         return list;
     }

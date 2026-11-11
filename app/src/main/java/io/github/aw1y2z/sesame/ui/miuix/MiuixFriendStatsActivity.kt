@@ -86,8 +86,24 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
         pendingIds = loaded.second
     }
 
-    val filtered = friends?.let { all ->
-        if (query.isBlank()) all else all.filter { it.name.contains(query, ignoreCase = true) }
+    var filtered = friends?.let { all ->
+        if (query.isBlank()) all else all.filter {
+            it.name.contains(query, ignoreCase = true) || it.id.contains(query, ignoreCase = true)
+        }
+    }
+    var sortMode by remember { mutableStateOf(0) }
+    var ascending by remember { mutableStateOf(false) }
+    var sortDialog by remember { mutableStateOf(false) }
+    filtered = filtered?.let { list ->
+        val cmp: Comparator<FriendWatch> = when (sortMode) {
+            1 -> compareBy { it.weekGet }
+            2 -> compareBy { it.allGet }
+            3 -> compareBy { it.totalEnergy }
+            4 -> compareBy { it.name }
+            5 -> compareBy { it.startTimeMillis }
+            else -> compareBy { it.dayGet }
+        }
+        list.sortedWith(if (ascending) cmp else cmp.reversed())
     }
 
     Scaffold(
@@ -133,6 +149,54 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                         }
                     }
                 )
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "好友 ${friends?.size ?: 0} 人",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "排序: " + arrayOf("日收", "周收", "总收", "总能量", "名称", "统计时间")[sortMode] +
+                            if (ascending) " ↑" else " ↓",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { sortDialog = true }
+                )
+            }
+            if (sortDialog) {
+                Dialog(onDismissRequest = { sortDialog = false }) {
+                    Column(
+                        Modifier
+                            .width(300.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                            .padding(16.dp)
+                    ) {
+                        Text("好友排序", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(8.dp))
+                        for ((index, label) in arrayOf("按日收", "按周收", "按总收", "按总能量", "按名称", "按统计时间").withIndex()) {
+                            FriendAction(if (sortMode == index) "✓ $label" else label) {
+                                sortMode = index
+                                sortDialog = false
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        FriendAction(if (ascending) "✓ 升序" else "升序") {
+                            ascending = true
+                        }
+                        FriendAction(if (!ascending) "✓ 降序" else "降序") {
+                            ascending = false
+                        }
+                    }
+                }
             }
 
             if (filtered == null || filtered.isEmpty()) {
@@ -184,13 +248,25 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
+                                        text = "ID: ${fw.id}",
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
                                         text = "开始统计: ${fw.startTime}",
                                         fontSize = 12.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "周收: ${fw.weekGet} g   总收: ${fw.allGet} g",
+                                        text = "日收: ${fw.dayGet} g   周收: ${fw.weekGet} g   总收: ${fw.allGet} g",
+                                        fontSize = 12.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "被水次数: ${fw.wateredCount}   浇水次数: ${fw.wateringCount}",
                                         fontSize = 12.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )

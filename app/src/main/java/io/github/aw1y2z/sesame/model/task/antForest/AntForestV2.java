@@ -462,15 +462,27 @@ public class AntForestV2 extends ModelTask {
             // 组队合种浇水异常中断后，把账号从组队模式恢复回个人模式
             fixTeamModeIfNeeded();
 
-            // 组队优先：主动切到组队模式，让 queryHomePage 返回组队主页（个人能量在 mainMember 里）
+            // 组队优先：目标状态是组队；关闭时目标状态是个人。
+            // 已经是目标状态就不切换，任务结束后也保持该状态，直到用户主动改开关。
+            JSONObject modeHome = queryTeamHomePage();
             if (teamPriority.getValue()) {
-                if (updateUserConfiginTeam(true)) {
-                    prioritySwitchedToTeam = true;
-                    Status.flagToday(FLAG_TEAM_MODE_SWITCHED);
-                    Log.record("组队优先：已切换到组队模式");
+                if (modeHome == null || !isTeam(modeHome)) {
+                    if (updateUserConfiginTeam(true)) {
+                        prioritySwitchedToTeam = true;
+                        Status.flagToday(FLAG_TEAM_MODE_SWITCHED);
+                        Log.record("组队优先：已切换到组队模式");
+                    } else {
+                        Log.record("组队优先：切换到组队模式失败（可能不在任何队伍），按个人模式继续");
+                    }
                 } else {
-                    // 账号不在任何队伍 / 切换失败：降级为个人模式（原行为）
-                    Log.record("组队优先：切换到组队模式失败（可能不在任何队伍），按个人模式继续");
+                    Log.record("组队优先：当前已是组队模式，保持");
+                }
+            } else if (modeHome != null && isTeam(modeHome)) {
+                if (updateUserConfiginTeam(false)) {
+                    Status.clearFlag(FLAG_TEAM_MODE_SWITCHED);
+                    Log.record("组队优先已关闭：已切回个人模式并保持");
+                } else {
+                    Log.record("组队优先已关闭：切回个人模式失败，下次运行重试");
                 }
             }
 
@@ -563,6 +575,7 @@ public class AntForestV2 extends ModelTask {
                                             if (collected > 0) {
                                                 //记录被浇水次数
                                                 Status.wateredFriendToday(wateringBubble.getString("userId"));
+                                                FriendWatch.waterFriendWatch(wateringBubble.getString("userId"), true);
                                                 Statistics.addData(Statistics.DataType.WATEREDCOUNT, 1);
                                                 String msg = "收取金球🍯[" + friendShowName + "]的浇水[" + collected + "g]";
                                                 Log.forest(msg + "");
@@ -826,15 +839,8 @@ public class AntForestV2 extends ModelTask {
                 FriendWatch.markWeekActive();
             }
             FriendWatch.save();
-            // 组队优先：本轮结束切回个人模式（放在倍卡/校准之后，避免它们落到个人版）
-            if (prioritySwitchedToTeam) {
-                if (updateUserConfiginTeam(false)) {
-                    Status.clearFlag(FLAG_TEAM_MODE_SWITCHED);
-                    Log.record("组队优先：已切回个人模式");
-                } else {
-                    Log.record("组队优先：切回个人模式失败，下次运行重试");
-                }
-            }
+            // 组队优先开启时保持组队模式，不再在本轮结束切回个人；
+            // 关闭开关后由下一轮开头检测并切回个人。
         }
     }
 
@@ -2496,6 +2502,7 @@ public class AntForestV2 extends ModelTask {
                     case "SUCCESS":
                         //记录浇水次数
                         Status.wateringFriendToday(userId);
+                        FriendWatch.waterFriendWatch(userId, false);
                         Statistics.addData(Statistics.DataType.WATERINGCOUNT, 1);
                         int currentEnergy = jo.getJSONObject("userBaseInfo").getInt("currentEnergy");
                         Log.forest("好友浇水🚿给[" + UserIdMap.getShowName(userId) + "]浇" + waterEnergy + "g#剩余能量[" + currentEnergy + "g]");
