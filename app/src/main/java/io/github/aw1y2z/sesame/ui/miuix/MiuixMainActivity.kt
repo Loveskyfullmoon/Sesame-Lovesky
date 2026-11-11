@@ -973,7 +973,7 @@ fun ConfigTab(activity: MiuixMainActivity) {
             activity.broadcastReloadConfig()
         }
         var gameAutoCapture by remember { mutableStateOf(AppConfig.INSTANCE.gameAutoCapture ?: true) }
-        BooleanSwitch("允许游戏抓包", gameAutoCapture, summary = "总开关；关闭后不再学习任何游戏上报协议") {
+        BooleanSwitch("开启抓包（含小程序数据）", gameAutoCapture, summary = "抓取支付宝小程序/小游戏网络请求与响应；关闭后不安装抓包 hook") {
             AppConfig.INSTANCE.gameAutoCapture = it
             if (!it) AppConfig.INSTANCE.gameCaptureActive = false
             AppConfig.save()
@@ -981,8 +981,8 @@ fun ConfigTab(activity: MiuixMainActivity) {
             activity.broadcastReloadConfig()
         }
         var gameCaptureActive by remember { mutableStateOf(AppConfig.INSTANCE.gameCaptureActive ?: false) }
-        BooleanSwitch("游戏抓包监控（手动开始/停止）", gameCaptureActive,
-            summary = "开启后去支付宝里手动玩游戏，模块在后台学习上报协议；回来关闭即停止") {
+        BooleanSwitch("抓包重点监控（手动开始/停止）", gameCaptureActive,
+            summary = "开启后去支付宝里重点操作小程序，模块额外记录该时段请求") {
             AppConfig.INSTANCE.gameCaptureActive = it
             AppConfig.save()
             gameCaptureActive = it

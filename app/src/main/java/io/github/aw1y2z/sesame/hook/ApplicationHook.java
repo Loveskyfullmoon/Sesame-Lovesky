@@ -543,6 +543,27 @@ public class ApplicationHook extends XposedModule {
                 Log.err(TAG, "hook MiscUtils err:", t);
             }
             Log.i(TAG, "load success: " + lpparam.packageName + " proc=" + lpparam.processName + " hooked=" + hooked);
+        } else if (ClassUtil.PACKAGE_NAME.equals(lpparam.packageName)) {
+            // 支付宝非主进程（:nebula/:tinyapp 等）：只安装小程序网络抓包，
+            // 不初始化任务、不启动服务，避免影响子进程启动。
+            final ClassLoader remoteClassLoader = lpparam.classLoader;
+            try {
+                XHelpers.findAndHookMethod(Application.class, "attach", Context.class, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        try {
+                            context = (Context) param.args[0];
+                            classLoader = remoteClassLoader;
+                            AppConfig.load();
+                            MiniProgramHook.install(remoteClassLoader, processName);
+                        } catch (Throwable t) {
+                            Log.debug("小程序抓包进程[" + processName + "]启动失败: " + t.getMessage());
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                Log.debug("小程序抓包进程[" + processName + "]hook attach 失败: " + t.getMessage());
+            }
         }
     }
 
