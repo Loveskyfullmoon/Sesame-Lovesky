@@ -135,14 +135,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.4 更新说明")
+        .setTitle("1.5.5 更新说明")
         .setMessage(
-            "1. 新增庄园小鸡大厨：厨房任务申报/领奖、自动做美食\n" +
-                    "2. 优化用美食喂鸡：未配置食谱当天不反复发送\n" +
-                    "3. 配置页账号左滑删除配置/状态/备份\n" +
-                    "4. 删除账号需先强制停止支付宝\n" +
-                    "5. 好友统计日/周/总收修复保留\n" +
-                    "6. 小程序抓包、跨区域动物伙伴等 1.5.2/1.5.3 功能保留"
+            "1. 修复芝麻粒游乐记 MTOP 初始化失败\n" +
+                    "2. 修复体育游乐记 MTOP 初始化失败\n" +
+                    "3. 新增宿主 MtopBuilder 捕获 hook\n" +
+                    "4. 补 Mtop.build 兜底捕获\n" +
+                    "5. 其余功能与 1.5.4 一致"
         )
         .setPositiveButton("知道了", null)
         .show()

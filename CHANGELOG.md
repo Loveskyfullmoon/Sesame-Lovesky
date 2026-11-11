@@ -1,5 +1,11 @@
 ﻿# 更新记录
 
+## 1.5.5（2026-11-11）
+
+- 补宿主 MtopBuilder 捕获 hook，修复芝麻粒游乐记/体育游乐记 MTOP 初始化失败。
+- 兜底 hook 静态 Mtop.build。
+- versionName 1.5.5 / versionCode 2026111203。
+
 ## 1.5.4（2026-11-11）
 
 - 移植 Sesame-M 1.5.8 小鸡大厨、厨房任务、自动做美食。

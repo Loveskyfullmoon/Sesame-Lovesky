@@ -242,6 +242,73 @@ public class ApplicationHook extends XposedModule {
         return fallback;
     }
 
+    /**
+     * 捕获宿主真实使用的 MtopBuilder：芝麻粒游乐记/体育游乐记需要复用宿主的
+     * appKey、session、签名与设备环境，不能自己 new 一个空壳 Mtop。
+     * <p>hook syncRequest/asyncRequest 的全部重载；再兜底 hook 静态 Mtop.build。
+     */
+    private static void installMtopCaptureHooks(ClassLoader cl) {
+        try {
+            Class<?> builderClass = XHelpers.findClassIfExists("mtopsdk.mtop.intf.MtopBuilder", cl);
+            if (builderClass != null) {
+                int hooked = 0;
+                for (java.lang.reflect.Method m : builderClass.getDeclaredMethods()) {
+                    String n = m.getName();
+                    if (!n.equals("syncRequest") && !n.equals("asyncRequest")
+                            && !n.startsWith("syncRequest") && !n.startsWith("asyncRequest")) {
+                        continue;
+                    }
+                    try {
+                        m.setAccessible(true);
+                        XHelpers.hookMember(m, new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                try {
+                                    MtopSender.captureBuilder(param.thisObject, param.args);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+                        hooked++;
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (hooked > 0) {
+                    Log.i("MTOP capture hooks=" + hooked + " proc=" + processName);
+                }
+            }
+            Class<?> mtopClass = XHelpers.findClassIfExists("mtopsdk.mtop.intf.Mtop", cl);
+            if (mtopClass != null) {
+                for (java.lang.reflect.Method m : mtopClass.getDeclaredMethods()) {
+                    if (!m.getName().equals("build")
+                            || !java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+                        continue;
+                    }
+                    try {
+                        m.setAccessible(true);
+                        XHelpers.hookMember(m, new XC_MethodHook() {
+                            @Override
+                            protected void beforeHookedMethod(MethodHookParam param) {
+                                try {
+                                    Object arg = param.args != null && param.args.length > 0
+                                            ? param.args[0] : null;
+                                    if (arg != null && arg.getClass().getName()
+                                            .equals("mtopsdk.mtop.intf.MtopBuilder")) {
+                                        MtopSender.captureBuilder(arg, param.args);
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "installMtopCaptureHooks err:", t);
+        }
+    }
+
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         // 先提取进程名并赋值给全局变量
         processName = lpparam.processName; // 新增：将 Xposed 提供的进程名赋值给全局变量
@@ -274,6 +341,10 @@ public class ApplicationHook extends XposedModule {
                         AuthCodeHelper.init(classLoader);
                         // 小程序抓包（游戏等小程序数据）：与日志页「抓包记录」共用开关
                         MiniProgramHook.install(classLoader, processName);
+                        // 捕获宿主真实 MtopBuilder，供芝麻粒游乐记/体育游乐记主动发 MTOP 请求
+                        installMtopCaptureHooks(classLoader);
+                        new Handler(Looper.getMainLooper()).postDelayed(
+                                () -> installMtopCaptureHooks(classLoader), 4000L);
                         // 启动时不再调用 getAuthCode：返回值本就被丢弃，而它在当前支付宝版本上必然失败
                         //（自建实例未走宿主依赖注入，内部 facade 为 null），只会在日志里留下噪音
                         // 直接同步调用：此前试过的异步写法未采用，勿据旧注释以为此处不阻塞
