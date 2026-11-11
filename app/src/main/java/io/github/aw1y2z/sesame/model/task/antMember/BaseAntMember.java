@@ -29,7 +29,7 @@ import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
  */
 public abstract class BaseAntMember extends ModelTask {
 
-    protected final String TAG = getClass().getSimpleName();
+    protected final String BASE_TAG = getClass().getSimpleName();
 
     /** 两个类共享的当日失败标记：列表取不到(风控/1009)即置位，后续轮次两条路径一起跳过，不再发 RPC */
     private static final String FLAG_SIGN_PAGE_TASK_FAILED = "MemberTask::signPageTaskListFailed";
@@ -53,7 +53,7 @@ public abstract class BaseAntMember extends ModelTask {
     @Override
     public Boolean check() {
         if (TaskCommon.IS_ENERGY_TIME) {
-            Log.i(TAG, "任务暂停⏸️" + getName() + ":当前为仅收能量时间");
+            Log.i(BASE_TAG, "任务暂停⏸️" + getName() + ":当前为仅收能量时间");
             return false;
         }
         return true;
@@ -68,7 +68,7 @@ public abstract class BaseAntMember extends ModelTask {
      */
     protected boolean runSignPageTaskList(boolean adOnly, Set<String> blacklist) {
         if (Status.hasFlagToday(FLAG_SIGN_PAGE_TASK_FAILED)) {
-            Log.i(TAG, "今日会员任务列表获取失败(风控)，跳过");
+            Log.i(BASE_TAG, "今日会员任务列表获取失败(风控)，跳过");
             return false;
         }
         JSONObject jo = fetchSignPageTaskList(false);
@@ -89,7 +89,7 @@ public abstract class BaseAntMember extends ModelTask {
     /** 跑 queryAllStatusTaskList：取数（共用）、解析、按职责处理 */
     protected void runQueryAllStatusTaskList(boolean adOnly, Set<String> blacklist) {
         if (Status.hasFlagToday(FLAG_SIGN_PAGE_TASK_FAILED)) {
-            Log.i(TAG, "今日可领任务列表获取失败(风控)，跳过");
+            Log.i(BASE_TAG, "今日可领任务列表获取失败(风控)，跳过");
             return;
         }
         JSONObject jo = fetchQueryAllStatusTaskList(false);
@@ -119,19 +119,19 @@ public abstract class BaseAntMember extends ModelTask {
         }
         // 当日已确认取不到列表(风控/1009)：两条路径一起跳过，不再请求
         if (Status.hasFlagToday(FLAG_SIGN_PAGE_TASK_FAILED)) {
-            Log.i(TAG, "今日任务列表获取失败(风控)，跳过");
+            Log.i(BASE_TAG, "今日任务列表获取失败(风控)，跳过");
             return null;
         }
         // 当日任务已完成(列表为空)：后续轮次跳过，不再请求
         if (Status.hasFlagToday(FLAG_SIGN_PAGE_TASK_DONE)) {
-            Log.i(TAG, "今日无可做任务列表，跳过");
+            Log.i(BASE_TAG, "今日无可做任务列表，跳过");
             return null;
         }
         try {
             String rawJson = AntMemberRpcCall.signPageTaskList();
             JSONObject jo = new JSONObject(rawJson);
             TimeUtil.sleep(500);
-            if (!MessageUtil.checkResultCode(TAG + " signPageTaskList", jo)) {
+            if (!MessageUtil.checkResultCode(BASE_TAG + " signPageTaskList", jo)) {
                 Status.flagToday(FLAG_SIGN_PAGE_TASK_FAILED);
                 return null;
             }
@@ -141,7 +141,7 @@ public abstract class BaseAntMember extends ModelTask {
             cacheTime = now;
             return jo;
         } catch (Throwable t) {
-            Log.err(TAG, "signPageTaskList err:", t);
+            Log.err(BASE_TAG, "signPageTaskList err:", t);
             Status.flagToday(FLAG_SIGN_PAGE_TASK_FAILED);
             return null;
         }
@@ -161,15 +161,15 @@ public abstract class BaseAntMember extends ModelTask {
         }
         // 当日可领任务已完成(列表为空)：后续轮次跳过，不再请求
         if (Status.hasFlagToday(FLAG_QUERY_ALL_TASK_DONE)) {
-            Log.i(TAG, "今日无可做任务列表，跳过");
+            Log.i(BASE_TAG, "今日无可做任务列表，跳过");
             return null;
         }
         try {
             String rawJson = AntMemberRpcCall.queryAllStatusTaskList();
             JSONObject jo = new JSONObject(rawJson);
             TimeUtil.sleep(500);
-            if (!MessageUtil.checkResultCode(TAG, jo)) {
-                Log.i(TAG, "queryAllStatusTaskList 接口返回失败");
+            if (!MessageUtil.checkResultCode(BASE_TAG, jo)) {
+                Log.i(BASE_TAG, "queryAllStatusTaskList 接口返回失败");
                 return null;
             }
             // 成功响应即缓存(即使 availableTaskList 为空)，确保广告路径复用、不再重复请求；空列表由 process 处理
@@ -178,7 +178,7 @@ public abstract class BaseAntMember extends ModelTask {
             cacheTime = now;
             return jo;
         } catch (Throwable t) {
-            Log.err(TAG, "queryAllStatusTaskList err:", t);
+            Log.err(BASE_TAG, "queryAllStatusTaskList err:", t);
             return null;
         }
     }
@@ -191,7 +191,7 @@ public abstract class BaseAntMember extends ModelTask {
             JSONArray categoryTaskList = jo.optJSONArray("categoryTaskList");
             if (categoryTaskList == null || categoryTaskList.length() == 0) {
                 Status.flagToday(FLAG_SIGN_PAGE_TASK_DONE);
-                Log.i(TAG, labelFor(adOnly) + "无可做任务列表");
+                Log.i(BASE_TAG, labelFor(adOnly) + "无可做任务列表");
                 return false;
             }
             for (int i = 0; i < categoryTaskList.length(); i++) {
@@ -220,15 +220,8 @@ public abstract class BaseAntMember extends ModelTask {
                     }
                 }
                 if ("BROWSE".equals(type)) {
-                    doubleCheck = doBrowseTask(taskList, adOnly, blacklist) || doubleCheck;
+                    doubleCheck = doBrowseTask(taskList, adOnly, blacklist);
                 } else {
-                    // 组类型不是 BROWSE，组内仍可能混着浏览类任务：如「做任务赚积分」的 TASK_CONV 组 type=OTHERS，
-                    // 里面的「逛一逛淘宝斗地主/消消乐」targetBusiness 是 BROWSE#UNLIMITED#xxx，按组过滤会整组丢掉。
-                    // 这里按任务自身的 targetBusiness 挑出浏览类交给 doBrowseTask，其余保持原样给扩展处理。
-                    JSONArray browseOnly = pickBrowseTask(taskList);
-                    if (browseOnly.length() > 0) {
-                        doubleCheck = doBrowseTask(browseOnly, adOnly, blacklist) || doubleCheck;
-                    }
                     // 广告路径只处理 BROWSE 下的广告任务，非 BROWSE 分类的任务不是广告任务，跳过
                     if (!adOnly) {
                         ExtensionsHandle.handleAlphaRequest("antMember", "doMoreTask", category);
@@ -237,35 +230,9 @@ public abstract class BaseAntMember extends ModelTask {
             }
             AntMemberTaskListMap.save();
         } catch (Throwable t) {
-            Log.err(TAG, "processSignPageTaskList err:", t);
+            Log.err(BASE_TAG, "processSignPageTaskList err:", t);
         }
         return doubleCheck;
-    }
-
-    /** 从任意分类里挑出 targetBusiness 首段为 BROWSE 的任务（分类的 type 不可靠时用） */
-    private static JSONArray pickBrowseTask(JSONArray taskList) {
-        JSONArray picked = new JSONArray();
-        for (int i = 0; i < taskList.length(); i++) {
-            JSONObject task = taskList.optJSONObject(i);
-            if (task == null) {
-                continue;
-            }
-            JSONObject cfg = task.optJSONObject("taskConfigInfo");
-            if (cfg == null) {
-                cfg = task.optJSONObject("simpleTaskConfig");
-            }
-            JSONArray targetBusinessArr = cfg == null ? null : cfg.optJSONArray("targetBusiness");
-            if (targetBusinessArr == null || targetBusinessArr.length() == 0) {
-                targetBusinessArr = task.optJSONArray("targetBusiness");
-            }
-            if (targetBusinessArr == null || targetBusinessArr.length() == 0) {
-                continue;
-            }
-            if (targetBusinessArr.optString(0, "").startsWith("BROWSE#")) {
-                picked.put(task);
-            }
-        }
-        return picked;
     }
 
     /** 解析 queryAllStatusTaskList 结果，按职责处理 */
@@ -274,13 +241,13 @@ public abstract class BaseAntMember extends ModelTask {
         try {
             JSONArray availableTaskList = jo.optJSONArray("availableTaskList");
             if (availableTaskList == null || availableTaskList.length() == 0) {
-                Log.i(TAG, labelFor(adOnly) + "无可做任务列表");
+                Log.i(BASE_TAG, labelFor(adOnly) + "无可做任务列表");
                 Status.flagToday(FLAG_QUERY_ALL_TASK_DONE);
                 return false;
             }
             doubleCheck = doBrowseTask(availableTaskList, adOnly, blacklist);
         } catch (Throwable t) {
-            Log.err(TAG, "processQueryAllStatusTaskList err:", t);
+            Log.err(BASE_TAG, "processQueryAllStatusTaskList err:", t);
         }
         return doubleCheck;
     }
@@ -303,7 +270,7 @@ public abstract class BaseAntMember extends ModelTask {
                 }
             }
         } catch (Throwable t) {
-            Log.err(TAG, "doBrowseTask err:", t);
+            Log.err(BASE_TAG, "doBrowseTask err:", t);
         }
         return doubleCheck;
     }
@@ -377,7 +344,7 @@ public abstract class BaseAntMember extends ModelTask {
             for (int i = left; i <= right; i++) {
                 JSONObject jo = new JSONObject(AntMemberRpcCall.applyTask(name, id));
                 TimeUtil.sleep(300);
-                if (!MessageUtil.checkResultCode(TAG, jo)) {
+                if (!MessageUtil.checkResultCode(BASE_TAG, jo)) {
                     //检查并标记黑名单任务
                     MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberTaskList", name, jo);
                     continue;
@@ -393,7 +360,7 @@ public abstract class BaseAntMember extends ModelTask {
                 }
                 jo = new JSONObject(AntMemberRpcCall.executeTask(bizParam, bizSubType));
                 TimeUtil.sleep(300);
-                if (!MessageUtil.checkResultCode(TAG, jo)) {
+                if (!MessageUtil.checkResultCode(BASE_TAG, jo)) {
                     //检查并标记黑名单任务
                     MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberTaskList", name, jo);
                     continue;
@@ -403,7 +370,7 @@ public abstract class BaseAntMember extends ModelTask {
                 doubleCheck = true;
             }
         } catch (Throwable t) {
-            Log.err(TAG, "doBrowseTask err:", t);
+            Log.err(BASE_TAG, "doBrowseTask err:", t);
         }
         return doubleCheck;
     }
@@ -444,7 +411,7 @@ public abstract class BaseAntMember extends ModelTask {
             Log.other(label + "🎖️完成[" + name + "]#获得[" + awardNum + "积分]");
             return true;
         } catch (Throwable t) {
-            Log.err(TAG, "doAdTask err:", t);
+            Log.err(BASE_TAG, "doAdTask err:", t);
         }
         return false;
     }

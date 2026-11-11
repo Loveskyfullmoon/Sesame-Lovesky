@@ -5,7 +5,11 @@ import org.json.JSONObject;
 
 import io.github.aw1y2z.sesame.entity.RpcEntity;
 import io.github.aw1y2z.sesame.hook.ApplicationHook;
+
+import java.util.List;
+import java.util.UUID;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
+import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.RandomUtil;
 import io.github.aw1y2z.sesame.util.StringUtil;
 
@@ -32,7 +36,7 @@ public class AntMemberRpcCall {
     }
 
     public static String queryMemberSigninCalendar() {
-        return ApplicationHook.requestString("com.alipay.amic.biz.rpc.signin.h5.queryMemberSigninCalendar", "[{\"autoSignIn\":true,\"invitorUserId\":\"\",\"sceneCode\":\"QUERY\"}]");
+        return ApplicationHook.requestString("com.alipay.amic.biz.rpc.signin.h5.queryMemberSigninCalendar", "[{\"autoSignIn\":true,\"chInfo\":\"memberHomePage_ch_mytab\",\"invitorUserId\":\"\",\"sceneCode\":\"QUERY\",\"sourcePassMap\":{\"innerSource\":\"\",\"source\":\"mytab\",\"unid\":\"\"}}]");
     }
 
     /* 会员任务 */
@@ -41,16 +45,15 @@ public class AntMemberRpcCall {
     }
 
     public static String applyTask(String darwinName, Long taskConfigId) {
-        return ApplicationHook.requestString("alipay.antmember.biz.rpc.membertask.h5.applyTask", "[{\"darwinExpParams\":{\"darwinName\":\"" + StringUtil.escapeJson(darwinName) + "\"},\"sourcePassMap\":{\"innerSource\":\"\",\"source\":\"myTab\",\"unid\":\"\"},\"taskConfigId\":" + taskConfigId + "}]");
+        return ApplicationHook.requestString("alipay.antmember.biz.rpc.membertask.h5.applyTask", "[{\"darwinExpParams\":{\"darwinName\":\"" + darwinName + "\"},\"sourcePassMap\":{\"innerSource\":\"\",\"source\":\"myTab\",\"unid\":\"\"},\"taskConfigId\":" + taskConfigId + "}]");
     }
 
     public static String executeTask(String bizParam, String bizSubType) {
-        return ApplicationHook.requestString("alipay.antmember.biz.rpc.membertask.h5.executeTask", "[{\"bizOutNo\":\"" + (System.currentTimeMillis() - 16000L) + "\",\"bizParam\":\"" + StringUtil.escapeJson(bizParam) + "\",\"bizSubType\":\"" + StringUtil.escapeJson(bizSubType) + "\",\"bizType\":\"BROWSE\"}]");
+        return ApplicationHook.requestString("alipay.antmember.biz.rpc.membertask.h5.executeTask", "[{\"bizOutNo\":\"" + (System.currentTimeMillis() - 16000L) + "\",\"bizParam\":\"" + bizParam + "\",\"bizSubType\":\"" + bizSubType + "\",\"bizType\":\"BROWSE\"}]");
     }
 
     public static String queryAllStatusTaskList() {
-        String args = "[{\"sourceBusiness\":\"signInAd\"}]";
-        return ApplicationHook.requestString("alipay.antmember.biz.rpc.membertask.h5.queryAllStatusTaskList", args);
+        return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskListQueryFacade.queryAllStatusTaskList", "[{\"source\":\"signInAd\"}]");
     }
 
     /* 广告任务(adTask=true): 申请, extMap 为任务自带的 lightsAdExtMap; scene/sourcePassMap/spaceCode 等字段抓包确认必传 */
@@ -312,6 +315,10 @@ public class AntMemberRpcCall {
                 "[{\"__git\":\"9e159d58cce04c13a\",\"deviceLevel\":\"high\",\"sceneId\":\"xlyy_WJCNJT\",\"source\":\"zfbhy_mc_wkenoz66\",\"unityDeviceLevel\":\"high\"}]");
     }
     
+    public static String queryTaskList() {
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.v4.queryTaskList", "[{\"__git\":\"52f2c9969ae\",\"source\":\"ch_alipaysearch__chsub_normal\"}]");
+    }
+    
     /**
      * 查询可收取的芝麻粒
      *
@@ -474,13 +481,251 @@ public class AntMemberRpcCall {
         return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.queryIndexNaviBenefitFlowV2", args);
     }
 
-    /** 会员积分兑换福利 */
+    /**
+     * 会员积分兑换福利
+     *
+     * @param benefitId benefitId
+     * @param itemId    itemId
+     * @return 结果
+     */
     public static String exchangeBenefit(String benefitId, String itemId) {
         String requestId = "requestId" + System.currentTimeMillis();
         String alipayClientVersion = ApplicationHook.getAlipayVersion().getVersionString();
         String args =
                 "[{\"benefitId\":\"" + benefitId + "\",\"cityCode\":\"\",\"exchangeType\":\"POINT_PAY\",\"itemId\":\"" + itemId + "\",\"miniAppId\":\"\",\"orderSource\":\"\",\"requestId\":\"" + requestId + "\",\"requestSourceInfo\":\"\",\"sourcePassMap\":{\"alipayClientVersion\":\"" + alipayClientVersion + "\",\"innerSource\":\"\",\"mobileOsType\":\"Android\",\"source\":\"\",\"unid\":\"\"},\"userOutAccount\":\"\"}]";
         return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.exchange.h5.exchangeBenefit", args);
+    }
+
+    /**
+     * 会员积分兑换（带支付策略）
+     *
+     * @param benefitId    权益ID
+     * @param itemId       商品ID
+     * @param strategyType POINT_PAY / POINT_CASH_PAY
+     * @return 结果
+     */
+    public static String exchangeMemberBenefit(String benefitId, String itemId, String strategyType) {
+        String requestId = "requestId" + System.currentTimeMillis();
+        String alipayClientVersion = ApplicationHook.getAlipayVersion().getVersionString();
+        String exchangeType = "POINT_PAY".equals(strategyType) ? "POINT_PAY" : "POINT_CASH_PAY";
+        String args =
+                "[{\"benefitId\":\"" + benefitId + "\",\"cityCode\":\"510100\",\"exchangeType\":\"" + exchangeType + "\",\"itemId\":\"" + itemId + "\",\"miniAppId\":\"\",\"orderSource\":\"\",\"requestId\":\"" + requestId + "\",\"requestSourceInfo\":\"SID:|5\",\"sourcePassMap\":{\"alipayClientVersion\":\"" + alipayClientVersion + "\",\"innerSource\":\"a159.b52659\",\"mobileOsType\":\"Android\",\"source\":\"\",\"unid\":\"" + UUID.randomUUID().toString() + "\"},\"userOutAccount\":\"\"}]";
+        return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.exchange.h5.exchangeBenefit", args);
+    }
+
+    /**
+     * 查询会员信息（积分余额）
+     * @return 结果，data.pointBalance 为可用积分
+     */
+    public static String queryMemberInfo() {
+        return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.member.h5.queryMemberInfo", "[{\"needGrade\":true,\"needPoint\":true,\"sourcePassMap\":{\"innerSource\":\"\",\"source\":\"\",\"unid\":\"\"}}]");
+    }
+
+    /**
+     * 按关键词搜索会员权益
+     */
+    public static String searchMemberBenefit(String keyword, int pageNo, int pageSize) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("cityCode", "510100");
+            obj.put("clientOs", "Android");
+            obj.put("clientVersion", "12.12.20.8000");
+            obj.put("pageNum", pageNo);
+            obj.put("pageSize", pageSize);
+            obj.put("paramsMap", new JSONObject());
+            obj.put("prePageAllZeroStock", false);
+            obj.put("previewCopyDbId", "");
+            obj.put("query", keyword);
+            obj.put("recommend", false);
+            obj.put("searchId", String.valueOf(System.currentTimeMillis()));
+            obj.put("sessionId", "session_" + System.currentTimeMillis());
+            JSONObject spm = new JSONObject();
+            spm.put("innerSource", "");
+            spm.put("source", "");
+            spm.put("unid", "");
+            obj.put("sourcePassMap", spm);
+            JSONArray arr = new JSONArray();
+            arr.put(obj);
+            return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.benefitSearchV2", arr.toString());
+        } catch (Throwable t) {
+            Log.printStackTrace("AntMemberRpcCall", t);
+            return "{}";
+        }
+    }
+
+    /**
+     * 查询单个权益详情
+     */
+    public static String querySingleBenefitDetail(String benefitId) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("benefitId", benefitId);
+            obj.put("cityCode", "510100");
+            obj.put("miniAppId", "");
+            obj.put("requestSourceInfo", "SID:|5");
+            JSONObject spm = new JSONObject();
+            spm.put("innerSource", "a159.b52659");
+            spm.put("source", "");
+            spm.put("unid", UUID.randomUUID().toString());
+            obj.put("sourcePassMap", spm);
+            JSONArray arr = new JSONArray();
+            arr.put(obj);
+            return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.querySingleBenefitDetail", arr.toString());
+        } catch (Throwable t) {
+            Log.printStackTrace("AntMemberRpcCall", t);
+            return "{}";
+        }
+    }
+
+    /**
+     * 查询下单确认信息
+     */
+    public static String queryPromoBenefitOrderConfirmInfo(String benefitId) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("benefitId", benefitId);
+            obj.put("requestSourceInfo", "SID:|5");
+            JSONObject spm = new JSONObject();
+            spm.put("innerSource", "a159.b52659");
+            spm.put("source", "");
+            spm.put("unid", UUID.randomUUID().toString());
+            obj.put("sourcePassMap", spm);
+            JSONArray arr = new JSONArray();
+            arr.put(obj);
+            return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.queryPromoBenefitOrderConfirmInfo", arr.toString());
+        } catch (Throwable t) {
+            Log.printStackTrace("AntMemberRpcCall", t);
+            return "{}";
+        }
+    }
+
+    /**
+     * 查询导航分类（无参）
+     *
+     * @return 结果，data.naviInfoList 为分类列表
+     */
+    public static String queryNavigationWithFilter() {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("exposeChannel", "antmember");
+            JSONArray arr = new JSONArray();
+            arr.put(obj);
+            return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.queryNavigationWithFilter", arr.toString());
+        } catch (Throwable t) {
+            Log.printStackTrace("AntMemberRpcCall", t);
+            return "{}";
+        }
+    }
+
+    /**
+     * 查询单个分类下的权益列表
+     */
+    public static String queryDeliveryZoneDetail(String deliveryId) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("deliveryId", deliveryId);
+            obj.put("cityCode", "510100");
+            JSONArray arr = new JSONArray();
+            arr.put(obj);
+            return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.queryDeliveryZoneDetail", arr.toString());
+        } catch (Throwable t) {
+            Log.printStackTrace("AntMemberRpcCall", t);
+            return "{}";
+        }
+    }
+
+    /**
+     * 查询导航权益流
+     *
+     * @param naviCode      分类码，可为空
+     * @param withPointRange 是否按积分区间过滤
+     * @param lowerPoint    积分下限
+     * @param upperPoint    积分上限
+     * @param pageNum       页码
+     * @param pageSize      每页条数
+     */
+    public static String queryIndexNaviBenefitFlowV2(String naviCode, boolean withPointRange, int lowerPoint, int upperPoint, int pageNum, int pageSize) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("exposeChannel", "antmember");
+            obj.put("naviCode", naviCode == null ? "" : naviCode);
+            obj.put("benefitFlowSource", "REC");
+            obj.put("withPointRange", withPointRange);
+            obj.put("lowerPoint", lowerPoint);
+            obj.put("upperPoint", upperPoint);
+            obj.put("pageNum", pageNum);
+            obj.put("pageSize", pageSize);
+            obj.put("cityCode", "510100");
+            obj.put("sortStrategy", "INTELLIGENT_SORT");
+            obj.put("requestSourceInfo", "-|feeds");
+            JSONObject spm = new JSONObject();
+            spm.put("source", "");
+            spm.put("passInfo", "");
+            spm.put("dhNewItem", "true");
+            obj.put("sourcePassMap", spm);
+            JSONArray arr = new JSONArray();
+            arr.put(obj);
+            return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.queryIndexNaviBenefitFlowV2", arr.toString());
+        } catch (Throwable t) {
+            Log.printStackTrace("AntMemberRpcCall", t);
+            return "{}";
+        }
+    }
+
+    /** 全积分区间第 1 页 */
+    public static String queryIndexNaviBenefitFlowV2(int pageNum, int pageSize) {
+        return queryIndexNaviBenefitFlowV2("", false, 0, 99999999, pageNum, pageSize);
+    }
+
+    /**
+     * 查询闪蝶专区实体列表
+     *
+     * @param deliveryIds deliveryId 列表（与 entityIds 二选一）
+     * @param entityIds   实体ID列表（与 deliveryIds 二选一）
+     * @param topIds      置顶ID列表，可为空
+     * @param pageNum     页码
+     * @param pageSize    每页条数
+     */
+    public static String queryShandieEntityList(List<String> deliveryIds, List<String> entityIds, List<String> topIds, int pageNum, int pageSize) {
+        try {
+            JSONObject obj = new JSONObject();
+            if (deliveryIds != null && !deliveryIds.isEmpty()) {
+                obj.put("queryType", "DELIVERY_ID_LIST");
+                JSONArray arr = new JSONArray();
+                for (String s : deliveryIds) {
+                    arr.put(s);
+                }
+                obj.put("deliveryIdList", arr);
+            } else if (entityIds != null && !entityIds.isEmpty()) {
+                obj.put("queryType", "ENTITY_ID_LIST");
+                JSONArray arr = new JSONArray();
+                for (String s : entityIds) {
+                    arr.put(s);
+                }
+                obj.put("entityIdList", arr);
+            }
+            if (topIds != null && !topIds.isEmpty()) {
+                JSONArray arr = new JSONArray();
+                for (String s : topIds) {
+                    arr.put(s);
+                }
+                obj.put("topIds", arr);
+            }
+            obj.put("cityCode", "510100");
+            obj.put("pageNum", pageNum);
+            obj.put("pageSize", pageSize);
+            obj.put("filterStockNoEnough", false);
+            obj.put("filterPointNoEnough", false);
+            obj.put("filterExchangeTime", false);
+            obj.put("filterTimesLimit", false);
+            obj.put("filterTimesLimitForPromo", false);
+            JSONArray arr = new JSONArray();
+            arr.put(obj);
+            return ApplicationHook.requestString("com.alipay.alipaymember.biz.rpc.config.h5.queryShandieEntityList", arr.toString());
+        } catch (Throwable t) {
+            Log.printStackTrace("AntMemberRpcCall", t);
+            return "{}";
+        }
     }
 
     // 我的快递任务
@@ -638,9 +883,6 @@ public class AntMemberRpcCall {
         return ApplicationHook.requestString("com.antgroup.zmxy.zmmemberop.biz.rpc.creditaccumulate.CreditAccumulateStrategyRpcManager.taskFeedback", requestData);
     }
 
-    /** 另一种实现方案的 version：取值勿改 */
-    public static final String DO_FARM_TASK_VERSION = "20250812.01";
-
     /**
      * 查询「最近一次操作任务」：join 被 {@code PROMISE_HAS_PROCESSING_TEMPLATE}（存在进行中的生活记录）拒绝时，
      * 用它取回那条记录的 {@code recordId} 继续推完。
@@ -650,9 +892,16 @@ public class AntMemberRpcCall {
     }
 
     /**
+     * 另一种实现方案的 version：本模块**原有取值**，收敛到 {@link TaskAlternative} 时原样保留，不改已实测路径的报文。
+     */
+    public static final String DO_FARM_TASK_VERSION = "20250812.01";
+
+    /**
      * 另一种实现方案：按 bizKey 完成任务（{@code com.alipay.antfarm.doFarmTask}）。
-     * <p>主接口 {@code doTaskSend} 被 400000040 拒绝时改用本接口；其响应不可作成败依据，
-     * 调用方须用任务列表状态核对。
+     * <p>游戏中心任务与庄园抽抽乐、芭芭农场、金豆乐园同源：`doTaskSend` 常被服务端以
+     * 400000040「不支持rpc调用」拒绝，而这条接口能把它们做成（2026-09-22 在三处实测通过）。
+     * <p>它的响应**不可信**（可能回 102「服务器正在开小差」而任务其实已生效），
+     * 调用方必须用任务列表状态核对，不能据响应判成败。version 经实测不被校验，这里沿用本模块原值。
      */
     public static String doFarmTask(String bizKey, String taskSceneCode) {
         return TaskAlternative.request(bizKey, taskSceneCode, DO_FARM_TASK_VERSION);
@@ -976,4 +1225,5 @@ public class AntMemberRpcCall {
             return null;
         }
     }
+
 }
