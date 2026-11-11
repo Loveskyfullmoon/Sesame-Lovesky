@@ -135,15 +135,14 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.1 更新说明")
+        .setTitle("1.5.2 更新说明")
         .setMessage(
-            "1. 新增庄园雇佣 NPC / 预置 NPC\n" +
-                    "2. 新增芝麻粒游乐记、体育游乐记\n" +
-                    "3. 新增 MTOP 主动请求与 alisports 授权\n" +
-                    "4. 新增会员广告/风控重构\n" +
-                    "5. 新增动物伙伴连续派遣/最大收能量\n" +
-                    "6. 应用图标替换为烟尊版 logo\n" +
-                    "7. 好友统计、组队模式、切号与日志修复保留"
+            "1. 动物伙伴支持跨区域派遣与跨区域保护证书\n" +
+                    "2. 新增动物伙伴连续派遣/最大收能量派遣\n" +
+                    "3. 补入 1.5.7 庄园 NPC 与会员/任务细节\n" +
+                    "4. 修复好友统计、切号、抓包与日志问题\n" +
+                    "5. 应用图标替换为烟尊版 logo\n" +
+                    "6. 新增芝麻粒游乐记、体育游乐记、MTOP 授权"
         )
         .setPositiveButton("知道了", null)
         .show()

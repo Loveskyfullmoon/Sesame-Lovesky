@@ -737,7 +737,13 @@ public class AntForestV2 extends ModelTask {
                 boolean newAnimalFirst = monopolyDispatchPriorityValue == null || monopolyDispatchPriorityValue == 0;
                 boolean animalDispatched = false;
                 if (monopolyDispatchAnimal.getValue() && newAnimalFirst) {
-                    animalDispatched = dispatchMonopolyAnimal(canConsumeAnimalProp);
+                    if (Boolean.TRUE.equals(monopolyContinuousDispatch.getValue())
+                            || Boolean.TRUE.equals(monopolyMaxEnergyDispatch.getValue())) {
+                        dispatchMonopolyAnimalNew();
+                        animalDispatched = true;
+                    } else {
+                        animalDispatched = dispatchMonopolyAnimal(canConsumeAnimalProp);
+                    }
                 }
                 if (consumeAnimalPropType.getValue() != ConsumeAnimalPropType.NONE) {
                     if (!canConsumeAnimalProp) {
@@ -6330,5 +6336,321 @@ public class AntForestV2 extends ModelTask {
         int WHACK_MODE_COMPATIBLE = 1;
         int WHACK_MODE_AGGRESSIVE = 2;
         String[] nickNames = {"关闭", "兼容模式", "激进模式"};
+    }
+
+
+    /* ==== 从 Sesame-GR 1.8.10.1 移植：新版动物伙伴跨区域派遣 ==== */
+
+    private void restoreMonopolyRegion(String regionCode, String mapCode) {
+        try {
+            JSONObject restoreRegionJo = new JSONObject(AntForestRpcCall.switchMonopolyRegion(regionCode));
+            if (!MessageUtil.checkResultCode(TAG, restoreRegionJo)) {
+                Log.i("新保护地🌲分区域前进完成，但恢复原区域[" + regionCode + "]失败");
+                return;
+            }
+            JSONObject restoreMapJo = new JSONObject(AntForestRpcCall.queryMonopolyMapPage());
+            if (!MessageUtil.checkResultCode(TAG, restoreMapJo)) {
+                Log.i("新保护地🌲分区域前进完成，已恢复原区域[" + regionCode + "]，但查询地图页失败");
+                return;
+            }
+            String nowRegionCode = restoreMapJo.optString("currentRegionCode");
+            String nowMapCode = restoreMapJo.optString("currentMapCode");
+            if (!regionCode.equals(nowRegionCode)) {
+                Log.i("新保护地🌲分区域前进完成，但恢复原区域[" + regionCode + "]未生效，当前区域[" + nowRegionCode + "]");
+            } else if (!mapCode.isEmpty() && !mapCode.equals(nowMapCode)) {
+                JSONObject restoreJo = new JSONObject(AntForestRpcCall.switchMonopolyMap(mapCode, regionCode));
+                if (MessageUtil.checkResultCode(TAG, restoreJo)) {
+                    Log.i("新保护地🌲分区域前进完成，已恢复原区域[" + regionCode + "]与原地图" + mapCode);
+                } else {
+                    Log.i("新保护地🌲分区域前进完成，已恢复原区域，但恢复原地图[" + mapCode + "]失败，当前地图" + nowMapCode);
+                }
+            } else {
+                Log.i("新保护地🌲分区域前进完成，已恢复原区域[" + regionCode + "]");
+            }
+        } catch (Throwable t) {
+            Log.record("新保护地🌲分区域前进完成，但恢复原区域[" + regionCode + "]异常");
+            Log.printStackTrace(TAG, t);
+        }
+    }
+
+    private static LinkedHashSet<String> monopolyAvailableRegions(JSONArray regionList, String currentRegionCode) {
+        LinkedHashSet<String> regions = new LinkedHashSet<>();
+        if (!currentRegionCode.isEmpty()) {
+            regions.add(currentRegionCode);
+        }
+        if (regionList != null) {
+            for (int i = 0; i < regionList.length(); i++) {
+                JSONObject region = regionList.optJSONObject(i);
+                if (region == null) {
+                    continue;
+                }
+                if ("AVAILABLE".equals(region.optString("regionAvailability"))) {
+                    String code = region.optString("regionCode");
+                    if (!code.isEmpty()) {
+                        regions.add(code);
+                    }
+                }
+            }
+        }
+        return regions;
+    }
+
+    private void dispatchMonopolyAnimalNew() {
+        boolean switched = false;
+        String originalRegion = "";
+        String originalMap = "";
+        try {
+            // 重新派遣/续派前先领取当前动物已产出的能量，避免被覆盖后丢失
+            collectMonopolyAnimalEnergy();
+
+            JSONObject mapPage = new JSONObject(AntForestRpcCall.queryMonopolyMapPage());
+            if (!MessageUtil.checkResultCode(TAG, mapPage)) {
+                return;
+            }
+            originalRegion = mapPage.optString("currentRegionCode");
+            originalMap = mapPage.optString("currentMapCode");
+            JSONArray regionList = mapPage.optJSONArray("regionList");
+
+            JSONObject entry = new JSONObject(AntForestRpcCall.queryMonopolyEntryInfo());
+            if (!MessageUtil.checkResultCode(TAG, entry)) {
+                return;
+            }
+            JSONObject usingCreature = entry.optJSONObject("usingCreature");
+            boolean using = entry.optBoolean("usingMonopolyCreature") || usingCreature != null;
+            JSONObject usingRob = usingCreature == null ? null : usingCreature.optJSONObject("robEnergyVO");
+            int remainDays = usingRob == null ? 0 : usingRob.optInt("robRemainDays", 0);
+            int usingEnergy = monopolyCreatureEnergy(usingCreature, usingRob);
+
+            boolean continuous = monopolyContinuousDispatch.getValue();
+            boolean maxEnabled = monopolyMaxEnergyDispatch.getValue();
+            boolean needBest = maxEnabled || (continuous && !using);
+            String contextRegion = originalRegion;
+
+            // 遍历所有开放区域/地图，取第一个可派遣动物作为基准，仅替换为预计产出更高的
+            MonopolyCreatureCandidate best = null;
+            if (needBest) {
+                for (String region : monopolyAvailableRegions(regionList, originalRegion)) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        break;
+                    }
+                    JSONObject page;
+                    if (region.equals(originalRegion)) {
+                        page = mapPage;
+                    } else {
+                        if (!switchMonopolyRegionTo(region)) {
+                            continue;
+                        }
+                        switched = true;
+                        page = new JSONObject(AntForestRpcCall.queryMonopolyMapPage());
+                        if (!MessageUtil.checkResultCode(TAG, page) || !region.equals(page.optString("currentRegionCode"))) {
+                            contextRegion = "";
+                            continue;
+                        }
+                        contextRegion = region;
+                    }
+                    JSONArray maps = page.optJSONArray("currentRegionMapList");
+                    if (maps == null) {
+                        continue;
+                    }
+                    for (int i = 0; i < maps.length(); i++) {
+                        JSONObject map = maps.optJSONObject(i);
+                        if (map == null || !"AVAILABLE".equals(map.optString("mapAvailability"))) {
+                            continue;
+                        }
+                        best = pickMonopolyCreature(map, region, best);
+                    }
+                }
+
+                if (!using) {
+                    if (best == null) {
+                        Log.i("新版伙伴🦩没有可派遣的动物");
+                        return;
+                    }
+                    switched = dispatchMonopolyCreature(best, contextRegion, switched);
+                    return;
+                }
+                if (best == null) {
+                    Log.i("新版伙伴🦩未取到可替换动物，保留当前伙伴");
+                } else if (best.energy > usingEnergy) {
+                    Log.record("新版伙伴🦩发现更高收益动物[" + best.creatureName + "][" + best.energy + "g/天]");
+                    switched = dispatchMonopolyCreature(best, contextRegion, switched);
+                    return;
+                }
+            }
+
+            // 连续派遣：在岗且剩余巡护天数小于6 时续派同一只，保证不断档
+            if (continuous && using && remainDays > 0 && remainDays < 7) {
+                String creatureCode = usingCreature.optString("creatureCode");
+                if (StringUtil.isEmpty(creatureCode)) {
+                    return;
+                }
+                String creatureRegion = creatureCode.contains("#") ? creatureCode.substring(0, creatureCode.indexOf('#')) : "";
+                if (!creatureRegion.isEmpty() && !creatureRegion.equals(contextRegion)) {
+                    if (!switchMonopolyRegionTo(creatureRegion)) {
+                        return;
+                    }
+                    switched = true;
+                }
+                JSONObject assigned = assignMonopolyCreatureWithConfirm(creatureCode);
+                if (assigned != null) {
+                    JSONObject newCreature = assigned.optJSONObject("userCreatureVO");
+                    JSONObject newRob = newCreature == null ? null : newCreature.optJSONObject("robEnergyVO");
+                    int newRemainDays = newRob == null ? 0 : newRob.optInt("robRemainDays", 0);
+                    String name = usingCreature.optString("creatureName", creatureCode);
+                    Log.forest("新版伙伴🦩连续派遣[" + name + "]" + remainDays + "天→续至"
+                            + (newRemainDays > 0 ? newRemainDays + "天" : "满期"));
+                }
+            }
+        } catch (Throwable t) {
+            Log.i(TAG, "dispatchMonopolyAnimalNew err:");
+            Log.printStackTrace(TAG, t);
+        } finally {
+            if (switched && !originalRegion.isEmpty()) {
+                restoreMonopolyRegion(originalRegion, originalMap);
+            }
+        }
+    }
+
+    private boolean dispatchMonopolyCreature(MonopolyCreatureCandidate candidate, String contextRegion, boolean switched) {
+        try {
+            if (!candidate.regionCode.equals(contextRegion)) {
+                if (!switchMonopolyRegionTo(candidate.regionCode)) {
+                    Log.record("新版伙伴🦩切换到区域[" + candidate.regionCode + "]失败，跳过派遣");
+                    return switched;
+                }
+                switched = true;
+            }
+            JSONObject page = new JSONObject(AntForestRpcCall.queryMonopolyMapPage());
+            if (MessageUtil.checkResultCode(TAG, page)) {
+                String nowMapCode = page.optString("currentMapCode");
+                if (!candidate.mapCode.isEmpty() && !candidate.mapCode.equals(nowMapCode)) {
+                    if (switchMonopolyMapTo(candidate.mapCode, candidate.regionCode)) {
+                        switched = true;
+                    }
+                }
+            }
+            if (assignMonopolyCreatureWithConfirm(candidate.creatureCode) != null) {
+                Log.forest("新版伙伴🦩派遣[" + candidate.creatureName + "][" + candidate.energy + "g/天]");
+            }
+        } catch (Throwable t) {
+            Log.i(TAG, "dispatchMonopolyCreature err:");
+            Log.printStackTrace(TAG, t);
+        }
+        return switched;
+    }
+
+    private JSONObject assignMonopolyCreatureWithConfirm(String creatureCode) {
+        try {
+            JSONObject jo = new JSONObject(AntForestRpcCall.assignMonopolyCreature(creatureCode, false));
+            if (isMonopolyCreatureSuccess(jo)) {
+                return jo;
+            }
+            if ("MONOPOLY_CREATURE_USE_CONFIRM".equals(jo.optString("resultCode"))) {
+                jo = new JSONObject(AntForestRpcCall.assignMonopolyCreature(creatureCode, true));
+                if (isMonopolyCreatureSuccess(jo)) {
+                    return jo;
+                }
+            }
+            MessageUtil.checkResultCode(TAG, jo);
+        } catch (Throwable t) {
+            Log.i(TAG, "assignMonopolyCreatureWithConfirm err:");
+            Log.printStackTrace(TAG, t);
+        }
+        return null;
+    }
+
+    private static int monopolyCreatureEnergy(JSONObject creature, JSONObject robEnergyVO) {
+        if (creature == null) {
+            return robEnergyVO == null ? 0 : robEnergyVO.optInt("dailyMaxRobEnergy", 0);
+        }
+        int level = creature.optInt("level", 0);
+        JSONObject displayInfo = creature.optJSONObject("displayInfo");
+        JSONObject levelInfo = level > 0 && displayInfo != null ? displayInfo.optJSONObject("lv" + level) : null;
+        int energy = levelInfo == null ? 0 : levelInfo.optInt("levelRobEnergy", 0);
+        if (energy > 0) {
+            return energy;
+        }
+        energy = creature.optInt("initialRobEnergy", 0);
+        if (energy > 0) {
+            return energy;
+        }
+        return robEnergyVO == null ? 0 : robEnergyVO.optInt("dailyMaxRobEnergy", 0);
+    }
+
+    private MonopolyCreatureCandidate pickMonopolyCreature(JSONObject map, String regionCode, MonopolyCreatureCandidate best) {
+        JSONArray creatures = map.optJSONArray("creatureList");
+        if (creatures == null) {
+            return best;
+        }
+        String mapCode = map.optString("mapCode");
+        for (int i = 0; i < creatures.length(); i++) {
+            JSONObject creature = creatures.optJSONObject(i);
+            if (creature == null) {
+                continue;
+            }
+            String creatureCode = creature.optString("creatureCode");
+            int level = creature.optInt("level", 0);
+            if (StringUtil.isEmpty(creatureCode) || level <= 0 || "using".equals(creature.optString("status"))) {
+                continue;
+            }
+            int energy = monopolyCreatureEnergy(creature, null);
+            if (energy <= 0) {
+                continue;
+            }
+            if (best == null || energy > best.energy) {
+                best = new MonopolyCreatureCandidate(regionCode, mapCode, creatureCode,
+                        creature.optString("creatureName", creatureCode), energy);
+            }
+        }
+        return best;
+    }
+
+    private boolean switchMonopolyRegionTo(String regionCode) {
+        try {
+            JSONObject jo = new JSONObject(AntForestRpcCall.switchMonopolyRegion(regionCode));
+            return MessageUtil.checkResultCode(TAG, jo);
+        } catch (Throwable t) {
+            Log.i(TAG, "switchMonopolyRegionTo err:");
+            Log.printStackTrace(TAG, t);
+        }
+        return false;
+    }
+
+    private boolean switchMonopolyMapTo(String mapCode, String regionCode) {
+        try {
+            JSONObject jo = new JSONObject(AntForestRpcCall.switchMonopolyMap(mapCode, regionCode));
+            return MessageUtil.checkResultCode(TAG, jo);
+        } catch (Throwable t) {
+            Log.i(TAG, "switchMonopolyMapTo err:");
+            Log.printStackTrace(TAG, t);
+        }
+        return false;
+    }
+
+    private static boolean isMonopolyCreatureSuccess(JSONObject jo) {
+        if (jo == null) {
+            return false;
+        }
+        if (jo.optBoolean("success")) {
+            return true;
+        }
+        String resultCode = jo.optString("resultCode");
+        return "SUCCESS".equalsIgnoreCase(resultCode) || "100".equals(resultCode) || "100000000".equals(resultCode);
+    }
+
+    private static class MonopolyCreatureCandidate {
+        final String regionCode;
+        final String mapCode;
+        final String creatureCode;
+        final String creatureName;
+        final int energy;
+
+        MonopolyCreatureCandidate(String regionCode, String mapCode, String creatureCode, String creatureName, int energy) {
+            this.regionCode = regionCode;
+            this.mapCode = mapCode;
+            this.creatureCode = creatureCode;
+            this.creatureName = creatureName;
+            this.energy = energy;
+        }
     }
 }

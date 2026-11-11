@@ -528,8 +528,19 @@ public class AntForestRpcCall {
     }
     
     /* 新版动物伙伴：派遣 */
+    public static String switchMonopolyMap(String mapCode, String regionCode) {
+        return ApplicationHook.requestString("alipay.antisle.monopoly.h5.switchMonopolyMap",
+                "[{\"mapCode\":\"" + mapCode + "\",\"regionCode\":\"" + regionCode
+                        + "\",\"source\":\"monopoly_home_animal\",\"uniqueId\":\""
+                        + io.github.aw1y2z.sesame.util.RandomUtil.getRandomString(16) + "\"}]");
+    }
+
     public static String assignMonopolyCreature(String creatureCode) {
-        String extra = ",\"creatureCode\":\"" + creatureCode + "\",\"secondConfirm\":false";
+        return assignMonopolyCreature(creatureCode, false);
+    }
+
+    public static String assignMonopolyCreature(String creatureCode, boolean secondConfirm) {
+        String extra = ",\"creatureCode\":\"" + creatureCode + "\",\"secondConfirm\":" + secondConfirm;
         return ApplicationHook.requestString("alipay.antisle.monopoly.h5.assignMonopolyCreature", monopolyPayload(extra));
     }
     
