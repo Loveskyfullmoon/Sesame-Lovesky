@@ -135,14 +135,14 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.2 更新说明")
+        .setTitle("1.5.3 更新说明")
         .setMessage(
-            "1. 动物伙伴支持跨区域派遣与跨区域保护证书\n" +
-                    "2. 新增动物伙伴连续派遣/最大收能量派遣\n" +
-                    "3. 补入 1.5.7 庄园 NPC 与会员/任务细节\n" +
-                    "4. 修复好友统计、切号、抓包与日志问题\n" +
-                    "5. 应用图标替换为烟尊版 logo\n" +
-                    "6. 新增芝麻粒游乐记、体育游乐记、MTOP 授权"
+            "1. 好友统计日收改为烟尊版口径\n" +
+                    "2. 好友统计周收/总收改为芝麻粒-M 口径\n" +
+                    "3. 修复好友统计只显示 0 的问题\n" +
+                    "4. 总收 = 历史周累计 + 本周收取\n" +
+                    "5. 跨周自动结算，跨天自动清零日收\n" +
+                    "6. 保留小程序抓包、跨区域动物伙伴等 1.5.2 功能"
         )
         .setPositiveButton("知道了", null)
         .show()
