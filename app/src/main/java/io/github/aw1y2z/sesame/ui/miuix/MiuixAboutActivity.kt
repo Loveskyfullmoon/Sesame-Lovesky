@@ -135,13 +135,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.5 更新说明")
+        .setTitle("1.5.6 更新说明")
         .setMessage(
-            "1. 修复芝麻粒游乐记 MTOP 初始化失败\n" +
-                    "2. 修复体育游乐记 MTOP 初始化失败\n" +
-                    "3. 新增宿主 MtopBuilder 捕获 hook\n" +
-                    "4. 补 Mtop.build 兜底捕获\n" +
-                    "5. 其余功能与 1.5.4 一致"
+            "1. MTOP capture hook 增加 ClassLoader 动态监听\n" +
+                    "2. 插件 ClassLoader 加载 mtopsdk 时自动补 hook\n" +
+                    "3. 调试日志增加模板 Builder 捕获记录\n" +
+                    "4. 继续修复芝麻粒游乐记/体育游乐记初始化\n" +
+                    "5. 其余功能与 1.5.5 一致"
         )
         .setPositiveButton("知道了", null)
         .show()

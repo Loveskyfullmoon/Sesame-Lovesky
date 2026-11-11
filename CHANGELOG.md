@@ -1,5 +1,11 @@
 ﻿# 更新记录
 
+## 1.5.6（2026-11-11）
+
+- MTOP capture hook 增加 ClassLoader 动态监听。
+- 真机验证 hook 已安装，但模板 Builder 仍未捕获，MTOPCONTEXT_INIT_ERROR 仍存在。
+- versionName 1.5.6 / versionCode 2026111204。
+
 ## 1.5.5（2026-11-11）
 
 - 补宿主 MtopBuilder 捕获 hook，修复芝麻粒游乐记/体育游乐记 MTOP 初始化失败。

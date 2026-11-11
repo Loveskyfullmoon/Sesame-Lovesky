@@ -242,12 +242,54 @@ public class ApplicationHook extends XposedModule {
         return fallback;
     }
 
+    private static volatile boolean mtopLoaderHookInstalled = false;
+    private static final ThreadLocal<Boolean> mtopHookGuard = new ThreadLocal<>();
+
+    /** 支付宝的 mtopsdk 可能由插件 ClassLoader 加载，必须等真实类加载后再 hook。 */
+    private static void installMtopLoaderHook() {
+        if (mtopLoaderHookInstalled) {
+            return;
+        }
+        mtopLoaderHookInstalled = true;
+        try {
+            XHelpers.findAndHookMethod(ClassLoader.class, "loadClass", String.class, boolean.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                Object name = param.args != null && param.args.length > 0 ? param.args[0] : null;
+                                if (!(name instanceof String)) {
+                                    return;
+                                }
+                                String cn = (String) name;
+                                if (!cn.equals("mtopsdk.mtop.intf.MtopBuilder")
+                                        && !cn.equals("mtopsdk.mtop.intf.Mtop")) {
+                                    return;
+                                }
+                                Object result = param.getResult();
+                                if (result instanceof Class) {
+                                    installMtopCaptureHooks(((Class<?>) result).getClassLoader());
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+            Log.i("MTOP loader hook installed");
+        } catch (Throwable t) {
+            Log.err(TAG, "installMtopLoaderHook err:", t);
+        }
+    }
+
     /**
      * 捕获宿主真实使用的 MtopBuilder：芝麻粒游乐记/体育游乐记需要复用宿主的
      * appKey、session、签名与设备环境，不能自己 new 一个空壳 Mtop。
      * <p>hook syncRequest/asyncRequest 的全部重载；再兜底 hook 静态 Mtop.build。
      */
     private static void installMtopCaptureHooks(ClassLoader cl) {
+        if (cl == null || Boolean.TRUE.equals(mtopHookGuard.get())) {
+            return;
+        }
+        mtopHookGuard.set(Boolean.TRUE);
         try {
             Class<?> builderClass = XHelpers.findClassIfExists("mtopsdk.mtop.intf.MtopBuilder", cl);
             if (builderClass != null) {
@@ -306,6 +348,8 @@ public class ApplicationHook extends XposedModule {
             }
         } catch (Throwable t) {
             Log.err(TAG, "installMtopCaptureHooks err:", t);
+        } finally {
+            mtopHookGuard.remove();
         }
     }
 
@@ -342,6 +386,7 @@ public class ApplicationHook extends XposedModule {
                         // 小程序抓包（游戏等小程序数据）：与日志页「抓包记录」共用开关
                         MiniProgramHook.install(classLoader, processName);
                         // 捕获宿主真实 MtopBuilder，供芝麻粒游乐记/体育游乐记主动发 MTOP 请求
+                        installMtopLoaderHook();
                         installMtopCaptureHooks(classLoader);
                         new Handler(Looper.getMainLooper()).postDelayed(
                                 () -> installMtopCaptureHooks(classLoader), 4000L);
