@@ -135,16 +135,15 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.4.1 更新说明")
+        .setTitle("1.5.1 更新说明")
         .setMessage(
-            "1. 优化抓包记录打开速度\n" +
-                    "2. 修复部分账号任务不执行/记录不完整\n" +
-                    "3. 首页数据统计去重，只保留收/帮/浇/被水次数\n" +
-                    "4. 首页移除重复的日志入口\n" +
-                    "5. 组队合种数据合并进数据统计\n" +
-                    "6. 日志页总记录移到最上方\n" +
-                    "7. 关于页链接与免责声明\n" +
-                    "8. 好友统计菜单移除庄园字样"
+            "1. 新增庄园雇佣 NPC / 预置 NPC\n" +
+                    "2. 新增芝麻粒游乐记、体育游乐记\n" +
+                    "3. 新增 MTOP 主动请求与 alisports 授权\n" +
+                    "4. 新增会员广告/风控重构\n" +
+                    "5. 新增动物伙伴连续派遣/最大收能量\n" +
+                    "6. 应用图标替换为烟尊版 logo\n" +
+                    "7. 好友统计、组队模式、切号与日志修复保留"
         )
         .setPositiveButton("知道了", null)
         .show()
