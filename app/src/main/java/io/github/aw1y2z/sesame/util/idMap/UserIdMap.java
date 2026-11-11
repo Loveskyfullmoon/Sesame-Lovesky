@@ -30,8 +30,11 @@ public class UserIdMap {
     }
     
     /** 当前账号；volatile：切号在别的线程发生，读方必须能看到最新值 */
-    @Getter
     private static volatile String currentUid = null;
+
+    public static String getCurrentUid() {
+        return currentUid;
+    }
     
     public static Map<String, UserEntity> getUserMap() {
         return readOnlyUserMap;
@@ -286,10 +289,6 @@ public class UserIdMap {
         Log.setAccountLabel(getAccountLabel(userId));
     }
     
-    public static String getCurrentUid() {
-        return currentUid;
-    }
-
     public static String getCurrentMaskName() {
         return getMaskName(currentUid);
     }

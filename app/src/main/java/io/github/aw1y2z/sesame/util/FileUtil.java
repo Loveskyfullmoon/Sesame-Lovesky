@@ -6,6 +6,8 @@ import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
 import java.io.*;
 import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -1092,5 +1094,139 @@ public class FileUtil {
             deleteFile(innerFile);
         }
         return file.delete();
+    }
+
+
+    /* ==== Sesame-M 1.5.8：账号删除/宿主锁/厨房任务缓存 ==== */
+
+    public static boolean deleteAccount(String userId) {
+        if (!isSafeUserId(userId)) {
+            return false;
+        }
+        boolean ok = deleteRecursively(new File(CONFIG_DIRECTORY_FILE, userId));
+        File[] backups = getBackupDirectoryFile().listFiles();
+        if (backups != null) {
+            String prefix = BACKUP_FILE_PREFIX + userId + "_";
+            for (File backup : backups) {
+                if (backup.isFile() && backup.getName().startsWith(prefix) && !backup.delete()) {
+                    ok = false;
+                }
+            }
+        }
+        // 旧版未分目录的配置：留着的话下次加载会把它迁移回来
+        File legacyFile = new File(CONFIG_DIRECTORY_FILE, "config_v2-" + userId + ".json");
+        if (legacyFile.exists() && !legacyFile.delete()) {
+            ok = false;
+        }
+        return ok;
+    }
+
+    private static boolean deleteRecursively(File file) {
+        if (file == null || !file.exists()) {
+            return true;
+        }
+        boolean ok = true;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    ok = deleteRecursively(child) && ok;
+                }
+            }
+        }
+        return file.delete() && ok;
+    }
+
+    private static final String HOST_LOCK_FILE_NAME = "host.lock";
+    private static RandomAccessFile hostLockRaf;
+    private static FileLock hostLock;
+
+    public static File getHostLockFile() {
+        return new File(MAIN_DIRECTORY_FILE, HOST_LOCK_FILE_NAME);
+    }
+
+    public static boolean isHostRunning() {
+        File lockFile = getHostLockFile();
+        RandomAccessFile raf = null;
+        FileChannel channel = null;
+        FileLock lock = null;
+        try {
+            File dir = lockFile.getParentFile();
+            if (dir != null && !dir.exists()) {
+                dir.mkdirs();
+            }
+            raf = new RandomAccessFile(lockFile, "rw");
+            channel = raf.getChannel();
+            lock = channel.tryLock();
+            return lock == null;
+        } catch (OverlappingFileLockException e) {
+            // 本进程已持有（正常不会发生），按「在运行」处理更安全
+            return true;
+        } catch (Throwable t) {
+            Log.printStackTrace(TAG, t);
+            // 探测不了就当作在运行：宁可拒绝删除，也不要删了又被写回来
+            return true;
+        } finally {
+            if (lock != null) {
+                try {
+                    lock.release();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (channel != null) {
+                try {
+                    channel.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (raf != null) {
+                try {
+                    raf.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    public static synchronized void acquireHostLock() {
+        if (hostLock != null) {
+            return;
+        }
+        // 模块 App 恰好在这一瞬间做探测时会短暂占锁，重试几次即可
+        for (int i = 0; i < 3 && hostLock == null; i++) {
+            RandomAccessFile raf = null;
+            try {
+                File lockFile = getHostLockFile();
+                File dir = lockFile.getParentFile();
+                if (dir != null && !dir.exists()) {
+                    dir.mkdirs();
+                }
+                raf = new RandomAccessFile(lockFile, "rw");
+                FileLock lock = raf.getChannel().tryLock();
+                if (lock != null) {
+                    hostLockRaf = raf;
+                    hostLock = lock;
+                    return;
+                }
+            } catch (Throwable t) {
+                Log.printStackTrace(TAG, t);
+            }
+            if (raf != null) {
+                try {
+                    raf.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            try {
+                Thread.sleep(30);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    public static File getAntKitchenTaskListMapFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "AntKitchenTask.json");
     }
 }

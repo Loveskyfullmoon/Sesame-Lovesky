@@ -18,6 +18,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -860,22 +864,61 @@ fun ConfigTab(activity: MiuixMainActivity) {
     )
 
     SmallTitle(text = "配置管理")
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
     CardColumn {
         items.forEach { (userId, title, summary) ->
-            ArrowPreference(
-                title = title,
-                summary = summary,
-                onClick = {
-                    if (userId == "global") {
-                        AppConfig.setGlobalConfigMode("global", true)
-                        AppConfig.save()
+            var drag by remember(userId) { mutableStateOf(0f) }
+            val rowModifier = if (userId != null && userId != "global") {
+                Modifier.draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        drag += delta
+                        if (drag < -120f) {
+                            deleteTarget = userId
+                            drag = 0f
+                        }
                     }
-                    val intent = Intent(context, MiuixSettingsActivity::class.java)
-                    if (userId != null) intent.putExtra("userId", userId)
-                    context.startActivity(intent)
-                }
-            )
+                )
+            } else Modifier
+            Box(rowModifier) {
+                ArrowPreference(
+                    title = title,
+                    summary = summary,
+                    onClick = {
+                        if (userId == "global") {
+                            AppConfig.setGlobalConfigMode("global", true)
+                            AppConfig.save()
+                        }
+                        val intent = Intent(context, MiuixSettingsActivity::class.java)
+                        if (userId != null) intent.putExtra("userId", userId)
+                        context.startActivity(intent)
+                    }
+                )
+            }
         }
+    }
+    if (deleteTarget != null) {
+        val target = deleteTarget!!
+        android.app.AlertDialog.Builder(context)
+            .setTitle("删除账号")
+            .setMessage("删除该账号的配置、状态和备份？\n\n账号：$target\n\n请先强制停止支付宝；删除后下次登录会重新出现，并从默认配置开始。")
+            .setPositiveButton("删除") { _, _ ->
+                try {
+                    if (FileUtil.isHostRunning()) {
+                        ToastUtil.show(context, "请先强制停止支付宝再删除")
+                    } else if (FileUtil.deleteAccount(target)) {
+                        ToastUtil.show(context, "已删除账号配置")
+                        deleteTarget = null
+                        activity.recreate()
+                    } else {
+                        ToastUtil.show(context, "删除失败")
+                    }
+                } catch (t: Throwable) {
+                    ToastUtil.show(context, "删除失败：" + t.message)
+                }
+            }
+            .setNegativeButton("取消") { _, _ -> deleteTarget = null }
+            .show()
     }
     Spacer(Modifier.height(16.dp))
 

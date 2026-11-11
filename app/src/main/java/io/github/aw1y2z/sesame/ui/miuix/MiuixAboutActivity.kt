@@ -135,14 +135,14 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.3 更新说明")
+        .setTitle("1.5.4 更新说明")
         .setMessage(
-            "1. 好友统计日收改为烟尊版口径\n" +
-                    "2. 好友统计周收/总收改为芝麻粒-M 口径\n" +
-                    "3. 修复好友统计只显示 0 的问题\n" +
-                    "4. 总收 = 历史周累计 + 本周收取\n" +
-                    "5. 跨周自动结算，跨天自动清零日收\n" +
-                    "6. 保留小程序抓包、跨区域动物伙伴等 1.5.2 功能"
+            "1. 新增庄园小鸡大厨：厨房任务申报/领奖、自动做美食\n" +
+                    "2. 优化用美食喂鸡：未配置食谱当天不反复发送\n" +
+                    "3. 配置页账号左滑删除配置/状态/备份\n" +
+                    "4. 删除账号需先强制停止支付宝\n" +
+                    "5. 好友统计日/周/总收修复保留\n" +
+                    "6. 小程序抓包、跨区域动物伙伴等 1.5.2/1.5.3 功能保留"
         )
         .setPositiveButton("知道了", null)
         .show()
