@@ -149,13 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.9 更新说明")
+        .setTitle("1.5.10 更新说明")
         .setMessage(
-            "1. 好友清理新增日均收取过低阈值\n" +
-                    "2. 待删除名单长按可加入白名单或跳转好友统计\n" +
-                    "3. 日志分类保持模块开关，其他记录移到最后\n" +
-                    "4. 保留 1.5.8 的仪表盘/抓包/无纸阅读修复\n" +
-                    "5. 版本号 1.5.9 / 2026111207"
+            "1. 分类日志按模块严格分流：森林/庄园/好友/保护/物种/海洋等互不混写\n" +
+                    "2. 总记录最上面，记录所有日志\n" +
+                    "3. 其他记录移到分类记录最下面\n" +
+                    "4. 各模块日志开关保留\n" +
+                    "5. 版本号 1.5.10 / 2026111208"
         )
         .setPositiveButton("知道了", null)
         .show()

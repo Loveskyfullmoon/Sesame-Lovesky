@@ -274,6 +274,39 @@ public class Log {
         writeExtraFiles(s);
     }
 
+    /** 分类结果按当前模块 tag 分流：森林只留 FOREST，物种/海洋等写各自 module-* 文件。 */
+    private static void writeTaggedLog(String s, String categoryTag, boolean categoryEnabled, Logger categoryLogger) {
+        try {
+            String msg = withUser(s);
+            String tag = MODULE_TAG.get();
+            boolean routed = false;
+            if (!StringUtil.isEmpty(tag) && !tag.equals(categoryTag)) {
+                boolean enabled;
+                try {
+                    enabled = io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.isModuleLogEnabled(tag);
+                } catch (Throwable t) {
+                    enabled = true;
+                }
+                if (enabled) {
+                    Logger moduleLogger = moduleLoggerOf(tag);
+                    if (moduleLogger != null) {
+                        moduleLogger.i(msg);
+                        routed = true;
+                    }
+                } else {
+                    routed = true; // 该模块开关关闭：不落分类文件
+                }
+            }
+            if (!routed && categoryEnabled) {
+                categoryLogger.i(msg);
+            }
+            if (io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.isModuleLogEnabled("TOTAL")) {
+                totalLogger.i(msg);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 本线程在「代际作废」期间被静音的错误日志条数 */
     private static final ThreadLocal<Integer> staleLogDropped = ThreadLocal.withInitial(() -> 0);
 
@@ -372,7 +405,7 @@ public class Log {
 
     public static void forest(String s) {
         countModuleLog();
-        writeModuleLog(s, io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableForestLog(), forestLogger);
+        writeTaggedLog(s, "FOREST", io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableForestLog(), forestLogger);
     }
 
     public static void goldenBeans(String s) {
@@ -382,12 +415,12 @@ public class Log {
 
     public static void farm(String s) {
         countModuleLog();
-        writeModuleLog(s, io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableFarmLog(), farmLogger);
+        writeTaggedLog(s, "FARM", io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableFarmLog(), farmLogger);
     }
 
     public static void other(String s) {
         countModuleLog();
-        writeModuleLog(s, io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableOtherLog(), otherLogger);
+        writeTaggedLog(s, "OTHER", io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableOtherLog(), otherLogger);
     }
 
     /**
