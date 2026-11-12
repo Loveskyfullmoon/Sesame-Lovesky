@@ -1,6 +1,9 @@
 package io.github.aw1y2z.sesame.ui.miuix
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aw1y2z.sesame.entity.FriendCleanupPending
+import io.github.aw1y2z.sesame.model.task.friend.FriendCleanupModel
+import io.github.aw1y2z.sesame.util.ToastUtil
 import io.github.aw1y2z.sesame.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,9 +53,11 @@ class MiuixFriendCleanupActivity : MiuixBaseActivity() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FriendCleanupScreen(activity: MiuixFriendCleanupActivity) {
     var pending by remember { mutableStateOf<List<FriendCleanupPending>?>(null) }
+    var menuTarget by remember { mutableStateOf<FriendCleanupPending?>(null) }
     LaunchedEffect(Unit) {
         pending = withContext(Dispatchers.IO) {
             try {
@@ -95,6 +102,10 @@ fun FriendCleanupScreen(activity: MiuixFriendCleanupActivity) {
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(MiuixTheme.colorScheme.surfaceContainer)
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { menuTarget = item }
+                                )
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -124,6 +135,29 @@ fun FriendCleanupScreen(activity: MiuixFriendCleanupActivity) {
                             }
                         }
                     }
+                }
+                menuTarget?.let { target ->
+                    android.app.AlertDialog.Builder(activity)
+                        .setTitle(target.name)
+                        .setItems(arrayOf("加入白名单", "转至好友统计")) { _, which ->
+                            if (which == 0) {
+                                if (FriendCleanupModel.addWhiteList(target.userId)) {
+                                    FriendCleanupPending.remove(target.userId)
+                                    ToastUtil.show(activity, "已加入白名单并从待删除名单移除")
+                                    pending = FriendCleanupPending.getList()
+                                } else {
+                                    ToastUtil.show(activity, "加入白名单失败")
+                                }
+                            } else {
+                                activity.startActivity(
+                                    Intent(activity, MiuixFriendStatsActivity::class.java)
+                                        .putExtra("focusUserId", target.userId)
+                                )
+                            }
+                            menuTarget = null
+                        }
+                        .setNegativeButton("取消") { _, _ -> menuTarget = null }
+                        .show()
                 }
             }
         }

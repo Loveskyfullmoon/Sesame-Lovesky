@@ -149,16 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.8 更新说明")
+        .setTitle("1.5.9 更新说明")
         .setMessage(
-            "1. 删除数据统计中重复的组队合种今日统计\n" +
-                    "2. 首页组队信息改为森林任务后按需切换组队模式获取\n" +
-                    "3. 关于页内容支持滚动\n" +
-                    "4. 补齐种花、青春特权、其他任务等 Xu 模块\n" +
-                    "5. 其他记录移到运动记录下方\n" +
-                    "6. 抓包记录限制 256MB，超出滚动覆盖\n" +
-                    "7. 保留 1.5.7 的好友统计/仪表盘/无纸阅读修复\n" +
-                    "8. 版本号 1.5.8 / 2026111206"
+            "1. 好友清理新增日均收取过低阈值\n" +
+                    "2. 待删除名单长按可加入白名单或跳转好友统计\n" +
+                    "3. 日志分类保持模块开关，其他记录移到最后\n" +
+                    "4. 保留 1.5.8 的仪表盘/抓包/无纸阅读修复\n" +
+                    "5. 版本号 1.5.9 / 2026111207"
         )
         .setPositiveButton("知道了", null)
         .show()

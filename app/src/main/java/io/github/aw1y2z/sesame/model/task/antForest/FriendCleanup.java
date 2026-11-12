@@ -64,6 +64,7 @@ public final class FriendCleanup {
     public static void run(boolean dryRun,
                            boolean shieldEnable, int shieldHours,
                            boolean weekEnable, int weekEnergy,
+                           boolean avgEnable, int avgEnergy,
                            boolean totalEnable, int totalEnergy,
                            Set<String> whiteList, int maxPerDay, int keepMin,
                            int retryIntervalMin, int retryCount,
@@ -89,7 +90,7 @@ public final class FriendCleanup {
                     && (!hasDailyDry || lastDailyDry != dryRun);
             boolean dryChangedWeek = state.has(STATE_LAST_WEEK)
                     && (!hasWeekDry || lastWeekDry != dryRun);
-            boolean dailyDue = (shieldEnable || totalEnable)
+            boolean dailyDue = (shieldEnable || avgEnable || totalEnable)
                     && (force || dryChangedDaily || !today.equals(state.optString(STATE_LAST_DAILY, "")));
             boolean weekDue = weekEnable && TimeUtil.isWeekend()
                     && (force || dryChangedWeek || !weekKey.equals(state.optString(STATE_LAST_WEEK, "")));
@@ -132,7 +133,7 @@ public final class FriendCleanup {
             boolean weekDataReliable = FriendWatch.hasWeekData();
 
             Log.record("好友清理🧹开始扫描：好友" + friends.size() + "人"
-                    + (dailyDue ? "，保护罩/总能量" : "")
+                    + (dailyDue ? "，保护罩/日均收取/总能量" : "")
                     + (weekDue ? "，周偷取" : "")
                     + (dryRun ? "（预演，不删除）" : ""));
 
@@ -177,6 +178,18 @@ public final class FriendCleanup {
                         && watch.getTotalEnergy() < totalEnergy) {
                     candidate.totalEnergy = watch.getTotalEnergy();
                     candidate.reasons.add("总能量" + watch.getTotalEnergy() + "g<" + totalEnergy + "g");
+                }
+
+                // 日均收取：总收 / (今天 - 开始统计日)，统计未满 7 天不检查
+                if (dailyDue && avgEnable && watch != null) {
+                    int days = (int) trackedDays(watch.getStartTimeMillis());
+                    if (days >= 7) {
+                        int avg = watch.getAllGet() / days;
+                        if (avg < avgEnergy) {
+                            candidate.reasons.add("日均收取" + avg + "g<" + avgEnergy
+                                    + "g(总收" + watch.getAllGet() + "g/" + days + "天)");
+                        }
+                    }
                 }
 
                 if (weekDue && weekEnable && weekDataReliable && watch != null

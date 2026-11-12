@@ -44,6 +44,8 @@ public class FriendCleanupModel extends ModelTask {
     private IntegerModelField shieldHours;
     private BooleanModelField weekEnable;
     private IntegerModelField weekEnergy;
+    private BooleanModelField avgEnable;
+    private IntegerModelField avgEnergy;
     private BooleanModelField totalEnable;
     private IntegerModelField totalEnergy;
     private SelectModelField whiteList;
@@ -73,6 +75,8 @@ public class FriendCleanupModel extends ModelTask {
         modelFields.addField(shieldHours = new IntegerModelField("shieldHours", "保护罩剩余超过(小时)", 24, 1, 168).setDependsOn("shieldEnable"));
         modelFields.addField(weekEnable = new BooleanModelField("weekEnable", "周末周偷取过低", false));
         modelFields.addField(weekEnergy = new IntegerModelField("weekEnergy", "周偷取少于(g)", 10, 0, 100000).setDependsOn("weekEnable"));
+        modelFields.addField(avgEnable = new BooleanModelField("avgEnable", "日均收取过低", false));
+        modelFields.addField(avgEnergy = new IntegerModelField("avgEnergy", "日均收取少于(g)", 5, 0, 100000).setDependsOn("avgEnable"));
         modelFields.addField(totalEnable = new BooleanModelField("totalEnable", "好友总能量过低", false));
         modelFields.addField(totalEnergy = new IntegerModelField("totalEnergy", "好友总能量少于(g)", 1000, 0, 10000000).setDependsOn("totalEnable"));
         modelFields.addField(whiteList = new SelectModelField("whiteList", "白名单", new LinkedHashSet<>(), AlipayUser::getList));
@@ -129,6 +133,8 @@ public class FriendCleanupModel extends ModelTask {
                     shieldHours.getValue(),
                     weekEnable.getValue() && collectEnabled,
                     weekEnergy.getValue(),
+                    avgEnable.getValue(),
+                    avgEnergy.getValue(),
                     totalEnable.getValue(),
                     totalEnergy.getValue(),
                     whiteList.getValue(),
@@ -167,6 +173,27 @@ public class FriendCleanupModel extends ModelTask {
         if (forest.isRunning()) {
             Log.record("好友清理⚠️等待森林超时，按当前统计继续");
         }
+    }
+
+    /** 待删除名单长按「加入白名单」：写入好友清理白名单并落盘 */
+    public static boolean addWhiteList(String userId) {
+        try {
+            if (userId == null || userId.isEmpty()) {
+                return false;
+            }
+            ModelFields fields = ConfigV2.INSTANCE.getModelFieldsMap().get("FriendCleanupModel");
+            if (fields == null) {
+                return false;
+            }
+            Object field = fields.get("whiteList");
+            if (field instanceof SelectModelField) {
+                ((SelectModelField) field).add(userId, 0);
+                return ConfigV2.save(UserIdMap.getCurrentUid(), false);
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "addWhiteList err:", t);
+        }
+        return false;
     }
 
     private void openPendingList() {

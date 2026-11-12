@@ -68,7 +68,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
     // 才出来（好友多时白屏 1s+）。null 表示还没读完，列表区据此显示"加载中"。
     var friends by remember { mutableStateOf<List<FriendWatch>?>(null) }
     var pendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(activity.intent.getStringExtra("focusUserId") ?: "") }
     val context = LocalContext.current
     var selectedScope by remember { mutableStateOf("__current__") }
     var accountOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
