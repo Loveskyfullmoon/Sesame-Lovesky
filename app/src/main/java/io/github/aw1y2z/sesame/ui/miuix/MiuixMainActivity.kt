@@ -524,8 +524,8 @@ private fun DashboardCards(activity: MiuixMainActivity) {
     }
     StatusRow("PK 榜", if (dash.hasPk()) dash.pkRankName + " LV" + dash.pkLevel + " 第" + dash.pkRank + "名" else "待获取")
     StatusRow("1v1 挑战", if (dash.hasPvp()) dash.pvpSelfName + " " + dash.pvpSelfEnergy + "g VS " + dash.pvpRivalName + " " + dash.pvpRivalEnergy + "g" else "待获取")
+    StatusRow("组队合种", if (dash.hasTeam()) "今日 " + dash.teamTodayWater + "g / 队伍 " + (if (dash.teamTotalWater >= 0) dash.teamTotalWater.toString() + "g" else "—") + " / " + dash.teamTreeCount + "棵" else "待获取")
     StatusRow("芭芭农场", if (dash.hasFarm()) dash.farmSeed + " " + dash.farmStage else "待获取")
-    StatusRow("保护罩好友", if (dash.shieldFriends.isEmpty()) "待获取" else dash.shieldFriends.size.toString() + " 人")
 }
 
 @Composable

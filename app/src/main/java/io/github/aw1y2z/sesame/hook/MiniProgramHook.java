@@ -1,7 +1,6 @@
 package io.github.aw1y2z.sesame.hook;
 
 import io.github.aw1y2z.sesame.data.AppConfig;
-import io.github.aw1y2z.sesame.model.task.antGame.GameCaptureExtractor;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.XHelpers;
 import io.github.aw1y2z.sesame.util.compat.XC_MethodHook;
@@ -26,11 +25,15 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 小程序网络抓包（游戏等小程序数据），移植自上游 1.8.9.1。
+ * 小程序网络抓包（游戏等小程序数据），移植自上游 1.8.9.1；Sure-Xu 对齐自 Sesame-M v1.4.5。
  *
  * <p>小程序插件 dex 中的网络类延迟加载，故同时 hook 直接类与 {@code ClassLoader.loadClass}。
- * 只读记录，不修改请求参数与响应内容；开关沿用日志页的「抓包记录」({@code AppConfig.enableDebugLog})，
- * 与 RPC 抓包共用同一开关，可随开关即时装卸。
+ * 只读记录，不修改请求参数与响应内容。
+ *
+ * <p>开关口径（v3.5.7 统一）：<b>本类不再自行判定开关</b>，安装与否由 {@code ApplicationHook}
+ * 的抓包总开关（「开启抓包(基于新接口)」/「抓包记录」）决定，记录是否写出由 {@code Log.debug}
+ * 按「抓包记录」统一门控。原先 {@code install()} 里另有一道 {@code miniDebugEnabled()} 早退，
+ * 与上层判据不同源，会出现「上层判定通过、本类静默 return」——小程序抓包整条链路装不上。
  */
 public final class MiniProgramHook {
 
@@ -42,6 +45,10 @@ public final class MiniProgramHook {
     private static final String ASYNC_REQUEST_HANDLER_CLASS =
             "com.alipay.android.phone.wallet.aompnetwork.request.AsyncRequestHandler";
 
+    /** 上述两个定点类所在包：类名别名兜底时用于限定匹配范围，避免误挂无关同名类 */
+    private static final String MINI_RESP_PACKAGE_PREFIX = "com.alipay.android.phone.event.ariver.network.";
+    private static final String MINI_ASYNC_PACKAGE_PREFIX = "com.alipay.android.phone.wallet.aompnetwork.request.";
+
     /** 单条日志最大长度，防止走子记录等超长内容刷爆日志 */
     private static final int MAX_LOG_LEN = 20000;
 
@@ -51,10 +58,12 @@ public final class MiniProgramHook {
             "alicdn.com", "tbcdn.cn", "alipayobjects.com", "gtimg.cn"
     };
 
-    /** 静态资源后缀（按 ? 之前的路径判断）：命中即不记录 */
+    /** 静态资源后缀（按 ? 之前的路径判断）：命中即不记录。
+     *  <p>注意：{@code .json} 已移出本黑名单——小程序业务接口大量以 {@code .json} 结尾
+     *  （如 {@code .../gameInfo.json}），把它当静态资源过滤掉是「抓不到游戏接口」的主因之一。 */
     private static final String[] MINI_STATIC_SUFFIX = {
             ".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico",
-            ".svg", ".woff", ".woff2", ".ttf", ".html", ".htm", ".mp4", ".mp3", ".json",
+            ".svg", ".woff", ".woff2", ".ttf", ".html", ".htm", ".mp4", ".mp3",
             // 游戏引擎资源：Unity/白鹭的 AssetBundle、贴图清单、骨骼动画等，实测占抓包量 90%+
             ".txt", ".ab", ".dat", ".bin", ".bytes", ".atlas", ".skel", ".plist", ".prefab", ".asset"
     };
@@ -83,35 +92,29 @@ public final class MiniProgramHook {
     private static volatile ClassLoader sClassLoader = null;
     private static volatile String sProcessName = "";
 
+    /** ClassLoader.loadClass 延迟监听是否已安装（install 会被反复调用，全局热路径 hook 不得叠加） */
+    private static volatile boolean sDeferredHooked = false;
+
     /** 已安装的 unhook 句柄，便于「抓包记录」关闭时卸载 */
     private static final List<XC_MethodHook.Unhook> sUnhooks =
             Collections.synchronizedList(new ArrayList<XC_MethodHook.Unhook>());
 
-    /** 是否已经因为抓包监控/调试日志安装过 hook，用于只在状态切换时打日志 */
-    private static volatile boolean sCaptureHookActive = false;
-    /** 本次安装是否来自游戏抓包监控（调试日志也会安装 hook，但不应打印监控开始/停止） */
-    private static volatile boolean sGameCaptureActive = false;
-
     /**
      * 安装小程序抓包 hook。由 {@code ApplicationHook} 在宿主进程 attach 后调用。
-     * 开关沿用日志页的「抓包记录」，未开启时直接返回。
+     * <p>此处不判定开关：安装与否由 {@code ApplicationHook} 的抓包总开关决定，记录可见性由
+     * {@code Log.debug} 决定。原先这里另有一道 {@code miniDebugEnabled()} 早退，与上层判据不同源
+     * （上层含「开启抓包(基于新接口)」、这里只看「抓包记录」），会造成「上层通过、这里静默 return」。
      */
     public static synchronized void install(ClassLoader classLoader, String processName) {
         sClassLoader = classLoader;
         sProcessName = processName == null ? "" : processName;
-        if (!captureEnabled()) {
-            return;
-        }
-        tryHookMiniNetworkClass(MINI_RESP_CLASS);
-        tryHookMiniNetworkClass(ASYNC_REQUEST_HANDLER_CLASS);
+        boolean respHooked = tryHookMiniNetworkClass(MINI_RESP_CLASS);
+        boolean asyncHooked = tryHookMiniNetworkClass(ASYNC_REQUEST_HANDLER_CLASS);
         installDeferredNetworkHook();
-        if (!sCaptureHookActive) {
-            sCaptureHookActive = true;
-            sGameCaptureActive = Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive());
-            if (sGameCaptureActive) {
-                Log.record("游戏抓包监控▶️已开始，请在支付宝里手动操作游戏");
-            }
-        }
+        // 两个定点类此时通常尚未加载（respHooked=false 属正常），真正安装发生在 loadClass 回调里；
+        // 这行用于区分「没装上」与「装上后被过滤」，排查抓包缺失先看它
+        Log.debug("小程序抓包hook装配: onHandleResponse=" + respHooked
+                + " processAsyncRequest=" + asyncHooked + " 进程=" + sProcessName);
     }
 
     /** 卸载已安装的 hook；「抓包记录」关闭时调用 */
@@ -126,27 +129,27 @@ public final class MiniProgramHook {
             sUnhooks.clear();
         }
         deferredHookedClasses.clear();
-        if (sCaptureHookActive) {
-            sCaptureHookActive = false;
-            if (sGameCaptureActive) {
-                sGameCaptureActive = false;
-                Log.record("游戏抓包监控⏹已停止");
-            }
-        }
+        sDeferredHooked = false;
     }
 
-    private static void tryHookMiniNetworkClass(String className) {
+    private static boolean tryHookMiniNetworkClass(String className) {
         if (deferredHookedClasses.contains(className)) {
-            return;
+            return true;
+        }
+        if (sClassLoader == null) {
+            // 本地 XHelpers.findClassIfExists 内部是 loader.loadClass，传 null 必 NPE 且会被吞掉
+            return false;
         }
         try {
             Class<?> clazz = XHelpers.findClassIfExists(className, sClassLoader);
             if (clazz != null) {
                 hookMiniNetworkClass(clazz);
+                return deferredHookedClasses.contains(className);
             }
         } catch (Throwable ignored) {
             // 类尚未加载，交给 loadClass 延迟监听
         }
+        return false;
     }
 
     /** 请求暂存：域名白名单过滤后按精确 URL 保存，等待 onHandleResponse 配对（只读，不修改原请求） */
@@ -169,18 +172,11 @@ public final class MiniProgramHook {
             body = clip(deepPrettyJson(body));
         }
         // timestamp+sign 使每次请求的完整 URL 唯一，天然可作为请求/响应配对键
-        String methodLine = "MINI " + (method == null || method.length() == 0 ? "?" : method) + " " + url;
-        String[] prev = pendingMiniRequests.put(url, new String[]{
+        pendingMiniRequests.put(url, new String[]{
                 String.valueOf(System.currentTimeMillis()),
-                methodLine,
+                "MINI " + (method == null || method.length() == 0 ? "?" : method) + " " + url,
                 body
         });
-        if (prev != null) {
-            Log.capture("无响应(被同URL新请求覆盖)\n时间: " + prev[0] + "\n方法: " + prev[1]
-                    + "\n参数: " + prev[2] + "\n");
-        }
-        Log.capture("请求\n时间: " + System.currentTimeMillis() + "\n方法: " + methodLine
-                + "\n参数: " + body + "\n");
     }
 
     /** 记录小程序响应：与暂存请求按 URL 配对，按 时间/方法/参数/数据 单条输出，只保留游戏业务接口 */
@@ -208,7 +204,7 @@ public final class MiniProgramHook {
             methodLine = "MINI ? " + url;
             params = "";
         }
-        Log.capture("响应\n时间: " + time + "\n方法: " + methodLine + "\n参数: " + params + "\n数据: " + body + "\n");
+        Log.debug("记录\n时间: " + time + "\n方法: " + methodLine + "\n参数: " + params + "\n数据: " + body + "\n");
     }
 
     /**
@@ -231,12 +227,47 @@ public final class MiniProgramHook {
     }
 
     /**
+     * 响应侧兜底补装：HttpRequestResponseTrigger 只有 onHandleResponse 一条入口，没有第二条路。
+     * 用请求线程真实的插件 ClassLoader 加载（注入进程自定义 loader 可能找不到插件类），
+     * 命中后交给 {@link #hookMiniNetworkClass} 统一去重安装。
+     */
+    private static void ensureRespHook(ClassLoader loader) {
+        if (deferredHookedClasses.contains(MINI_RESP_CLASS)) {
+            return;
+        }
+        ClassLoader target = loader != null ? loader : sClassLoader;
+        if (target == null) {
+            return;
+        }
+        try {
+            Class<?> clazz = Class.forName(MINI_RESP_CLASS, false, target);
+            if (clazz != null) {
+                hookMiniNetworkClass(clazz);
+            }
+        } catch (Throwable ignored) {
+            // 类尚未加载：loadClass 监听命中后会安装，这里不打日志避免噪音
+        }
+    }
+
+    /** 取参数对象自身的 ClassLoader：小程序插件类由插件 dex 的 loader 加载，优先用它。 */
+    private static ClassLoader resolveClassLoader(Object[] args) {
+        for (Object arg : args) {
+            if (arg != null && arg.getClass().getClassLoader() != null) {
+                return arg.getClass().getClassLoader();
+            }
+        }
+        return sClassLoader;
+    }
+
+    /**
      * 定点 hook 真实请求入口（由响应调用栈与方法清单确认）：
      * AsyncRequestHandler.processAsyncRequest(ApiContext,App,Page,RequestModel,ParamsModel,...,String,...)
      * paramsJson 在到达此处前已被拆进 RequestModel/ParamsModel 的字段，故递归收集模型中的字符串。
      */
     private static void installAsyncRequestHookOnClass(Class<?> clazz) {
-        hookAllMethodsByName(clazz, "processAsyncRequest", new XC_MethodHook() {
+        // processAsyncRequest 可能声明在父类上（或存在多个重载）：本类没挂到就沿继承链向上补一层，
+        // 否则会出现「类装上了、方法 0 个」的静默失效
+        XC_MethodHook requestHook = new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam p) {
                 try {
@@ -244,15 +275,31 @@ public final class MiniProgramHook {
                 } catch (Throwable ignored) {
                 }
             }
-        });
-        if (miniDebugEnabled()) {
-            Log.debug("小程序抓包hook已安装: AsyncRequestHandler.processAsyncRequest 进程=" + sProcessName);
+        };
+        int hooked = hookAllMethodsByName(clazz, "processAsyncRequest", requestHook);
+        Class<?> parent = clazz.getSuperclass();
+        while (hooked == 0 && parent != null && parent != Object.class) {
+            hooked += hookAllMethodsByName(parent, "processAsyncRequest", requestHook);
+            parent = parent.getSuperclass();
+        }
+        if (hooked > 0) {
+            Log.debug("小程序抓包hook已安装: " + clazz.getName()
+                    + " processAsyncRequest方法=" + hooked + " 进程=" + sProcessName);
+        } else {
+            Log.debug("小程序抓包hook未命中: " + clazz.getName()
+                    + " 无 processAsyncRequest（需核对支付宝版本）");
         }
     }
 
     /** 从 processAsyncRequest 的模型参数中提取游戏请求（先找完整 paramsJson，再按 url/body 拼装） */
     private static void logRequestFromModels(Object[] args) {
-        if (!captureEnabled() || args == null) {
+        if (args == null) {
+            return;
+        }
+        // 响应侧只有 onHandleResponse 一条入口：一旦 loadClass 监听漏回调，就只记得到参数、记不到响应。
+        // 放在开关判定之前，保证「先跑请求、后开开关」时也能补装
+        ensureRespHook(resolveClassLoader(args));
+        if (!miniDebugEnabled()) {
             return;
         }
         List<String> strings = new ArrayList<>();
@@ -270,9 +317,7 @@ public final class MiniProgramHook {
                     JSONObject jo = new JSONObject(s);
                     String u = jo.optString("url");
                     if (u.length() > 0 && isGameApi(u)) {
-                        String data = jo.optString("data");
-                        pendingMiniRequest(u, jo.optString("method", "GET"), data);
-                        GameCaptureExtractor.learn(java.util.Collections.singletonList(u), data, strings);
+                        pendingMiniRequest(u, jo.optString("method", "GET"), jo.optString("data"));
                         return;
                     }
                 } catch (Throwable ignored) {
@@ -314,7 +359,6 @@ public final class MiniProgramHook {
         for (String url : candidates) {
             pendingMiniRequest(url, method, body);
         }
-        GameCaptureExtractor.learn(new ArrayList<>(candidates), body, strings);
     }
 
     /**
@@ -496,9 +540,18 @@ public final class MiniProgramHook {
 
     /**
      * 监听 ClassLoader.loadClass：小程序插件 dex 中的网络类被加载时动态安装 hook。
-     * 同时 hook ClassLoader 和 BaseDexClassLoader（后者重写了 loadClass）。
+     *
+     * <p>只挂 {@code ClassLoader.loadClass(String)} 一处：子类（含 BaseDexClassLoader）重写的是
+     * {@code loadClass(String, boolean)}，{@code loadClass(String)} 调用一律落到本方法，
+     * 再挂一遍 BaseDexClassLoader 只会对同一批类加载重复回调、白付一次全局热路径开销。
+     * <p>幂等：{@link #install} 会被主进程启动 / 子进程 / reloadConfig 反复调用，本方法不得重复挂载，
+     * 否则每次开启抓包都在全局类加载热路径上再叠一层 hook 且永不回收。
      */
     private static void installDeferredNetworkHook() {
+        if (sDeferredHooked) {
+            return;
+        }
+        sDeferredHooked = true;
         XC_MethodHook loadClassHook = new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
@@ -515,26 +568,23 @@ public final class MiniProgramHook {
             addUnhook(XHelpers.findAndHookMethod(ClassLoader.class, "loadClass", String.class, loadClassHook));
         } catch (Throwable ignored) {
         }
-        try {
-            Class<?> baseDexClassLoader = XHelpers.findClassIfExists("dalvik.system.BaseDexClassLoader", null);
-            if (baseDexClassLoader != null) {
-                addUnhook(XHelpers.findAndHookMethod(baseDexClassLoader, "loadClass", String.class, loadClassHook));
-            }
-        } catch (Throwable ignored) {
-        }
     }
 
     /** 对小程序网络请求/响应类安装定点 hook（只记录，不修改参数和返回值） */
     private static void hookMiniNetworkClass(Class<?> clazz) {
         String name = clazz.getName();
-        if (!MINI_RESP_CLASS.equals(name) && !ASYNC_REQUEST_HANDLER_CLASS.equals(name)) {
+        boolean exact = MINI_RESP_CLASS.equals(name) || ASYNC_REQUEST_HANDLER_CLASS.equals(name);
+        boolean alias = !exact && isMiniNetworkAliasName(name);
+        if (!exact && !alias) {
             return;
         }
         if (!deferredHookedClasses.add(name)) {
             return;
         }
+        boolean asResponse = exact ? MINI_RESP_CLASS.equals(name) : isResponseAliasName(name);
+        Log.debug("小程序抓包hook候选: " + name + (alias ? "(类名别名兜底)" : "") + " 进程=" + sProcessName);
         try {
-            if (MINI_RESP_CLASS.equals(name)) {
+            if (asResponse) {
                 int hooked = hookMethodInHierarchy(clazz, "onHandleResponse", new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam p) {
@@ -544,17 +594,36 @@ public final class MiniProgramHook {
                         }
                     }
                 });
-                if (miniDebugEnabled()) {
+                if (hooked > 0) {
                     Log.debug("小程序抓包hook已安装: " + name + " onHandleResponse方法=" + hooked + " 进程=" + sProcessName);
+                } else {
+                    Log.debug("小程序抓包hook未命中: " + name
+                            + " 类上无 onHandleResponse（响应侧唯一入口，需核对支付宝版本）");
                 }
             } else {
                 installAsyncRequestHookOnClass(clazz);
             }
         } catch (Throwable t) {
-            if (miniDebugEnabled()) {
-                Log.debug("小程序抓包hook安装失败: " + name + " " + t.getMessage());
-            }
+            Log.debug("小程序抓包hook安装失败: " + name + " " + t.getMessage());
         }
+    }
+
+    /**
+     * 类名别名兜底：支付宝升级后类名/包路径可能微调（历史上曾整体迁移过一次包路径）。
+     * 只在精确类名未命中时启用，匹配条件是「同包路径 + 同名类尾」，避免误挂无关类。
+     */
+    private static boolean isMiniNetworkAliasName(String name) {
+        if (name == null) {
+            return false;
+        }
+        if (name.startsWith(MINI_RESP_PACKAGE_PREFIX) && name.endsWith("HttpRequestResponseTrigger")) {
+            return true;
+        }
+        return name.startsWith(MINI_ASYNC_PACKAGE_PREFIX) && name.endsWith("AsyncRequestHandler");
+    }
+
+    private static boolean isResponseAliasName(String name) {
+        return name != null && name.endsWith("HttpRequestResponseTrigger");
     }
 
     /**
@@ -588,21 +657,15 @@ public final class MiniProgramHook {
         return count;
     }
 
-    /** 是否记录小程序抓包：抓包记录或游戏自动抓包 */
+    /**
+     * 是否记录小程序抓包：沿用日志页「抓包记录」开关，与 RPC 抓包一致。
+     * <p>走 {@code AppConfig.INSTANCE.getEnableDebugLog()}：内存值优先，为假时按 appConfig.json 时间戳
+     * 惰性重读一次，使开关改动在收不到 reloadConfig 广播的注入子进程（小程序容器 :appbrand*）
+     * 也能即时生效，无需重启小程序或支付宝。
+     */
     private static boolean miniDebugEnabled() {
         try {
-            return AppConfig.INSTANCE.getEnableDebugLog()
-                    || Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture());
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    /** 是否需要安装小程序网络 hook：抓包记录或游戏自动抓包 */
-    private static boolean captureEnabled() {
-        try {
-            return AppConfig.INSTANCE.getEnableDebugLog()
-                    || Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture());
+            return AppConfig.INSTANCE.getEnableDebugLog();
         } catch (Throwable ignored) {
             return false;
         }

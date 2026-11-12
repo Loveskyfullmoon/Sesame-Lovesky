@@ -158,7 +158,6 @@ public final class MtopSender {
             }
             if (templateBuilder == null) {
                 templateBuilder = builder;
-                Log.debug("[" + TAG + "] 已捕获宿主模板 MtopBuilder: " + builder.getClass().getName());
             }
             if (StringUtil.isEmpty(ttid)) {
                 Object v = tryInvoke(builder, "getTtid");

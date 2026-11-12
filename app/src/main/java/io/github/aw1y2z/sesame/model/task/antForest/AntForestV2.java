@@ -469,6 +469,9 @@ public class AntForestV2 extends ModelTask {
             // 组队优先：目标状态是组队；关闭时目标状态是个人。
             // 已经是目标状态就不切换，任务结束后也保持该状态，直到用户主动改开关。
             JSONObject modeHome = queryTeamHomePage();
+            // 首页仪表盘：不依赖组队浇水/PK 功能开关，每轮都写一条 info（数据复用已查响应）
+            logPkDashboardInfo();
+            logTeamDashboard(modeHome);
             if (teamPriority.getValue()) {
                 if (modeHome == null || !isTeam(modeHome)) {
                     if (updateUserConfiginTeam(true)) {
@@ -1081,6 +1084,20 @@ public class AntForestV2 extends ModelTask {
             }
             JSONObject myself = pkJo.optJSONObject("myself");
             if (myself == null) {
+                // 新版接口不再下发 myself，改从 friendRanking 里找当前账号
+                JSONArray ranking = pkJo.optJSONArray("friendRanking");
+                String uid = UserIdMap.getCurrentUid();
+                if (ranking != null && !StringUtil.isEmpty(uid)) {
+                    for (int i = 0; i < ranking.length(); i++) {
+                        JSONObject item = ranking.optJSONObject(i);
+                        if (item != null && uid.equals(item.optString("userId"))) {
+                            myself = item;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (myself == null) {
                 return;
             }
             String levelName = myself.optString("challengeRankLevelName", "");
@@ -1091,6 +1108,29 @@ public class AntForestV2 extends ModelTask {
                 Log.info("森林比赛🆚[" + UserIdMap.getShowName(UserIdMap.getCurrentUid())
                         + "](PK赛)" + levelName + "LV" + level + "第" + rank + "名:" + energy + "g;");
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 首页仪表盘组队数据：复用本轮组队首页响应，不额外请求 */
+    private void logTeamDashboard(JSONObject homeJo) {
+        try {
+            if (homeJo == null || getTeamId(homeJo).isEmpty()) {
+                return;
+            }
+            JSONObject th = homeJo.optJSONObject("teamHomeResult");
+            JSONObject tbi = th == null ? null : th.optJSONObject("teamBaseInfo");
+            JSONObject chm = th == null ? null : th.optJSONObject("combineHandlerVOMap");
+            JSONObject tpr = chm == null ? null : chm.optJSONObject("teamPlantRank");
+            int planted = tbi == null ? 0 : tbi.optInt("treeCountForFlag", 0);
+            int gate = tpr == null ? 0 : tpr.optInt("targetPlantNums", 0);
+            String rankStatus = tpr == null ? "" : tpr.optString("rankRewardStatus", "");
+            int todayUsed = Status.getforestHuntHelpToday(FLAG_TEAM_WATER_DAILY_COUNT);
+            int target = Math.min(Math.max(partnerteamWaterNum.getValue(), 10), 5000);
+            Log.info("组队浇水👥[" + UserIdMap.getShowName(UserIdMap.getCurrentUid())
+                    + "]我的队伍种树" + planted + "颗/前6万名种树" + gate + "颗"
+                    + (rankStatus.isEmpty() ? "" : "(" + rankStatus + ")")
+                    + ";今日已浇" + todayUsed + "g目标" + target + "g;");
         } catch (Throwable ignored) {
         }
     }
@@ -5699,6 +5739,22 @@ public class AntForestV2 extends ModelTask {
             if (teamId.isEmpty()) {
                 Log.record("未获取到组队合种 TeamID");
                 return;
+            }
+
+            // 首页仪表盘数据源：组队合种种树进度/今日浇水（与 YanZun 的 info 行对齐）
+            try {
+                JSONObject th = homeJo.optJSONObject("teamHomeResult");
+                JSONObject tbi = th == null ? null : th.optJSONObject("teamBaseInfo");
+                JSONObject chm = th == null ? null : th.optJSONObject("combineHandlerVOMap");
+                JSONObject tpr = chm == null ? null : chm.optJSONObject("teamPlantRank");
+                int planted = tbi == null ? 0 : tbi.optInt("treeCountForFlag", 0);
+                int gate = tpr == null ? 0 : tpr.optInt("targetPlantNums", 0);
+                String rankStatus = tpr == null ? "" : tpr.optString("rankRewardStatus", "");
+                Log.info("组队浇水👥[" + UserIdMap.getShowName(UserIdMap.getCurrentUid())
+                        + "]我的队伍种树" + planted + "颗/前6万名种树" + gate + "颗"
+                        + (rankStatus.isEmpty() ? "" : "(" + rankStatus + ")")
+                        + ";今日已浇" + todayUsed + "g目标" + userDailyTarget + "g;");
+            } catch (Throwable ignored) {
             }
 
             JSONObject userBaseInfo = homeJo.optJSONObject("userBaseInfo");

@@ -648,6 +648,52 @@ public class FileUtil {
         return getFile(getUserConfigDirectoryFile(uid), "friendWatch.json");
     }
 
+    /** 指定账号的好友统计文件（控制台进程按账号查看时使用） */
+    public static File getFriendWatchFile(String userId) {
+        if (!isSafeUserId(userId)) {
+            return new File(MAIN_DIRECTORY_FILE, "friendWatch.json");
+        }
+        return getFile(getUserConfigDirectoryFile(userId), "friendWatch.json");
+    }
+
+    /**
+     * 推断当前账号 UID。控制台进程（设置页、日志页）拿不到支付宝进程里的
+     * UserIdMap.currentUid，退回配置目录取最近修改的纯数字账号目录。
+     */
+    public static String resolveCurrentUserId() {
+        try {
+            String uid = io.github.aw1y2z.sesame.util.idMap.UserIdMap.getCurrentUid();
+            if (uid != null && !uid.isEmpty()) {
+                return uid;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            File dir = CONFIG_DIRECTORY_FILE;
+            File[] subs = dir == null ? null : dir.listFiles();
+            if (subs != null) {
+                File newest = null;
+                for (File f : subs) {
+                    if (!f.isDirectory()) {
+                        continue;
+                    }
+                    String name = f.getName();
+                    if (name.length() < 8 || !name.matches("\\d+")) {
+                        continue;
+                    }
+                    if (newest == null || f.lastModified() > newest.lastModified()) {
+                        newest = f;
+                    }
+                }
+                if (newest != null) {
+                    return newest.getName();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
     /** 1.2.2 及之前的全局好友统计文件（所有账号混在一起） */
     public static File getLegacyFriendWatchFile() {
         return new File(MAIN_DIRECTORY_FILE, "friendWatch.json");

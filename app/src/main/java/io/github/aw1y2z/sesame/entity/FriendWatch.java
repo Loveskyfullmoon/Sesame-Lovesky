@@ -6,6 +6,7 @@ import org.json.JSONObject;
 import io.github.aw1y2z.sesame.util.*;
 import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -21,6 +22,8 @@ public class FriendWatch extends IdAndName {
     /** 元数据键：本周是否真正执行过收取（用于判断周统计是否可信），不参与好友列表 */
     private static final String META_LAST_COLLECT_WEEK = "__lastCollectWeek";
 
+    /** 本次加载是否解析失败：内存空对象时禁止落盘，否则历史统计会被抹成 {} */
+    private static volatile boolean loadFailed;
     private static JSONObject joFriendWatch;
 
     /** 当前缓存属于哪个账号；账号切换后必须重新加载，否则会串号显示 */
@@ -165,8 +168,9 @@ public class FriendWatch extends IdAndName {
         }
     }
 
-    public static synchronized void save() {        try {
-            if (joFriendWatch == null) {
+    public static synchronized void save() {
+        try {
+            if (loadFailed || joFriendWatch == null) {
                 return;
             }
             FileUtil.write2File(joFriendWatch.toString(), FileUtil.getFriendWatchFile());
@@ -255,11 +259,13 @@ public class FriendWatch extends IdAndName {
                 if (!joSingle.has("startTimeMillis")) {
                     joSingle.put("startTimeMillis", System.currentTimeMillis());
                 }
-                // 芝麻粒-M 周口径：跨周把 weekGet 滚入 allGet 后清零
-                if (weekly) {
+                // 周口径按条目 weekKey 结算：即使全局 __weekKey 被旧版本/跨进程写坏，
+                // 也不会把本周数据反复滚入总收。
+                if (!currentWeek.equals(joSingle.optString("weekKey", ""))) {
                     joSingle.put("allGet",
                             joSingle.optInt("allGet", 0) + joSingle.optInt("weekGet", 0));
                     joSingle.put("weekGet", 0);
+                    joSingle.put("weekKey", currentWeek);
                     joSingle.put("allGetMerged", true);
                 }
                 // 烟尊版日口径：跨天清零
@@ -306,6 +312,10 @@ public class FriendWatch extends IdAndName {
         Iterator<String> ids = jo.keys();
         while (ids.hasNext()) {
             String id = ids.next();
+            if (id.startsWith("__")) {
+                // 元数据键（__weekKey/__lastCollectWeek）不是好友记录，不能被清理掉
+                continue;
+            }
             JSONObject friend = jo.optJSONObject(id);
             if (friend == null || friend.optString("name").trim().isEmpty()) {
                 remove.add(id);
@@ -319,6 +329,7 @@ public class FriendWatch extends IdAndName {
     }
 
     public static synchronized Boolean load() {
+        loadFailed = false;
         try {
             String uid = UserIdMap.getCurrentUid();
             java.io.File file = FileUtil.getFriendWatchFile();
@@ -332,6 +343,25 @@ public class FriendWatch extends IdAndName {
                 joFriendWatch = new JSONObject(strFriendWatch);
             } else {
                 joFriendWatch = new JSONObject();
+            }
+            // 旧文件没有周标记：当前 weekGet 就是本周数据，先认领当前周，
+            // 避免升级后第一次 updateDay 误判跨周把本周清零。
+            if (!joFriendWatch.has("__weekKey")) {
+                joFriendWatch.put("__weekKey", TimeUtil.getWeekKey());
+                FileUtil.write2File(joFriendWatch.toString(), file);
+            }
+            // 旧条目没有逐条 weekKey：当前 weekGet 先认领为本周，避免首次 updateDay 误滚
+            String currentWeek = TimeUtil.getWeekKey();
+            java.util.Iterator<String> weekIds = joFriendWatch.keys();
+            while (weekIds.hasNext()) {
+                String id = weekIds.next();
+                if (id.startsWith("__")) {
+                    continue;
+                }
+                JSONObject f = joFriendWatch.optJSONObject(id);
+                if (f != null && !f.has("weekKey")) {
+                    f.put("weekKey", currentWeek);
+                }
             }
             // 清掉历史脏数据（PK 好友等无名字记录）
             if (pruneNonFriends(joFriendWatch)) {
@@ -364,7 +394,9 @@ public class FriendWatch extends IdAndName {
             return true;
         } catch (JSONException e) {
             Log.printStackTrace(e);
+            loadFailed = true;
             joFriendWatch = new JSONObject();
+            Log.record("好友统计解析失败，本次使用空统计（不写盘，原文件保留）");
         }
         return false;
     }
@@ -438,7 +470,110 @@ public class FriendWatch extends IdAndName {
         return weekDataCurrent;
     }
 
+    /** 读取指定账号的好友统计（不依赖当前注入账号，供“按账号查看”使用） */
+    public static List<FriendWatch> getListForUid(String uid) {
+        ArrayList<FriendWatch> list = new ArrayList<>();
+        if (StringUtil.isEmpty(uid)) {
+            return list;
+        }
+        File file = FileUtil.getFriendWatchFile(uid);
+        String text = FileUtil.readFromFile(file);
+        if (StringUtil.isEmpty(text)) {
+            return list;
+        }
+        try {
+            JSONObject jo = new JSONObject(text);
+            String today = TimeUtil.getDateStr();
+            String month = today.length() >= 7 ? today.substring(0, 7) : today;
+            Iterator<String> ids = jo.keys();
+            while (ids.hasNext()) {
+                String id = ids.next();
+                if (id.startsWith("__")) {
+                    continue;
+                }
+                JSONObject friend = jo.optJSONObject(id);
+                if (friend == null) {
+                    continue;
+                }
+                String name = friend.optString("name");
+                if (StringUtil.isEmpty(name)) {
+                    name = UserIdMap.getShowName(id);
+                }
+                FriendWatch fw = new FriendWatch(id, name);
+                fw.startTime = friend.optString("startTime", "无");
+                fw.startTimeMillis = friend.optLong("startTimeMillis", 0);
+                int week = friend.optInt("weekGet", 0);
+                int all = friend.optInt("allGet", 0);
+                if (!friend.optBoolean("allGetMerged", false)) {
+                    all = Math.max(0, all - week);
+                }
+                int day = today.equals(friend.optString("dayKey", "")) ? friend.optInt("dayGet", 0) : 0;
+                // 旧版 bug 把本周数据滚进了 allGet：周收小于今天日收时，
+                // 把今天这部分补回周收，并从 allGet 扣掉，避免总收/周收错位。
+                if (day > week) {
+                    all = Math.max(0, all - (day - week));
+                    week = day;
+                }
+                fw.weekGet = week;
+                fw.allGet = all + week;
+                fw.dayGet = today.equals(friend.optString("dayKey", "")) ? friend.optInt("dayGet", 0) : 0;
+                fw.monthGet = month.equals(friend.optString("monthKey", "")) ? friend.optInt("monthGet", 0) : 0;
+                fw.wateredCount = friend.optInt("wateredCount", 0);
+                fw.wateringCount = friend.optInt("wateringCount", 0);
+                fw.totalEnergy = friend.optInt("totalEnergy", -1);
+                list.add(fw);
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "FriendWatch getListForUid: ", t);
+        }
+        return list;
+    }
+
+    /** 所有账号好友合并：同一好友各账号的日/周/总/月/浇水次数相加 */
+    public static List<FriendWatch> getAllAccountsList() {
+        java.util.LinkedHashMap<String, FriendWatch> merged = new java.util.LinkedHashMap<>();
+        File[] dirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles();
+        if (dirs == null) {
+            return new ArrayList<>();
+        }
+        for (File dir : dirs) {
+            if (dir == null || !dir.isDirectory()) {
+                continue;
+            }
+            for (FriendWatch fw : getListForUid(dir.getName())) {
+                FriendWatch old = merged.get(fw.id);
+                if (old == null) {
+                    merged.put(fw.id, fw);
+                    continue;
+                }
+                old.dayGet += fw.dayGet;
+                old.weekGet += fw.weekGet;
+                old.monthGet += fw.monthGet;
+                old.allGet += fw.allGet;
+                old.wateredCount += fw.wateredCount;
+                old.wateringCount += fw.wateringCount;
+                if (fw.totalEnergy > old.totalEnergy) {
+                    old.totalEnergy = fw.totalEnergy;
+                }
+                if (fw.startTimeMillis > 0 && (old.startTimeMillis == 0 || fw.startTimeMillis < old.startTimeMillis)) {
+                    old.startTimeMillis = fw.startTimeMillis;
+                    old.startTime = fw.startTime;
+                }
+                if (StringUtil.isEmpty(old.name)) {
+                    old.name = fw.name;
+                }
+            }
+        }
+        return new ArrayList<>(merged.values());
+    }
+
     public static List<FriendWatch> getList() {
+        // 控制台/设置页进程没有注入进程的 currentUid，先按配置目录推断，
+        // 否则会去读 1.2.2 遗留的全局 friendWatch.json（日/周全 0）。
+        String resolvedUid = FileUtil.resolveCurrentUserId();
+        if (!StringUtil.isEmpty(resolvedUid)) {
+            return getListForUid(resolvedUid);
+        }
         ArrayList<FriendWatch> list = new ArrayList<>();
         String strFriendWatch = FileUtil.readFromFile(FileUtil.getFriendWatchFile());
         try {
@@ -479,10 +614,21 @@ public class FriendWatch extends IdAndName {
                 }
                 friendWatch.weekGet = storedWeekGet;
                 friendWatch.allGet = storedAllGet + storedWeekGet;
-                friendWatch.totalEnergy = friend.optInt("totalEnergy", -1);
                 String today = TimeUtil.getDateStr();
+                int todayDay = today.equals(friend.optString("dayKey", "")) ? friend.optInt("dayGet", 0) : 0;
+                // 旧版 bug 迁移：周收小于今天日收时，把今天补回周收并扣减总收
+                if (todayDay > friendWatch.weekGet) {
+                    int delta = todayDay - friendWatch.weekGet;
+                    storedAllGet = Math.max(0, storedAllGet - delta);
+                    friendWatch.weekGet = todayDay;
+                    friendWatch.allGet = storedAllGet + friendWatch.weekGet;
+                    friend.put("allGet", storedAllGet);
+                    friend.put("weekGet", friendWatch.weekGet);
+                    migrated = true;
+                }
+                friendWatch.totalEnergy = friend.optInt("totalEnergy", -1);
                 String month = today.length() >= 7 ? today.substring(0, 7) : today;
-                friendWatch.dayGet = today.equals(friend.optString("dayKey", "")) ? friend.optInt("dayGet", 0) : 0;
+                friendWatch.dayGet = todayDay;
                 friendWatch.monthGet = month.equals(friend.optString("monthKey", "")) ? friend.optInt("monthGet", 0) : 0;
                 friendWatch.wateredCount = friend.optInt("wateredCount", 0);
                 friendWatch.wateringCount = friend.optInt("wateringCount", 0);

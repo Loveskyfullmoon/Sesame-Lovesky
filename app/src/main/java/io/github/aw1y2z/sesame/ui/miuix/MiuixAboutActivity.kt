@@ -98,6 +98,18 @@ fun AboutScreen(activity: MiuixAboutActivity) {
                     onClick = { showUpdateLog(activity) }
                 )
                 ArrowPreference(
+                    title = "授权说明",
+                    onClick = { showLicenseDialog(activity) }
+                )
+                ArrowPreference(
+                    title = "特别说明",
+                    onClick = { showSpecialNoticeDialog(activity) }
+                )
+                ArrowPreference(
+                    title = "免责声明",
+                    onClick = { showDisclaimerDialog(activity) }
+                )
+                ArrowPreference(
                     title = "芝麻粒-M 源码",
                     onClick = { openWebUrl(activity, "https://github.com/aw1y2z/Sesame-M") }
                 )
@@ -135,13 +147,57 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.6 更新说明")
+        .setTitle("1.5.7 更新说明")
         .setMessage(
-            "1. MTOP capture hook 增加 ClassLoader 动态监听\n" +
-                    "2. 插件 ClassLoader 加载 mtopsdk 时自动补 hook\n" +
-                    "3. 调试日志增加模板 Builder 捕获记录\n" +
-                    "4. 继续修复芝麻粒游乐记/体育游乐记初始化\n" +
-                    "5. 其余功能与 1.5.5 一致"
+            "1. 好友统计周收/总收按条目周键结算，修复每周清零\n" +
+                    "2. 好友统计支持按账号/全部账号查看\n" +
+                    "3. 修复控制台进程读错 friendWatch 文件\n" +
+                    "4. 首页补齐 PK 榜、芭芭农场、组队合种统计\n" +
+                    "5. 移除首页保护罩好友行\n" +
+                    "6. 无纸阅读同步 Sesame-M 1.6.0\n" +
+                    "7. 抓包同步 Xu 3.4.0 完整小程序 hook\n" +
+                    "8. 关于页新增授权说明、特别说明、免责声明\n" +
+                    "9. 其余功能与 1.5.6 一致"
+        )
+        .setPositiveButton("知道了", null)
+        .show()
+}
+
+private fun showLicenseDialog(activity: MiuixBaseActivity) {
+    android.app.AlertDialog.Builder(activity)
+        .setTitle("授权说明")
+        .setMessage(
+            "本项目基于 yu1989324402 版 Xu、烟尊版芝麻粒、aw1y2z 版 Sesame-M、Dragon813 版 Sesame-GR、TKaxv-7S 版 Sesame、constanline 版 XQuickEnergy 与 pansong291 版 XQuickEnergy 开发。\n\n" +
+                    "本项目基于 libxposed API 102 运行于 LSPosed 框架。\n\n" +
+                    "遵循前述所有基于库的协议，并禁止用于任何商业用途、禁止二次修改后闭源发布。\n\n" +
+                    "特别感谢芝麻粒生态的维护者与贡献者们（TKaxv-7S、Dragon813、LazyImmortal、Fansirsqi 等）的无私付出。"
+        )
+        .setPositiveButton("知道了", null)
+        .show()
+}
+
+private fun showSpecialNoticeDialog(activity: MiuixBaseActivity) {
+    android.app.AlertDialog.Builder(activity)
+        .setTitle("特别说明")
+        .setMessage(
+            "本模块完全免费开源，没有任何收费，请勿二次贩卖。\n\n" +
+                    "本项目不支持合并任何通过修改数据而实际获利的功能 PR。\n\n" +
+                    "鉴于项目的特殊性，本项目可能在任何时间停止更新或删除。"
+        )
+        .setPositiveButton("知道了", null)
+        .show()
+}
+
+private fun showDisclaimerDialog(activity: MiuixBaseActivity) {
+    android.app.AlertDialog.Builder(activity)
+        .setTitle("免责声明")
+        .setMessage(
+            "1. 本 APP 是为了学习研究用，不得进行任何形式的转发、发布、传播。\n" +
+                    "2. 请于 24 小时内卸载本 APP。若使用期间造成任何损失，作者不负任何责任。\n" +
+                    "3. 本 APP 不篡改、不修改、不获取任何个人信息及其支付宝信息。\n" +
+                    "4. 本 APP 使用者因为违反本声明的规定而触犯中华人民共和国法律的，一切后果自负，作者不承担任何责任。\n" +
+                    "5. 凡以任何方式直接、间接使用 APP 者，视为自愿接受本声明的约束。\n" +
+                    "6. 本 APP 如无意中侵犯了某个媒体或个人的知识产权，请来信或来电告之，作者将立即删除。"
         )
         .setPositiveButton("知道了", null)
         .show()

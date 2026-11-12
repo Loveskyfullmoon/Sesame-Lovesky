@@ -274,9 +274,49 @@ public class ApplicationHook extends XposedModule {
                             }
                         }
                     });
+            try {
+                // 部分宿主/插件用单参 loadClass 或 BaseDexClassLoader.findClass
+                XHelpers.findAndHookMethod(ClassLoader.class, "loadClass", String.class,
+                        new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                onMtopClassLoaded(param);
+                            }
+                        });
+            } catch (Throwable ignored) {
+            }
+            try {
+                Class<?> baseDex = Class.forName("dalvik.system.BaseDexClassLoader");
+                XHelpers.findAndHookMethod(baseDex, "findClass", String.class, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        onMtopClassLoaded(param);
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
             Log.i("MTOP loader hook installed");
         } catch (Throwable t) {
             Log.err(TAG, "installMtopLoaderHook err:", t);
+        }
+    }
+
+    private static void onMtopClassLoaded(XC_MethodHook.MethodHookParam param) {
+        try {
+            Object name = param.args != null && param.args.length > 0 ? param.args[0] : null;
+            if (!(name instanceof String)) {
+                return;
+            }
+            String cn = (String) name;
+            if (!cn.equals("mtopsdk.mtop.intf.MtopBuilder")
+                    && !cn.equals("mtopsdk.mtop.intf.Mtop")) {
+                return;
+            }
+            Object result = param.getResult();
+            if (result instanceof Class) {
+                installMtopCaptureHooks(((Class<?>) result).getClassLoader());
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -285,6 +325,11 @@ public class ApplicationHook extends XposedModule {
      * appKey、session、签名与设备环境，不能自己 new 一个空壳 Mtop。
      * <p>hook syncRequest/asyncRequest 的全部重载；再兜底 hook 静态 Mtop.build。
      */
+    /** 供 MtopSender 在捕获到真实 Mtop 实例后，用该实例的 ClassLoader 补装 hook */
+    public static void ensureMtopHooks(ClassLoader cl) {
+        installMtopCaptureHooks(cl);
+    }
+
     private static void installMtopCaptureHooks(ClassLoader cl) {
         if (cl == null || Boolean.TRUE.equals(mtopHookGuard.get())) {
             return;
@@ -294,6 +339,23 @@ public class ApplicationHook extends XposedModule {
             Class<?> builderClass = XHelpers.findClassIfExists("mtopsdk.mtop.intf.MtopBuilder", cl);
             if (builderClass != null) {
                 int hooked = 0;
+                // 构造器兜底：有些宿主只 new MtopBuilder，不走 syncRequest 的 hook
+                for (java.lang.reflect.Constructor<?> ctor : builderClass.getDeclaredConstructors()) {
+                    try {
+                        ctor.setAccessible(true);
+                        XHelpers.hookMember(ctor, new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                try {
+                                    MtopSender.captureBuilder(param.thisObject, param.args);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+                        hooked++;
+                    } catch (Throwable ignored) {
+                    }
+                }
                 for (java.lang.reflect.Method m : builderClass.getDeclaredMethods()) {
                     String n = m.getName();
                     if (!n.equals("syncRequest") && !n.equals("asyncRequest")
@@ -385,6 +447,8 @@ public class ApplicationHook extends XposedModule {
                         AuthCodeHelper.init(classLoader);
                         // 小程序抓包（游戏等小程序数据）：与日志页「抓包记录」共用开关
                         MiniProgramHook.install(classLoader, processName);
+                        MiniGameWsHook.install(classLoader);
+                        MiniHttpBridgeHook.install(classLoader);
                         // 捕获宿主真实 MtopBuilder，供芝麻粒游乐记/体育游乐记主动发 MTOP 请求
                         installMtopLoaderHook();
                         installMtopCaptureHooks(classLoader);
@@ -674,6 +738,24 @@ public class ApplicationHook extends XposedModule {
                             classLoader = remoteClassLoader;
                             AppConfig.load();
                             MiniProgramHook.install(remoteClassLoader, processName);
+                            MiniGameWsHook.install(remoteClassLoader);
+                            MiniHttpBridgeHook.install(remoteClassLoader);
+                            // 子进程启动时配置可能还没加载完：复制 GR 的轮询补偿，
+                            // 避免「开了抓包但 :nebula 里的小游戏没有记录」。
+                            new Thread(() -> {
+                                for (int i = 0; i < 6; i++) {
+                                    try {
+                                        Thread.sleep(5000L);
+                                        AppConfig.load();
+                                        MiniProgramHook.install(remoteClassLoader, processName);
+                            MiniGameWsHook.install(remoteClassLoader);
+                            MiniHttpBridgeHook.install(remoteClassLoader);
+                                    } catch (InterruptedException e) {
+                                        return;
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            }, "sesame-mini-hook").start();
                         } catch (Throwable t) {
                             Log.debug("小程序抓包进程[" + processName + "]启动失败: " + t.getMessage());
                         }
@@ -1479,6 +1561,8 @@ public class ApplicationHook extends XposedModule {
                                     || (Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture())
                                     && Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive()))) {
                                 MiniProgramHook.install(classLoader, processName);
+                        MiniGameWsHook.install(classLoader);
+                        MiniHttpBridgeHook.install(classLoader);
                             } else {
                                 MiniProgramHook.uninstall();
                             }

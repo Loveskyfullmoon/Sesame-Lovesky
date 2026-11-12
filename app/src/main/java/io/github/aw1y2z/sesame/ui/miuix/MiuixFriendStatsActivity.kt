@@ -70,14 +70,43 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
     var pendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var query by remember { mutableStateOf("") }
     val context = LocalContext.current
+    var selectedScope by remember { mutableStateOf("__current__") }
+    var accountOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var accountDialog by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        accountOptions = withContext(Dispatchers.IO) {
+            val list = ArrayList<Pair<String, String>>()
+            list.add("__current__" to "当前账号")
+            list.add("__all__" to "全部账号")
+            try {
+                io.github.aw1y2z.sesame.util.FileUtil.CONFIG_DIRECTORY_FILE.listFiles()?.forEach { dir ->
+                    if (dir != null && dir.isDirectory && dir.name.matches(Regex("\\d+"))
+                        && java.io.File(dir, "friendWatch.json").exists()) {
+                        val uid = dir.name
+                        val label = io.github.aw1y2z.sesame.util.idMap.UserIdMap.getAccountLabel(uid) ?: uid
+                        list.add(uid to label)
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.printStackTrace(t)
+            }
+            list
+        }
+    }
+    LaunchedEffect(selectedScope) {
+        friends = null
         val loaded = withContext(Dispatchers.IO) {
             try {
-                Pair(FriendWatch.getList(),
-                    FriendCleanupPending.getList().map { it.userId }.toSet())
+                val list = when (selectedScope) {
+                    "__current__" -> FriendWatch.getList()
+                    "__all__" -> FriendWatch.getAllAccountsList()
+                    else -> FriendWatch.getListForUid(selectedScope)
+                }
+                val pending = if (selectedScope == "__current__") {
+                    FriendCleanupPending.getList().map { it.userId }.toSet()
+                } else emptySet<String>()
+                Pair(list, pending)
             } catch (e: Throwable) {
-                // getList() 内部只兜了解析异常，读盘异常会穿透到这里；
-                // 不接住就会永远停在「加载中…」，比报错更难察觉
                 Log.printStackTrace(e)
                 Pair(emptyList(), emptySet<String>())
             }
@@ -116,6 +145,36 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
         containerColor = MiuixTheme.colorScheme.surface
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            val scopeLabel = accountOptions.firstOrNull { it.first == selectedScope }?.second ?: "当前账号"
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("账号: $scopeLabel", fontSize = 13.sp, color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { accountDialog = true })
+            }
+            if (accountDialog) {
+                Dialog(onDismissRequest = { accountDialog = false }) {
+                    Column(
+                        Modifier
+                            .width(300.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                            .padding(16.dp)
+                    ) {
+                        Text("选择账号", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(8.dp))
+                        for ((uid, label) in accountOptions) {
+                            FriendAction(if (selectedScope == uid) "✓ $label" else label) {
+                                selectedScope = uid
+                                accountDialog = false
+                            }
+                        }
+                    }
+                }
+            }
             // ── 搜索框 ──────────────────────────────────────────────
             Row(
                 Modifier

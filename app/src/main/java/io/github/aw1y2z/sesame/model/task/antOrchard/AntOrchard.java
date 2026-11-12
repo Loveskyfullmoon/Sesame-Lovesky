@@ -141,6 +141,74 @@ public class AntOrchard extends ModelTask {
         return true;
     }
 
+    /**
+     * 首页仪表盘：芭芭农场信息记录。字段读不到用空格占位，不阻断任务。
+     */
+    private void logOrchardDashboard() {
+        try {
+            JSONObject jo = new JSONObject(AntOrchardRpcCall.orchardIndex());
+            if (!MessageUtil.checkResultCode(TAG, jo)) {
+                Log.info("芭芭农场🌳[" + UserIdMap.getShowName(UserIdMap.getCurrentUid()) + "]首页查询失败");
+                return;
+            }
+            Integer happyPoint = null;
+            Integer wateringLeftTimes = null;
+            String seedName = "";
+            String seedSubTitle = "";
+            String stageName = "";
+            Integer stageLevel = null;
+            Integer stageMaxLevel = null;
+            Integer currentProgress = null;
+            Integer totalProgress = null;
+            Integer exchangeCount = null;
+            Boolean canExchange = null;
+            Integer smashedEggs = null;
+            Integer eggLimit = null;
+            Integer unsmashedEggs = null;
+            JSONObject goldenEggInfo = jo.optJSONObject("goldenEggInfo");
+            if (goldenEggInfo != null) {
+                if (goldenEggInfo.has("smashedGoldenEggs")) smashedEggs = goldenEggInfo.optInt("smashedGoldenEggs");
+                if (goldenEggInfo.has("goldenEggLimit")) eggLimit = goldenEggInfo.optInt("goldenEggLimit");
+                if (goldenEggInfo.has("unsmashedGoldenEggs")) unsmashedEggs = goldenEggInfo.optInt("unsmashedGoldenEggs");
+            }
+            String taobaoDataStr = jo.optString("taobaoData", "");
+            if (!taobaoDataStr.isEmpty()) {
+                JSONObject taobaoData = new JSONObject(taobaoDataStr);
+                JSONObject gameInfo = taobaoData.optJSONObject("gameInfo");
+                if (gameInfo != null) {
+                    JSONObject accountInfo = gameInfo.optJSONObject("accountInfo");
+                    if (accountInfo != null) {
+                        if (accountInfo.has("happyPoint")) happyPoint = accountInfo.optInt("happyPoint");
+                        if (accountInfo.has("wateringLeftTimes")) wateringLeftTimes = accountInfo.optInt("wateringLeftTimes");
+                    }
+                    JSONObject plantInfo = gameInfo.optJSONObject("plantInfo");
+                    if (plantInfo != null) {
+                        if (plantInfo.has("canExchange")) canExchange = plantInfo.optBoolean("canExchange");
+                        if (plantInfo.has("exchangeCount")) exchangeCount = plantInfo.optInt("exchangeCount");
+                        JSONObject seedStage = plantInfo.optJSONObject("seedStage");
+                        if (seedStage != null) {
+                            seedName = seedStage.optString("seedName", "");
+                            seedSubTitle = seedStage.optString("seedSubTitle", "");
+                            stageName = seedStage.optString("stageName", "");
+                            if (seedStage.has("stageLevel")) stageLevel = seedStage.optInt("stageLevel");
+                            if (seedStage.has("stageMaxLevel")) stageMaxLevel = seedStage.optInt("stageMaxLevel");
+                            if (seedStage.has("currentProgress")) currentProgress = seedStage.optInt("currentProgress");
+                            if (seedStage.has("totalProgress")) totalProgress = seedStage.optInt("totalProgress");
+                        }
+                    }
+                }
+            }
+            String exchangeText = canExchange == null ? " " : (canExchange ? "可兑换(已兑" + Log.n(exchangeCount) + "次)" : "未成熟");
+            Log.info("芭芭农场🌳[" + UserIdMap.getShowName(UserIdMap.getCurrentUid()) + "][" + seedName + seedSubTitle + "]"
+                    + stageName + "(" + Log.n(stageLevel) + "/" + Log.n(stageMaxLevel) + "级)进度"
+                    + Log.n(currentProgress) + "/" + Log.n(totalProgress) + ";肥料" + Log.n(happyPoint)
+                    + ";今日可施肥" + Log.n(wateringLeftTimes) + "次;金蛋" + Log.n(smashedEggs) + "/"
+                    + Log.n(eggLimit) + "(待砸" + Log.n(unsmashedEggs) + ");" + exchangeText + ";");
+        } catch (Throwable t) {
+            Log.i(TAG, "logOrchardDashboard err: " + t.getMessage());
+        }
+    }
+
     @Override
     public void run() {
         try {
@@ -182,6 +250,8 @@ public class AntOrchard extends ModelTask {
             if (receiveOrchardGameStay.getValue()) {
                 AntOrchardGameStayTask.execute();
             }
+            // 首页仪表盘：芭芭农场信息（复用一次首页数据，供 HomeDashboard 解析）
+            logOrchardDashboard();
 
         } catch (Throwable t) {
             Log.err(TAG, "start.run err:", t);

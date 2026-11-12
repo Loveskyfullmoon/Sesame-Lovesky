@@ -154,7 +154,12 @@ public class HomeDashboard {
     private static final Pattern P_PK_SETTLE = Pattern.compile("结算(\\d{1,2}-\\d{1,2})");
 
     private static final Pattern P_TEAM = Pattern.compile(
-            "组队浇水👥\\[.*?\\]我的队伍种树(\\d+)颗/前6万名种树(\\d+)颗.*?小队能量(\\d+)g;");
+            "组队浇水👥\\[.*?\\]我的队伍种树(\\d+)颗/前6万名种树(\\d+)颗.*?;");
+
+    /* 小队能量：YanZun 完整行才有 */
+    private static final Pattern P_TEAM_ENERGY = Pattern.compile("小队能量(\\d+)g");
+    /* 简化行：今日已浇200g目标5000g; */
+    private static final Pattern P_TEAM_TODAY = Pattern.compile("今日已浇(\\d+)g目标(\\d+)g;");
 
     private static final Pattern P_TEAM_SELF = Pattern.compile(
             "\\[([^\\]]*)\\]\\(当前账户\\)累计浇水(\\d+)g昨(\\d+)g今(\\d+)g");
@@ -452,7 +457,15 @@ public class HomeDashboard {
         }
         teamTreeCount = parseInt(m.group(1));
         teamTreeTarget = parseInt(m.group(2));
-        teamTotalWater = parseInt(m.group(3));
+        Matcher en = P_TEAM_ENERGY.matcher(line);
+        if (en.find()) {
+            teamTotalWater = parseInt(en.group(1));
+        }
+        Matcher td = P_TEAM_TODAY.matcher(line);
+        if (td.find()) {
+            teamTodayWater = parseInt(td.group(1));
+            personalTarget = parseInt(td.group(2));
+        }
 
         Matcher s = P_TEAM_SELF.matcher(line);
         if (s.find()) {

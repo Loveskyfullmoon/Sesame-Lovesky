@@ -75,6 +75,11 @@ public class Log {
     private static final Logger infoLogger = XLog.tag("INFO").printers(INFO_FILE_PRINTER).build();
 
     /** 只写 info 日志，供 HomeDashboard 解析，不进入普通运行日志 */
+    /** 仪表盘数值：null 用空格占位，避免把“字段缺失”误显示成 0 */
+    public static String n(Integer value) {
+        return value == null ? " " : String.valueOf(value);
+    }
+
     public static void info(String s) {
         try {
             infoLogger.i(withUser(s));
