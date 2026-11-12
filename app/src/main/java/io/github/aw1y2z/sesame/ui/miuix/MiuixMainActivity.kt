@@ -607,17 +607,6 @@ fun StatisticsTable(activity: MiuixMainActivity) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
             StatisticsGrid(pages[page % pages.size].statistics)
         }
-        val teamWater = try {
-            Status.getforestHuntHelpToday("FLAG_TEAM_WATER_DAILY_COUNT") ?: 0
-        } catch (t: Throwable) {
-            0
-        }
-        Text(
-            text = "组队合种今日：${teamWater}g",
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.padding(top = 12.dp)
-        )
     }
 }
 
@@ -708,6 +697,7 @@ fun LogsTab(activity: MiuixMainActivity) {
             activity.broadcastReloadConfig()
             if (!it) FileUtil.clearLog("goldenbeans")
         }
+        ModuleLogSwitch(activity, "SPORTS", "运动记录", "运动 / 健康岛", LogType.MODULE_SPORTS)
         var other by remember { mutableStateOf(AppConfig.INSTANCE.enableOtherLog ?: true) }
         LogSwitchRow("其他记录", other, onClick = { openLog(activity, LogType.OTHER) }) {
             other = it
@@ -716,14 +706,6 @@ fun LogsTab(activity: MiuixMainActivity) {
             activity.broadcastReloadConfig()
             if (!it) FileUtil.clearLog("other")
         }
-        ModuleLogSwitch(activity, "FRIEND", "好友记录", "好友清理 / 单向好友", LogType.MODULE_FRIEND)
-        ModuleLogSwitch(activity, "PROTECT", "保护记录", "保护地 / 古树等", LogType.MODULE_PROTECT)
-        ModuleLogSwitch(activity, "SPECIES", "物种记录", "神奇物种", LogType.MODULE_SPECIES)
-        ModuleLogSwitch(activity, "OCEAN", "海洋记录", "神奇海洋", LogType.MODULE_OCEAN)
-        ModuleLogSwitch(activity, "MEMBER", "会员记录", "会员任务 / 商家服务", LogType.MODULE_MEMBER)
-        ModuleLogSwitch(activity, "ORCHARD", "农场记录", "芭芭农场", LogType.MODULE_ORCHARD)
-        ModuleLogSwitch(activity, "STALL", "新村记录", "蚂蚁新村", LogType.MODULE_STALL)
-        ModuleLogSwitch(activity, "SPORTS", "运动记录", "运动 / 健康岛", LogType.MODULE_SPORTS)
     }
     Spacer(Modifier.height(16.dp))
 

@@ -35,6 +35,9 @@ import io.github.aw1y2z.sesame.model.task.promoprodRewards.PromoprodRewards;
 import io.github.aw1y2z.sesame.model.task.healthIslandRewards.HealthIslandRewards;
 import io.github.aw1y2z.sesame.model.task.goldenbeans.goldenbeans;
 import io.github.aw1y2z.sesame.model.task.protectEcology.ProtectEcology;
+import io.github.aw1y2z.sesame.model.task.plantingFlowers.PlantingFlowers;
+import io.github.aw1y2z.sesame.model.task.youthPrivilege.YouthPrivilege;
+import io.github.aw1y2z.sesame.model.task.other.OtherTask;
 import lombok.Getter;
 
 public class ModelOrder {
@@ -73,6 +76,9 @@ public class ModelOrder {
         clazzList.add(HealthIslandRewards.class);
         clazzList.add(goldenbeans.class);
         clazzList.add(AnswerAI.class);
+        clazzList.add(PlantingFlowers.class);
+        clazzList.add(YouthPrivilege.class);
+        clazzList.add(OtherTask.class);
 
         ExtensionsHandle.handleAlphaRequest("ModelOrder", "addExtensionsClass", clazzList);
     }

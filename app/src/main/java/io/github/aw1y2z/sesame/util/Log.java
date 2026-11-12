@@ -7,6 +7,7 @@ import com.elvishew.xlog.flattener.PatternFlattener;
 import com.elvishew.xlog.printer.Printer;
 import com.elvishew.xlog.printer.file.FilePrinter;
 import com.elvishew.xlog.printer.file.backup.NeverBackupStrategy;
+import com.elvishew.xlog.printer.file.backup.FileSizeBackupStrategy2;
 import com.elvishew.xlog.printer.file.clean.NeverCleanStrategy;
 import com.elvishew.xlog.printer.file.naming.FileNameGenerator;
 
@@ -191,7 +192,7 @@ public class Log {
     private static final Logger debugLogger = XLog.tag("DEBUG").printers(
             new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
                     .fileNameGenerator(new CustomDateFileNameGenerator("debug"))
-                    .backupStrategy(new NeverBackupStrategy())
+                    .backupStrategy(new FileSizeBackupStrategy2(256L * 1024 * 1024, 1))
                     .cleanStrategy(new NeverCleanStrategy())
                     .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
                     .build()).build();

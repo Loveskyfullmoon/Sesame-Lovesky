@@ -822,6 +822,8 @@ public class AntForestV2 extends ModelTask {
 
                 }
                 ForestEnergyInfo();
+                // 首页组队数据：森林任务结束后，个人模式且已加入队伍时临时切到组队版读一次
+                refreshTeamDashboardAfterForest();
             }
         } catch (Throwable t) {
             Log.err(TAG, "AntForestV2.run err:", t);
@@ -1109,6 +1111,34 @@ public class AntForestV2 extends ModelTask {
                         + "](PK赛)" + levelName + "LV" + level + "第" + rank + "名:" + energy + "g;");
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** 首页组队数据：个人模式下且已加入队伍时，森林任务结束后临时切组队读一次，再切回 */
+    private void refreshTeamDashboardAfterForest() {
+        try {
+            if (teamPriority.getValue()) {
+                return;
+            }
+            JSONObject home = queryTeamHomePage();
+            if (home == null || isTeam(home)) {
+                return;
+            }
+            // 没有队伍就不主动开通/切换
+            if (getTeamId(home).isEmpty()) {
+                return;
+            }
+            if (!updateUserConfiginTeam(true)) {
+                return;
+            }
+            try {
+                JSONObject teamHome = queryTeamHomePage();
+                logTeamDashboard(teamHome);
+            } finally {
+                updateUserConfiginTeam(false);
+            }
+        } catch (Throwable t) {
+            Log.i(TAG, "refreshTeamDashboardAfterForest err: " + t.getMessage());
         }
     }
 

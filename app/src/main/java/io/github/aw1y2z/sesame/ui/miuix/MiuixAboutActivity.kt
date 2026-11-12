@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,8 @@ fun AboutScreen(activity: MiuixAboutActivity) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                // 左右留白与其它页面保持一致，否则卡片会顶到屏幕两边
+                // 内容较长（更新/授权/特别说明/免责声明）时可滚动
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 24.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -147,17 +149,16 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.7 更新说明")
+        .setTitle("1.5.8 更新说明")
         .setMessage(
-            "1. 好友统计周收/总收按条目周键结算，修复每周清零\n" +
-                    "2. 好友统计支持按账号/全部账号查看\n" +
-                    "3. 修复控制台进程读错 friendWatch 文件\n" +
-                    "4. 首页补齐 PK 榜、芭芭农场、组队合种统计\n" +
-                    "5. 移除首页保护罩好友行\n" +
-                    "6. 无纸阅读同步 Sesame-M 1.6.0\n" +
-                    "7. 抓包同步 Xu 3.4.0 完整小程序 hook\n" +
-                    "8. 关于页新增授权说明、特别说明、免责声明\n" +
-                    "9. 其余功能与 1.5.6 一致"
+            "1. 删除数据统计中重复的组队合种今日统计\n" +
+                    "2. 首页组队信息改为森林任务后按需切换组队模式获取\n" +
+                    "3. 关于页内容支持滚动\n" +
+                    "4. 补齐种花、青春特权、其他任务等 Xu 模块\n" +
+                    "5. 其他记录移到运动记录下方\n" +
+                    "6. 抓包记录限制 256MB，超出滚动覆盖\n" +
+                    "7. 保留 1.5.7 的好友统计/仪表盘/无纸阅读修复\n" +
+                    "8. 版本号 1.5.8 / 2026111206"
         )
         .setPositiveButton("知道了", null)
         .show()
