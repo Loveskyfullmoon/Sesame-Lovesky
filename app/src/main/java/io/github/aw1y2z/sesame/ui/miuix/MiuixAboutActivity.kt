@@ -149,13 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.10 更新说明")
+        .setTitle("1.5.11 更新说明")
         .setMessage(
-            "1. 分类日志按模块严格分流：森林/庄园/好友/保护/物种/海洋等互不混写\n" +
-                    "2. 总记录最上面，记录所有日志\n" +
-                    "3. 其他记录移到分类记录最下面\n" +
-                    "4. 各模块日志开关保留\n" +
-                    "5. 版本号 1.5.10 / 2026111208"
+            "1. 扩展功能新增「AI 对话」聊天界面\n" +
+                    "2. 支持 AI 聊天与控制指令（如开启森林收能量）\n" +
+                    "3. 复用「功能 → 其他 → AI答」的接口配置\n" +
+                    "4. 保留 1.5.10 模块分类日志\n" +
+                    "5. 版本号 1.5.11 / 2026111209"
         )
         .setPositiveButton("知道了", null)
         .show()

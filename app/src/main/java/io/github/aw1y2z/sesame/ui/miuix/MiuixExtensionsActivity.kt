@@ -114,6 +114,19 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
             }
             Spacer(Modifier.height(12.dp))
 
+            SmallTitle(text = "AI")
+            CardColumn {
+                ArrowPreference(
+                    title = "AI 对话",
+                    onClick = {
+                        context.startActivity(
+                            Intent(context, MiuixAIChatActivity::class.java)
+                        )
+                    }
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
             SmallTitle(text = "其他")
             CardColumn {
                 ArrowPreference(
