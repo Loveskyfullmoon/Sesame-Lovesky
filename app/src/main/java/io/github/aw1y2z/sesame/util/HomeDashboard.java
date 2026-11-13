@@ -269,7 +269,9 @@ public class HomeDashboard {
                     }
                 }
             }
-            if (!hasTeam() || teamProgressEnergy < 0 || teamNeedEnergy < 0) {
+            if (line.contains("组队浇水👥")
+                    && (!hasTeam() || teamTotalWater < 0 || teamTodayWater < 0
+                    || teamSize < 0 || teamProgressEnergy < 0 || teamNeedEnergy < 0)) {
                 parseTeam(line);
             }
             /* 兜底：能量不足跳过浇水等分支的组队行不含进度对，
@@ -451,12 +453,14 @@ public class HomeDashboard {
     }
 
     private void parseTeam(String line) {
-        Matcher m = P_TEAM.matcher(line);
-        if (!m.find()) {
+        if (!line.contains("组队浇水👥")) {
             return;
         }
-        teamTreeCount = parseInt(m.group(1));
-        teamTreeTarget = parseInt(m.group(2));
+        Matcher m = P_TEAM.matcher(line);
+        if (m.find()) {
+            teamTreeCount = parseInt(m.group(1));
+            teamTreeTarget = parseInt(m.group(2));
+        }
         Matcher en = P_TEAM_ENERGY.matcher(line);
         if (en.find()) {
             teamTotalWater = parseInt(en.group(1));

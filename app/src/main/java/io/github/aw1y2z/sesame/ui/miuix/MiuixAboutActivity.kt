@@ -149,13 +149,15 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.11 更新说明")
+        .setTitle("1.5.12 更新说明")
         .setMessage(
-            "1. 扩展功能新增「AI 对话」聊天界面\n" +
-                    "2. 支持 AI 聊天与控制指令（如开启森林收能量）\n" +
-                    "3. 复用「功能 → 其他 → AI答」的接口配置\n" +
-                    "4. 保留 1.5.10 模块分类日志\n" +
-                    "5. 版本号 1.5.11 / 2026111209"
+            "1. 抓包日志上限改为 64MB，超出滚动覆盖\n" +
+                    "2. 首页组队合种补齐今日/队伍/棵数/目标\n" +
+                    "3. 芭芭农场保持原样，进度改动已回退\n" +
+                    "4. 森林乐园新增自动领取游戏任务奖励\n" +
+                    "5. 更换应用图标和关于页图标\n" +
+                    "6. 版本号 1.5.12 / 2026111210\n" +
+                    "说明：好友添加、aw1y2z 更名、SesameX 功能搬运、乐游记修复仍在评估"
         )
         .setPositiveButton("知道了", null)
         .show()

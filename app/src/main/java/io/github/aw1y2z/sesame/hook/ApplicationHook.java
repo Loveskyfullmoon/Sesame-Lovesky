@@ -452,6 +452,7 @@ public class ApplicationHook extends XposedModule {
                         // 捕获宿主真实 MtopBuilder，供芝麻粒游乐记/体育游乐记主动发 MTOP 请求
                         installMtopLoaderHook();
                         installMtopCaptureHooks(classLoader);
+                        RpcDebugHook.ensureMainDiagnostics(classLoader);
                         new Handler(Looper.getMainLooper()).postDelayed(
                                 () -> installMtopCaptureHooks(classLoader), 4000L);
                         // 启动时不再调用 getAuthCode：返回值本就被丢弃，而它在当前支付宝版本上必然失败
@@ -740,6 +741,7 @@ public class ApplicationHook extends XposedModule {
                             MiniProgramHook.install(remoteClassLoader, processName);
                             MiniGameWsHook.install(remoteClassLoader);
                             MiniHttpBridgeHook.install(remoteClassLoader);
+                            RpcDebugHook.hookDiagnostics(remoteClassLoader);
                             // 子进程启动时配置可能还没加载完：复制 GR 的轮询补偿，
                             // 避免「开了抓包但 :nebula 里的小游戏没有记录」。
                             new Thread(() -> {
@@ -750,6 +752,7 @@ public class ApplicationHook extends XposedModule {
                                         MiniProgramHook.install(remoteClassLoader, processName);
                             MiniGameWsHook.install(remoteClassLoader);
                             MiniHttpBridgeHook.install(remoteClassLoader);
+                            RpcDebugHook.hookDiagnostics(remoteClassLoader);
                                     } catch (InterruptedException e) {
                                         return;
                                     } catch (Throwable ignored) {
@@ -1644,7 +1647,7 @@ public class ApplicationHook extends XposedModule {
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.execute");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.reLogin");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.status");
-            intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.rpctest");
+        intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.rpctest");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.reloadConfig");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.manualTask");
 

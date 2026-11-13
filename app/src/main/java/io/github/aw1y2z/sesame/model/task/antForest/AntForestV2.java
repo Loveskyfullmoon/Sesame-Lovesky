@@ -198,6 +198,7 @@ public class AntForestV2 extends ModelTask {
     private SelectModelField dontCollectList;
 
     private BooleanModelField drawGameCenterAward;
+    private BooleanModelField autoClaimLeyuanGameAward;
     private BooleanModelField teamPriority;
     private ChoiceModelField CollectSelfEnergyType;
 
@@ -339,6 +340,7 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(tryCount = new IntegerModelField("tryCount", "尝试收取(次数)", 1, 0, 10));
         modelFields.addField(retryInterval = new IntegerModelField("retryInterval", "重试间隔(毫秒)", 1000, 0, 10000));
         modelFields.addField(drawGameCenterAward = new BooleanModelField("drawGameCenterAward", "森林乐园 | 游戏宝箱", true));
+        modelFields.addField(autoClaimLeyuanGameAward = new BooleanModelField("autoClaimLeyuanGameAward", "森林乐园 | 自动领游戏奖励", true));
         modelFields.addField(CollectBombEnergyLimit = new IntegerModelField("CollectBombEnergyLimit", "炸弹能量阈值(>0忽略X克以下;0忽略有炸弹卡;<0全收)", 0, -1, 100000));
         modelFields.addField(continuousUseCardOptions = new SelectAndCountModelField("continuousUseCardOptions", "连续兑换使用道具卡片", new LinkedHashMap<>(), CustomOption::getContinuousUseCardOptions, "请填写使用次数(每日,0不限)"));
         modelFields.addField(autoUseShieldCard = new BooleanModelField("autoUseShieldCard", "自动续用保护罩", false));
@@ -811,6 +813,10 @@ public class AntForestV2 extends ModelTask {
                 if (drawGameCenterAward.getValue()) {
                     doforestgame();
                     queryOptionalPlay();
+                }
+                // 乐园日常游戏任务：只领游戏服务端已上报 FINISHED 的奖励
+                if (autoClaimLeyuanGameAward.getValue()) {
+                    claimLeyuanGameAwards();
                 }
 
                 //1V1能量挑战
@@ -3677,6 +3683,103 @@ public class AntForestV2 extends ModelTask {
 
     //乐园限定活动（bizType=ANTFOREST / sceneCode=ANTFOREST_COMMON）
     //奖励类型以能量为主，场景码 ANTFOREST_LEYUAN_DAILY_TASK
+    /** 乐园日常游戏任务：扫 queryGameList 的 deliveryBenefitList，只领取 FINISHED。 */
+    private void claimLeyuanGameAwards() {
+        try {
+            JSONObject jo = new JSONObject(AntForestRpcCall.queryGameList());
+            if (!MessageUtil.checkSuccess(TAG, jo)) {
+                return;
+            }
+            int[] claimed = {0};
+            scanGameBenefits(jo, claimed);
+            if (claimed[0] > 0) {
+                Log.record("森林乐园🎮本轮领取游戏奖励 " + claimed[0] + " 个");
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "claimLeyuanGameAwards err:", t);
+        }
+    }
+
+    private void scanGameBenefits(Object node, int[] claimed) {
+        if (node instanceof JSONObject) {
+            JSONObject obj = (JSONObject) node;
+            JSONArray benefits = obj.optJSONArray("deliveryBenefitList");
+            if (benefits != null) {
+                for (int i = 0; i < benefits.length(); i++) {
+                    JSONObject benefit = benefits.optJSONObject(i);
+                    if (benefit != null) {
+                        tryClaimGameBenefit(benefit, obj.optString("title"), claimed);
+                    }
+                }
+            }
+            java.util.Iterator<String> it = obj.keys();
+            while (it.hasNext()) {
+                Object child = obj.opt(it.next());
+                if (child instanceof JSONObject || child instanceof JSONArray) {
+                    scanGameBenefits(child, claimed);
+                }
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray arr = (JSONArray) node;
+            for (int i = 0; i < arr.length(); i++) {
+                Object child = arr.opt(i);
+                if (child instanceof JSONObject || child instanceof JSONArray) {
+                    scanGameBenefits(child, claimed);
+                }
+            }
+        }
+    }
+
+    private void tryClaimGameBenefit(JSONObject benefit, String gameTitle, int[] claimed) {
+        String tracer = benefit.optString("iepTaskTracer");
+        if (!tracer.contains("sceneCode:ANTFOREST_LEYUAN_DAILY_TASK")
+                || !tracer.contains("taskStatus:FINISHED")) {
+            return;
+        }
+        String taskType = fieldFromTracer(tracer, "taskType");
+        if (taskType.isEmpty()) {
+            return;
+        }
+        String rights = fieldFromTracer(tracer, "rightsTimes");
+        String key = "forest::leyuan::award::" + taskType + "#" + rights;
+        if (Status.hasFlagToday(key)) {
+            return;
+        }
+        String source = benefit.optString("source", "ch_appcenter__chsub_9patch");
+        JSONObject r;
+        try {
+            r = new JSONObject(AntForestRpcCall.receiveTaskAwardopengreen(
+                    source, "ANTFOREST_LEYUAN_DAILY_TASK", taskType));
+        } catch (Throwable t) {
+            Log.err(TAG, "claim leyuan benefit err:", t);
+            return;
+        }
+        if (MessageUtil.checkSuccess(TAG, r)) {
+            Status.flagToday(key);
+            int inc = r.optInt("incAwardCount");
+            Log.forest("森林乐园🎮领取[" + gameTitle + "][" + taskType + "]游戏奖励["
+                    + (inc > 0 ? inc + "g能量" : "成功") + "]");
+            if (inc > 0) {
+                Statistics.addData(Statistics.DataType.COLLECTED, inc);
+            }
+            claimed[0]++;
+        }
+    }
+
+    private String fieldFromTracer(String tracer, String name) {
+        String key = name + ":";
+        int i = tracer.indexOf(key);
+        if (i < 0) {
+            return "";
+        }
+        int start = i + key.length();
+        int end = tracer.indexOf('~', start);
+        if (end < 0) {
+            end = tracer.length();
+        }
+        return tracer.substring(start, end).trim();
+    }
+
     private void queryOptionalPlay() {
         try {
             // 每个任务的每个阶段（taskType#rightsTimes）本轮最多动作一次：同一阶段重复动作会白跑，

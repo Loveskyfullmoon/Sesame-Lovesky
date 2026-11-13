@@ -192,7 +192,7 @@ public class Log {
     private static final Logger debugLogger = XLog.tag("DEBUG").printers(
             new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
                     .fileNameGenerator(new CustomDateFileNameGenerator("debug"))
-                    .backupStrategy(new FileSizeBackupStrategy2(256L * 1024 * 1024, 1))
+                    .backupStrategy(new FileSizeBackupStrategy2(64L * 1024 * 1024, 1))
                     .cleanStrategy(new NeverCleanStrategy())
                     .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
                     .build()).build();
