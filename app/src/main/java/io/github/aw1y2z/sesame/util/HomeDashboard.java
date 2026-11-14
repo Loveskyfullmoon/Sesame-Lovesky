@@ -190,14 +190,21 @@ public class HomeDashboard {
 
     /** 当前解析时按账号标签过滤（空=不过滤） */
     private String filterLabel = "";
+    private String filterName = "";
 
     public static HomeDashboard load() {
         return load("");
     }
 
     public static HomeDashboard load(String accountLabel) {
+        return load(accountLabel, null);
+    }
+
+    /** filterName：当前账号昵称；1v1/组队只认这个名字，切号后不会显示旧账号数据。 */
+    public static HomeDashboard load(String accountLabel, String filterName) {
         HomeDashboard d = new HomeDashboard();
         d.filterLabel = accountLabel == null ? "" : accountLabel.trim();
+        d.filterName = filterName == null ? "" : filterName.trim();
         d.loadFamily();
         try {
             /* 多账号：每个账号目录各有自己的 info 日志。
@@ -392,6 +399,10 @@ public class HomeDashboard {
         Matcher m = P_PVP.matcher(line);
         if (m.find()) {
             String myName = m.group(1).trim();
+            if (!filterName.isEmpty() && !myName.contains(filterName)
+                    && !filterName.contains(myName)) {
+                return false;
+            }
             String status = m.group(3).trim();
             String aName = m.group(4).trim();
             int aWin = parseInt(m.group(5));
@@ -458,12 +469,12 @@ public class HomeDashboard {
         }
         Matcher m = P_TEAM.matcher(line);
         if (m.find()) {
-            teamTreeCount = parseInt(m.group(1));
-            teamTreeTarget = parseInt(m.group(2));
+            teamTreeCount = Math.max(teamTreeCount, parseInt(m.group(1)));
+            teamTreeTarget = Math.max(teamTreeTarget, parseInt(m.group(2)));
         }
         Matcher en = P_TEAM_ENERGY.matcher(line);
         if (en.find()) {
-            teamTotalWater = parseInt(en.group(1));
+            teamTotalWater = Math.max(teamTotalWater, parseInt(en.group(1)));
         }
         Matcher td = P_TEAM_TODAY.matcher(line);
         if (td.find()) {

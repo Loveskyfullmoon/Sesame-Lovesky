@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -515,8 +516,22 @@ private fun DashboardCards(activity: MiuixMainActivity) {
     } catch (t: Throwable) {
         ""
     }
-    val dash = remember(activity.statisticsVersion, accountLabel) {
-        try { HomeDashboard.load(accountLabel) } catch (t: Throwable) { null }
+    val accountName = try {
+        io.github.aw1y2z.sesame.util.idMap.UserIdMap.getShowName(
+            io.github.aw1y2z.sesame.util.idMap.UserIdMap.getCurrentUid()
+        ) ?: ""
+    } catch (t: Throwable) {
+        ""
+    }
+    var dashTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3000)
+            dashTick++
+        }
+    }
+    val dash = remember(activity.statisticsVersion, accountLabel, dashTick) {
+        try { HomeDashboard.load(accountLabel, accountName) } catch (t: Throwable) { null }
     }
     if (dash == null) {
         StatusRow("仪表盘", "待获取")

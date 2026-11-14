@@ -149,12 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.14 更新说明")
+        .setTitle("1.5.15 更新说明")
         .setMessage(
-            "1. 修复升级后未开启「倍卡额外能量」也会自动收取倍卡能量\n" +
-                    "2. 「倍卡额外能量」默认改为关闭，调用前双重判断开关\n" +
-                    "3. 保留 1.5.13 的组队刷新、黑名单保留、游戏/跳转任务能力\n" +
-                    "4. 版本号 1.5.14 / 2026111212"
+            "1. 首页 1v1 挑战按当前账号昵称过滤，切换账号后不再显示旧账号\n" +
+                    "2. 首页组队合种按当前账号昵称过滤并展示种树数量\n" +
+                    "3. 首页仪表盘每 3 秒自动刷新，账号切换/任务结束后及时更新\n" +
+                    "4. 保留 1.5.14 倍卡额外能量默认关闭\n" +
+                    "5. 版本号 1.5.15 / 2026111213"
         )
         .setPositiveButton("知道了", null)
         .show()
