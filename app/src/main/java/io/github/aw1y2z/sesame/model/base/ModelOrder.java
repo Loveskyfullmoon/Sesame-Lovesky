@@ -18,8 +18,6 @@ import io.github.aw1y2z.sesame.model.task.friend.FriendManageModel;
 import io.github.aw1y2z.sesame.model.task.antMember.AntMember;
 import io.github.aw1y2z.sesame.model.task.antOcean.AntOcean;
 import io.github.aw1y2z.sesame.model.task.omegakoiTown.OmegakoiTown;
-import io.github.aw1y2z.sesame.model.task.sesameDog.SesameDog;
-import io.github.aw1y2z.sesame.model.task.sesameSports.SesameSports;
 import io.github.aw1y2z.sesame.model.task.antOrchard.AntOrchard;
 import io.github.aw1y2z.sesame.model.task.antSports.AntSports;
 import io.github.aw1y2z.sesame.model.task.antStall.AntStall;
@@ -60,8 +58,6 @@ public class ModelOrder {
         clazzList.add(AntDodo.class);
         clazzList.add(AntOcean.class);
         clazzList.add(OmegakoiTown.class);
-        clazzList.add(SesameDog.class);
-        clazzList.add(SesameSports.class);
         clazzList.add(AntSports.class);
         clazzList.add(AntMember.class);
         clazzList.add(ConsumeGold.class);

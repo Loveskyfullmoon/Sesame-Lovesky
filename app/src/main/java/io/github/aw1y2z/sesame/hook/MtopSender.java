@@ -6,6 +6,7 @@ import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.StringUtil;
 import io.github.aw1y2z.sesame.util.XHelpers;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.lang.reflect.Constructor;
@@ -89,6 +90,29 @@ public final class MtopSender {
                               Map<String, String> headers) {
         SELF_CALL.set(Boolean.TRUE);
         try {
+            // Xu 的乐游记流程 + SesameX 的授权 token：alisports 全部走 MtopService 直调
+            if (apiName != null && apiName.startsWith("mtop.alisports.")) {
+                String token = LeiYouJiRpc.ensureToken();
+                JSONObject r = MtopUtil.call(apiName, version, dataText,
+                        "https://2018073060792690.hybrid.alipay-eco.com/index.html",
+                        LeiYouJiRpc.getAsac(), token, needWua, true);
+                if (r != null) {
+                    JSONArray ret = r.optJSONArray("ret");
+                    boolean ok = false;
+                    StringBuilder retText = new StringBuilder();
+                    if (ret != null) {
+                        for (int i = 0; i < ret.length(); i++) {
+                            String v = ret.optString(i, "");
+                            if (i > 0) retText.append(", ");
+                            retText.append(v);
+                            if (v.contains("SUCCESS")) ok = true;
+                        }
+                    }
+                    JSONObject data = r.optJSONObject("data");
+                    return new Result(ok, apiName, ret == null ? "" : ret.optString(0, ""),
+                            "", retText.toString(), data, "", "mtop-service");
+                }
+            }
             Object mtop = resolveMtop();
             if (mtop == null) {
                 return fail(apiName, "未捕获到宿主 Mtop 实例(需宿主先发过一次 MTOP 请求; 下次执行会自动重试)", "");

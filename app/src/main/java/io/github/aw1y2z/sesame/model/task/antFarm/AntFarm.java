@@ -28,6 +28,7 @@ import io.github.aw1y2z.sesame.data.modelFieldExt.ChoiceModelField;
 import io.github.aw1y2z.sesame.entity.AlipayUser;
 import io.github.aw1y2z.sesame.entity.CustomOption;
 import io.github.aw1y2z.sesame.entity.FarmOrnaments;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
 import io.github.aw1y2z.sesame.model.extensions.ExtensionsHandle;
@@ -2938,8 +2939,13 @@ public class AntFarm extends ModelTask {
                     String awardKey = "farm::optionalplay::award::" + sceneCode + "/" + taskType
                             + "#" + rightsTimes;
 
-                    // 黑名单任务跳过
+                    // 黑名单任务跳过；带跳转链接的交给 GR 游戏/第三方补做
                     if (AntFarmDrawMachineTaskList.getValue().contains(title)) {
+                        if (GameTaskCompleter.handle("AntFarmDrawMachineTaskList", title,
+                                bizInfo.optString("taskDesc", bizInfo.optString("taskSubTitle", "")),
+                                bizInfo.optString("taskJumpUrl", bizInfo.optString("targetUrl", "")))) {
+                            progressed = true;
+                        }
                         continue;
                     }
                     // 底线：交易/支付/充值类一律不申报、一次即永久拉黑，绝不伪造。

@@ -18,6 +18,17 @@ import java.util.UUID;
 import java.util.Random;
 
 public class AntForestRpcCall {
+
+    public static String queryTeamMemberList(String teamId) {
+        String args = "[{\"source\":\"chInfo_ch_appcenter__chsub_9patch\",\"teamId\":\"" + teamId + "\"}]";
+        return ApplicationHook.requestString("alipay.antforest.forest.h5.queryTeamMemberList", args);
+    }
+
+    public static String queryDessertBattleRankInfo() {
+        return ApplicationHook.requestString("alipay.antforest.forest.h5.queryDessertBattleRankInfo", "[{\"source\":\"chInfo_ch_appcenter__chsub_9patch\"}]");
+    }
+
+
     
     private static String VERSION = "";
     

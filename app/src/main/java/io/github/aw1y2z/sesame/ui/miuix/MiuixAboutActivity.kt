@@ -149,15 +149,15 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.12 更新说明")
+        .setTitle("1.5.13 更新说明")
         .setMessage(
-            "1. 抓包日志上限改为 64MB，超出滚动覆盖\n" +
-                    "2. 首页组队合种补齐今日/队伍/棵数/目标\n" +
-                    "3. 芭芭农场保持原样，进度改动已回退\n" +
-                    "4. 森林乐园新增自动领取游戏任务奖励\n" +
-                    "5. 更换应用图标和关于页图标\n" +
-                    "6. 版本号 1.5.12 / 2026111210\n" +
-                    "说明：好友添加、aw1y2z 更名、SesameX 功能搬运、乐游记修复仍在评估"
+            "1. 安装升级后保留旧任务/黑名单，不再被清空\n" +
+                    "2. 首页组队合种按烟尊版补全今日、队伍、成员、小队能量\n" +
+                    "3. 组队数据在个人/组队模式切换后自动刷新\n" +
+                    "4. 启动气泡改为「恭喜宝宝启动成功」\n" +
+                    "5. 芝麻粒乐游记/体育乐游记暂时隐藏且不执行\n" +
+                    "6. 版本号 1.5.13 / 2026111211\n" +
+                    "说明：GR1.9 游戏小程序/第三方跳转任务与鸡大厨优化仍在对照移植"
         )
         .setPositiveButton("知道了", null)
         .show()

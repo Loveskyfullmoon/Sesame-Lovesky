@@ -1015,7 +1015,7 @@ public class ApplicationHook extends XposedModule {
                     }
                 }, "Sesame-EnergySync").start();
                 Log.record("加载完成");
-                Toast.show("芝麻粒加载成功");
+                Toast.show("恭喜宝宝启动成功");
                 init = true;
             }
             offline = false;
@@ -1140,7 +1140,7 @@ public class ApplicationHook extends XposedModule {
             if (force) {
                 if (service != null) {
                     stopHandler();
-                    BaseModel.destroyData();
+                    BaseModel.destroyData(true);
                     Status.unload();
                     NotificationUtil.stop();
                     RpcIntervalLimit.clearIntervalLimit();

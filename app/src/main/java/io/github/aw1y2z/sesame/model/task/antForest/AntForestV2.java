@@ -63,6 +63,7 @@ import io.github.aw1y2z.sesame.entity.AlipayForestHunt;
 import io.github.aw1y2z.sesame.hook.ApplicationHook;
 import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.model.extensions.ExtensionsHandle;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
@@ -1148,10 +1149,14 @@ public class AntForestV2 extends ModelTask {
         }
     }
 
-    /** 首页仪表盘组队数据：复用本轮组队首页响应，不额外请求 */
+    /** 首页仪表盘组队数据：按烟尊版完整读取队伍/成员/小队能量，供首页展示。 */
     private void logTeamDashboard(JSONObject homeJo) {
         try {
-            if (homeJo == null || getTeamId(homeJo).isEmpty()) {
+            if (homeJo == null) {
+                return;
+            }
+            String teamId = getTeamId(homeJo);
+            if (teamId.isEmpty()) {
                 return;
             }
             JSONObject th = homeJo.optJSONObject("teamHomeResult");
@@ -1161,12 +1166,71 @@ public class AntForestV2 extends ModelTask {
             int planted = tbi == null ? 0 : tbi.optInt("treeCountForFlag", 0);
             int gate = tpr == null ? 0 : tpr.optInt("targetPlantNums", 0);
             String rankStatus = tpr == null ? "" : tpr.optString("rankRewardStatus", "");
-            int todayUsed = Status.getforestHuntHelpToday(FLAG_TEAM_WATER_DAILY_COUNT);
+
+            int teamEnergy = 0;
+            int teamNeed = 0;
+            JSONArray members = null;
+            try {
+                JSONObject jo = new JSONObject(AntForestRpcCall.queryTeamMemberList(teamId));
+                JSONObject teamDetail = jo.optJSONObject("teamDetail");
+                if (teamDetail != null) {
+                    teamEnergy = teamDetail.optInt("currentEnergy", 0);
+                    java.util.Iterator<String> keys = teamDetail.keys();
+                    while (keys.hasNext()) {
+                        String k = keys.next();
+                        Object v = teamDetail.opt(k);
+                        if (v instanceof Number) {
+                            int iv = ((Number) v).intValue();
+                            String lk = k.toLowerCase();
+                            if (iv > teamEnergy && iv < 50000000
+                                    && (lk.contains("energy") || lk.contains("need") || lk.contains("target"))) {
+                                teamNeed = Math.max(teamNeed, iv);
+                            }
+                        }
+                    }
+                }
+                members = jo.optJSONArray("memberList");
+            } catch (Throwable ignored) {
+            }
+
             int target = Math.min(Math.max(partnerteamWaterNum.getValue(), 10), 5000);
-            Log.info("组队浇水👥[" + UserIdMap.getShowName(UserIdMap.getCurrentUid())
-                    + "]我的队伍种树" + planted + "颗/前6万名种树" + gate + "颗"
-                    + (rankStatus.isEmpty() ? "" : "(" + rankStatus + ")")
-                    + ";今日已浇" + todayUsed + "g目标" + target + "g;");
+            int todayUsed = Status.getforestHuntHelpToday(FLAG_TEAM_WATER_DAILY_COUNT);
+            StringBuilder sb = new StringBuilder("组队浇水👥[")
+                    .append(UserIdMap.getShowName(UserIdMap.getCurrentUid()))
+                    .append("]我的队伍种树").append(planted).append("颗/前6万名种树")
+                    .append(gate).append("颗");
+            if (rankStatus != null && !rankStatus.isEmpty()) {
+                sb.append("(").append(rankStatus).append(")");
+            }
+            sb.append(";小队能量").append(teamEnergy).append("g");
+            if (teamNeed > 0) {
+                sb.append("/种树需").append(teamNeed).append("g");
+            }
+            sb.append(";");
+            if (members != null && members.length() > 0) {
+                String currentUid = UserIdMap.getCurrentUid();
+                for (int i = 0; i < members.length(); i++) {
+                    JSONObject member = members.optJSONObject(i);
+                    if (member == null) {
+                        continue;
+                    }
+                    String userId = member.optString("userId");
+                    String displayName = member.optString("displayName");
+                    if (displayName.isEmpty()) {
+                        displayName = UserIdMap.getShowName(userId);
+                    }
+                    boolean isSelf = member.optBoolean("self") || userId.equals(currentUid);
+                    sb.append("[").append(displayName).append("]");
+                    if (isSelf) {
+                        sb.append("(当前账户)");
+                        todayUsed = member.optInt("todayEnergy", todayUsed);
+                    }
+                    sb.append("累计浇水").append(member.optInt("totalEnergy"))
+                            .append("g昨").append(member.optInt("yesterdayEnergy"))
+                            .append("g今").append(member.optInt("todayEnergy")).append("g;");
+                }
+            }
+            Log.info(sb.toString());
         } catch (Throwable ignored) {
         }
     }
@@ -2968,8 +3032,13 @@ public class AntForestV2 extends ModelTask {
                         doubleCheck = true;
                     }
                 } else if (TaskStatus.TODO.name().equals(taskStatus)) {
-                    //黑名单任务跳过
+                    //黑名单任务跳过；带跳转链接的交给 GR 游戏/第三方补做
                     if (AntForestVitalityTaskList.getValue().contains(taskTitle)) {
+                        if (GameTaskCompleter.handle("AntForestVitalityTaskList", taskTitle,
+                                taskBaseInfo.optString("taskDesc", taskBaseInfo.optString("taskSubTitle", "")),
+                                taskBaseInfo.optString("taskJumpUrl", taskBaseInfo.optString("targetUrl", "")))) {
+                            doubleCheck = true;
+                        }
                         continue;
                     }
                     // 周期/持续型任务：由真实行为推进、常驻列表且无 RPC 可完成，跳过（不尝试、不拉黑）

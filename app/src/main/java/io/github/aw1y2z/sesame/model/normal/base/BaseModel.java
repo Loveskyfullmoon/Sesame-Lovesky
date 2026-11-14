@@ -48,6 +48,10 @@ public class BaseModel extends Model {
     @Getter
     public static final IntegerModelField backupConfigDays = new IntegerModelField("backupConfigDays", "按天和修改备份配置保存数(滚动覆盖)", 5);
     @Getter
+    private static final IntegerModelField maxGameTaskSubmitPerDay = new IntegerModelField("maxGameTaskSubmitPerDay", "游戏/跳转任务每日执行次数", 1);
+    @Getter
+    private static final ListModelField.ListJoinCommaToStringModelField miniGameTaskBlackList = new ListModelField.ListJoinCommaToStringModelField("miniGameTaskBlackList", "游戏/跳转任务不执行黑名单", ListUtil.newArrayList());
+    @Getter
     private static final SelectAndCountModelField rpcRequestList = new SelectAndCountModelField("rpcRequestList", "RPC请求列表及每日执行数(慎用)", new LinkedHashMap<>(), AlipayrpcRequest::getList, "请填写每日执行次数", 1, 100);
     @Getter
     private static final SelectModelField rpcRequestTaskList= new SelectModelField("rpcRequestTaskList", "RPC可选任务列表(长按列表中的项仅移除用，内容需打开rpcResquest.json文件配置)", new LinkedHashSet<>(), AlipayrpcRequest::getList,"长按删除RPC列表项用");
@@ -80,6 +84,8 @@ public class BaseModel extends Model {
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
         modelFields.addField(stayAwake);
+        modelFields.addField(maxGameTaskSubmitPerDay);
+        modelFields.addField(miniGameTaskBlackList);
         modelFields.addField(checkInterval);
         modelFields.addField(execAtTimeList);
         modelFields.addField(wakenAtTimeList);
@@ -106,6 +112,11 @@ public class BaseModel extends Model {
     }
     
     public static void destroyData() {
+        destroyData(false);
+    }
+
+    /** preserveGameLists=true 时保留任务/黑名单候选，安装升级后不清空。 */
+    public static void destroyData(boolean preserveGameLists) {
         try {
             TreeIdMap.clear();
             ReserveIdMap.clear();
@@ -115,24 +126,26 @@ public class BaseModel extends Model {
             BeachIdMap.clear();
             PlantSceneIdMap.clear();
             ForestHuntIdMap.clear();
-            MemberCreditSesameTaskListMap.clear();
-            AntForestVitalityTaskListMap.clear();
-            AntForestHuntTaskListMap.clear();
-            AntFarmDoFarmTaskListMap.clear();
-            AntFarmDrawMachineTaskListMap.clear();
-            AntKitchenTaskListMap.clear();
-            AntDodoTaskListMap.clear();
-            AntOceanAntiepTaskListMap.clear();
-            AntOceanFishBlackListMap.clear();
-            AntOrchardTaskListMap.clear();
-            OrchardChouChouLeTaskListMap.clear();
-            WelfareFundTaskListMap.clear();
-            AntStallTaskListMap.clear();
-            AntSportsTaskListMap.clear();
-            AntMemberTaskListMap.clear();
-            // 这两个列表原先漏了 clear，切换账号后候选项会残留上一个账号的任务
-            MonopolyTaskListMap.clear();
-            GoldenBeansTaskListMap.clear();
+            if (!preserveGameLists) {
+                MemberCreditSesameTaskListMap.clear();
+                AntForestVitalityTaskListMap.clear();
+                AntForestHuntTaskListMap.clear();
+                AntFarmDoFarmTaskListMap.clear();
+                AntFarmDrawMachineTaskListMap.clear();
+                AntKitchenTaskListMap.clear();
+                AntDodoTaskListMap.clear();
+                AntOceanAntiepTaskListMap.clear();
+                AntOceanFishBlackListMap.clear();
+                AntOrchardTaskListMap.clear();
+                OrchardChouChouLeTaskListMap.clear();
+                WelfareFundTaskListMap.clear();
+                AntStallTaskListMap.clear();
+                AntSportsTaskListMap.clear();
+                AntMemberTaskListMap.clear();
+                // 这两个列表原先漏了 clear，切换账号后候选项会残留上一个账号的任务
+                MonopolyTaskListMap.clear();
+                GoldenBeansTaskListMap.clear();
+            }
             GoldenBeansMallItemMap.clear();
             PathThemeMapListMap.clear();
         }
