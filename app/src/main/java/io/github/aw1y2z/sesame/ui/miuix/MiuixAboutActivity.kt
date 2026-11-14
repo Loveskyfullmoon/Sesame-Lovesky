@@ -149,15 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.13 更新说明")
+        .setTitle("1.5.14 更新说明")
         .setMessage(
-            "1. 安装升级后保留旧任务/黑名单，不再被清空\n" +
-                    "2. 首页组队合种按烟尊版补全今日、队伍、成员、小队能量\n" +
-                    "3. 组队数据在个人/组队模式切换后自动刷新\n" +
-                    "4. 启动气泡改为「恭喜宝宝启动成功」\n" +
-                    "5. 芝麻粒乐游记/体育乐游记暂时隐藏且不执行\n" +
-                    "6. 版本号 1.5.13 / 2026111211\n" +
-                    "说明：GR1.9 游戏小程序/第三方跳转任务与鸡大厨优化仍在对照移植"
+            "1. 修复升级后未开启「倍卡额外能量」也会自动收取倍卡能量\n" +
+                    "2. 「倍卡额外能量」默认改为关闭，调用前双重判断开关\n" +
+                    "3. 保留 1.5.13 的组队刷新、黑名单保留、游戏/跳转任务能力\n" +
+                    "4. 版本号 1.5.14 / 2026111212"
         )
         .setPositiveButton("知道了", null)
         .show()
