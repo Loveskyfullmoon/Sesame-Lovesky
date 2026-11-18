@@ -423,7 +423,25 @@ public class FriendWatch extends IdAndName {
     public static synchronized boolean hasWeekData() {
         try {
             JSONObject jo = ensureLoaded();
-            return TimeUtil.getWeekKey().equals(jo.optString(META_LAST_COLLECT_WEEK, ""));
+            String week = TimeUtil.getWeekKey();
+            if (week.equals(jo.optString(META_LAST_COLLECT_WEEK, ""))) {
+                return true;
+            }
+            // 旧版本/升级后 meta 可能缺失，但好友统计里已有本周偷取数据。
+            // 以统计条目为准，避免周清理误判为“本周无数据”而整体跳过。
+            java.util.Iterator<String> keys = jo.keys();
+            while (keys.hasNext()) {
+                String id = keys.next();
+                if (id.startsWith("__")) {
+                    continue;
+                }
+                JSONObject f = jo.optJSONObject(id);
+                if (f != null && week.equals(f.optString("weekKey", ""))
+                        && f.optInt("weekGet", 0) > 0) {
+                    return true;
+                }
+            }
+            return false;
         } catch (Throwable t) {
             Log.err(TAG, "hasWeekData err:", t);
             return false;

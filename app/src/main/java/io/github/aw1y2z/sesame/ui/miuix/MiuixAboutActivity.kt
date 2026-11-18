@@ -149,13 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.15 更新说明")
+        .setTitle("1.5.16 更新说明")
         .setMessage(
-            "1. 首页 1v1 挑战按当前账号昵称过滤，切换账号后不再显示旧账号\n" +
-                    "2. 首页组队合种按当前账号昵称过滤并展示种树数量\n" +
-                    "3. 首页仪表盘每 3 秒自动刷新，账号切换/任务结束后及时更新\n" +
-                    "4. 保留 1.5.14 倍卡额外能量默认关闭\n" +
-                    "5. 版本号 1.5.15 / 2026111213"
+            "1. 好友清理的周偷取/日均收取改为读取好友统计数据，并修复统计未满 7 天被跳过\n" +
+                    "2. 周偷取手动执行不再限制周末，自动执行仍按周末\n" +
+                    "3. 周偷取数据缺失时用好友统计里的本周数据兜底\n" +
+                    "4. 更换 App 图标和关于页图标\n" +
+                    "5. 版本号 1.5.16 / 2026111214"
         )
         .setPositiveButton("知道了", null)
         .show()
