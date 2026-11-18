@@ -448,6 +448,22 @@ public class FriendWatch extends IdAndName {
         }
     }
 
+
+    /** 旧统计只有 yyyy-MM-dd 字符串时，恢复当天 0 点的毫秒值。 */
+    private static long parseStartMillis(String startTime) {
+        if (startTime == null || startTime.length() < 10 || "无".equals(startTime)) {
+            return 0;
+        }
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault());
+            f.setLenient(false);
+            java.util.Date d = f.parse(startTime.substring(0, 10));
+            return d == null ? 0 : d.getTime();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     public String getStartTime() {
         return startTime;
     }
@@ -520,6 +536,9 @@ public class FriendWatch extends IdAndName {
                 FriendWatch fw = new FriendWatch(id, name);
                 fw.startTime = friend.optString("startTime", "无");
                 fw.startTimeMillis = friend.optLong("startTimeMillis", 0);
+                if (fw.startTimeMillis <= 0) {
+                    fw.startTimeMillis = parseStartMillis(fw.startTime);
+                }
                 int week = friend.optInt("weekGet", 0);
                 int all = friend.optInt("allGet", 0);
                 if (!friend.optBoolean("allGetMerged", false)) {
@@ -620,6 +639,9 @@ public class FriendWatch extends IdAndName {
                 FriendWatch friendWatch = new FriendWatch(id, name);
                 friendWatch.startTime = friend.optString("startTime", "无");
                 friendWatch.startTimeMillis = friend.optLong("startTimeMillis", 0);
+                if (friendWatch.startTimeMillis <= 0) {
+                    friendWatch.startTimeMillis = parseStartMillis(friendWatch.startTime);
+                }
                 int storedWeekGet = friend.optInt("weekGet", 0);
                 int storedAllGet = friend.optInt("allGet", 0);
                 // 旧版 allGet 是“每次实时累加”，已包含本周；先迁移成 M 口径：

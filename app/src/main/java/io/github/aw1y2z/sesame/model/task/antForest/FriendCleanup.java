@@ -182,19 +182,28 @@ public final class FriendCleanup {
 
                 // 日均收取：总收 / (今天 - 开始统计日)，统计未满 7 天不检查
                 if (dailyDue && avgEnable && watch != null && watch.getStartTimeMillis() > 0) {
-                    int days = Math.max(1, (int) trackedDays(watch.getStartTimeMillis()));
-                    int avg = watch.getAllGet() / days;
-                    if (avg < avgEnergy) {
-                        candidate.reasons.add("日均收取" + avg + "g<" + avgEnergy
-                                + "g(总收" + watch.getAllGet() + "g/" + days + "天)");
+                    int days = (int) trackedDays(watch.getStartTimeMillis());
+                    if (days >= 7) {
+                        int avg = watch.getAllGet() / days;
+                        if (avg < avgEnergy) {
+                            candidate.reasons.add("日均收取" + avg + "g<" + avgEnergy
+                                    + "g(总收" + watch.getAllGet() + "g/" + days + "天)");
+                        }
                     }
                 }
 
                 if (weekDue && weekEnable && weekDataReliable && watch != null
-                        && watch.getStartTimeMillis() > 0
+                        && trackedDays(watch.getStartTimeMillis()) >= 7
                         && watch.getWeekGet() < weekEnergy) {
                     candidate.weekGet = watch.getWeekGet();
                     candidate.reasons.add("周偷取" + watch.getWeekGet() + "g<" + weekEnergy + "g");
+                }
+
+                // 周偷取过低但统计未满 7 天：即使周能量低于阈值也先不删
+                if (weekDue && weekEnable && weekDataReliable && watch != null
+                        && watch.getWeekGet() < weekEnergy
+                        && trackedDays(watch.getStartTimeMillis()) < 7) {
+                    continue;
                 }
 
 

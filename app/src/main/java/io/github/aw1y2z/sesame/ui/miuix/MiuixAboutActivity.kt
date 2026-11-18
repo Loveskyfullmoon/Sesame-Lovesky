@@ -149,13 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.16 更新说明")
+        .setTitle("1.5.17 更新说明")
         .setMessage(
-            "1. 好友清理的周偷取/日均收取改为读取好友统计数据，并修复统计未满 7 天被跳过\n" +
-                    "2. 周偷取手动执行不再限制周末，自动执行仍按周末\n" +
-                    "3. 周偷取数据缺失时用好友统计里的本周数据兜底\n" +
+            "1. 恢复好友清理周偷取/日均收取的「统计满 7 天」前置条件\n" +
+                    "2. 7 天按好友统计里的开始统计时间计算，旧数据缺少毫秒值时自动从日期恢复\n" +
+                    "3. 周偷取数据缺失时用好友统计本周数据兜底\n" +
                     "4. 更换 App 图标和关于页图标\n" +
-                    "5. 版本号 1.5.16 / 2026111214"
+                    "5. 版本号 1.5.17 / 2026111215"
         )
         .setPositiveButton("知道了", null)
         .show()
