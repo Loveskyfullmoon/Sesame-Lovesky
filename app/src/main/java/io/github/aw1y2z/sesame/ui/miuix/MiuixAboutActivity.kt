@@ -149,12 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.26 更新说明")
+        .setTitle("1.5.27 更新说明")
         .setMessage(
-            "1. 修复不切号开始/结束时间无法设置\n" +
-                    "2. 时间输入兼容 07:00、0700、700 三种格式\n" +
-                    "3. 保留 1.5.25 账号名称显示与 1.5.24 静默窗强制保持\n" +
-                    "4. 版本号 1.5.26 / 2026111224"
+            "1. 修复不切号开始/结束时间保存后不写入配置\n" +
+                    "2. 补上 AccountSwitchConfig 的读写/复制字段\n" +
+                    "3. 时间支持 07:00、0700、700 输入\n" +
+                    "4. 版本号 1.5.27 / 2026111225"
         )
         .setPositiveButton("知道了", null)
         .show()

@@ -358,6 +358,10 @@ public final class AccountSwitchConfig {
             snapshot.setUnlockAccountLimitEnabled(json.optBoolean("unlockAccountLimitEnabled", true));
             snapshot.setAccountSwitchFinalAccountUid(
                     json.optString("accountSwitchFinalAccountUid", ""));
+            snapshot.setAccountSwitchQuietStart(
+                    json.optString("accountSwitchQuietStart", ""));
+            snapshot.setAccountSwitchQuietEnd(
+                    json.optString("accountSwitchQuietEnd", ""));
             List<String> scheduleTimes = new ArrayList<>();
             JSONArray scheduleArray = json.optJSONArray("accountSwitchScheduleTimes");
             if (scheduleArray != null) {
@@ -405,6 +409,8 @@ public final class AccountSwitchConfig {
             json.put("unlockAccountLimitEnabled", snapshot.isUnlockAccountLimitEnabled());
             json.put("accountSwitchFinalAccountUid",
                     snapshot.getAccountSwitchFinalAccountUid());
+            json.put("accountSwitchQuietStart", snapshot.getAccountSwitchQuietStart());
+            json.put("accountSwitchQuietEnd", snapshot.getAccountSwitchQuietEnd());
             JSONArray scheduleArray = new JSONArray();
             for (String time : snapshot.getAccountSwitchScheduleTimes()) {
                 scheduleArray.put(time);
@@ -686,6 +692,8 @@ public final class AccountSwitchConfig {
             copy.autoSlideCaptchaEnabled = autoSlideCaptchaEnabled;
             copy.unlockAccountLimitEnabled = unlockAccountLimitEnabled;
             copy.accountSwitchFinalAccountUid = accountSwitchFinalAccountUid;
+            copy.accountSwitchQuietStart = accountSwitchQuietStart;
+            copy.accountSwitchQuietEnd = accountSwitchQuietEnd;
             copy.accountSwitchScheduleTimes = new ArrayList<>(accountSwitchScheduleTimes);
             List<Account> list = new ArrayList<>();
             for (Account account : accountSwitchAccounts) {
