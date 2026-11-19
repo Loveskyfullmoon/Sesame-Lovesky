@@ -149,13 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.20 更新说明")
+        .setTitle("1.5.21 更新说明")
         .setMessage(
-            "1. 搬运 GR2.0 XR 静态游戏表，补全游戏小程序种类\n" +
-                    "2. 游戏任务进入游戏中心后按厂商协议上报行为\n" +
-                    "3. 新增 MiniGameVendorReporter / MiniGameTaskTable\n" +
-                    "4. 保留 1.5.19 拼图验证、账号数限制与自动切号\n" +
-                    "5. 版本号 1.5.20 / 2026111218"
+            "1. 修复首页 1v1 挑战被昵称过滤误挡，恢复按账号标签显示\n" +
+                    "2. 保留 1.5.20 XR 游戏表/厂商上报\n" +
+                    "3. 保留 1.5.19 拼图验证/账号限制/自动切号\n" +
+                    "4. 版本号 1.5.21 / 2026111219"
         )
         .setPositiveButton("知道了", null)
         .show()

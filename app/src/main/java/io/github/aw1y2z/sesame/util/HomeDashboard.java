@@ -399,10 +399,6 @@ public class HomeDashboard {
         Matcher m = P_PVP.matcher(line);
         if (m.find()) {
             String myName = m.group(1).trim();
-            if (!filterName.isEmpty() && !myName.contains(filterName)
-                    && !filterName.contains(myName)) {
-                return false;
-            }
             String status = m.group(3).trim();
             String aName = m.group(4).trim();
             int aWin = parseInt(m.group(5));
