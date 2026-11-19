@@ -227,8 +227,25 @@ public final class AccountSwitchController {
                 }
                 return;
             }
-            // 不切号时间段：保持当前/最终保持账号，不执行任何切换
+            // 不切号时间段：若当前不是最终保持账号，先切到最终保持账号并停住
             if (AccountSwitchConfig.isQuietNow()) {
+                String holdUid = config.getAccountSwitchFinalAccountUid();
+                if (StringUtil.isEmpty(holdUid)
+                        || holdUid.equals(currentHost.currentUid())
+                        || switching || System.currentTimeMillis() < nextAttemptAt) {
+                    return;
+                }
+                Log.record("自动切号🔄️ 进入不切号时间段，当前不是最终保持账号，切换到 "
+                        + label(holdUid) + " 后保持");
+                paused = true;
+                switching = true;
+                try {
+                    switchExecutor.execute(AccountSwitchController::switchToHoldAndRun);
+                } catch (Throwable t) {
+                    Log.printStackTrace(TAG + "#不切号时间段切换失败", t);
+                    switching = false;
+                    paused = false;
+                }
                 return;
             }
             long now = System.currentTimeMillis();
