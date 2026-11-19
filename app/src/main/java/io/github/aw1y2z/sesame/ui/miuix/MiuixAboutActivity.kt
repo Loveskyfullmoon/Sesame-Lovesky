@@ -149,12 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.24 更新说明")
+        .setTitle("1.5.25 更新说明")
         .setMessage(
-            "1. 不切号时间段内，若当前不是最终保持账号，先强制切到最终保持账号\n" +
-                    "2. 切到最终保持账号后，整个时间窗内不再切走\n" +
-                    "3. 保留 1.5.23 账号名称显示、定时切号、游戏黑名单、生活记录修复\n" +
-                    "4. 版本号 1.5.24 / 2026111222"
+            "1. 切号顺序改为显示账号昵称，不再显示 UID\n" +
+                    "2. UI 进程没有账号缓存时，从该账号 friend.json 读取昵称\n" +
+                    "3. 保留 1.5.24 不切号时间段强制保持最终账号\n" +
+                    "4. 版本号 1.5.25 / 2026111223"
         )
         .setPositiveButton("知道了", null)
         .show()

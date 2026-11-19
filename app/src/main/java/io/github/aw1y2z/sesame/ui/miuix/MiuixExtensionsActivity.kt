@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import io.github.aw1y2z.sesame.data.AccountSwitchConfig
 import io.github.aw1y2z.sesame.data.TokenConfig
 import io.github.aw1y2z.sesame.util.idMap.UserIdMap
+import io.github.aw1y2z.sesame.util.FileUtil
 import io.github.aw1y2z.sesame.util.ToastUtil
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -39,6 +40,31 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+
+/** 账号切换顺序里尽量显示昵称；UI 进程没有注入侧 userMap 时从该账号 friend.json 读取。 */
+private fun switchAccountLabel(uid: String, fallbackName: String, loginId: String): String {
+    val live = UserIdMap.getShowName(uid)
+    if (live.isNotEmpty() && live != uid && live != "未知用户") {
+        return live
+    }
+    try {
+        val body = FileUtil.readFromFile(FileUtil.getFriendIdMapFile(uid))
+        if (body.isNotEmpty()) {
+            val user = org.json.JSONObject(body).optJSONObject(uid)
+            if (user != null) {
+                for (key in listOf("showName", "nickName", "remarkName", "realName")) {
+                    val name = user.optString(key, "").trim()
+                    if (name.isNotEmpty() && name != "null") {
+                        return name
+                    }
+                }
+            }
+        }
+    } catch (_: Throwable) {
+    }
+    return fallbackName.ifEmpty { loginId.ifEmpty { uid } }
+}
 
 class MiuixExtensionsActivity : MiuixBaseActivity() {
 
@@ -148,8 +174,7 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                     title = "切号顺序",
                     summary = AccountSwitchConfig.getAccountSwitchAccounts()
                         .joinToString(" → ") {
-                            UserIdMap.getShowName(it.uid)
-                                .ifEmpty { it.name.ifEmpty { it.loginId.ifEmpty { it.uid } } }
+                            switchAccountLabel(it.uid, it.name, it.loginId)
                         }.ifEmpty { "空=支付宝顺序" },
                     onClick = {
                         switchMode = "order"
