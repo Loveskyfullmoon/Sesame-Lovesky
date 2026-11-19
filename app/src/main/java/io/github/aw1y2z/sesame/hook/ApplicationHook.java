@@ -1031,6 +1031,8 @@ public class ApplicationHook extends XposedModule {
                         io.github.aw1y2z.sesame.data.task.ModelTask.startAllTask();
                     }
                 });
+                AccountLimitHook.install(classLoader);
+                PuzzleCaptchaHook.install(classLoader);
                 AccountSwitchController.requestAccountSync();
                 AccountSwitchController.onAccountRunStarted(
                         io.github.aw1y2z.sesame.util.idMap.UserIdMap.getCurrentUid());

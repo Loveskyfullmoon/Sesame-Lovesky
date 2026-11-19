@@ -53,6 +53,10 @@ public class BaseModel extends Model {
     @Getter
     private static final ListModelField.ListJoinCommaToStringModelField miniGameTaskBlackList = new ListModelField.ListJoinCommaToStringModelField("miniGameTaskBlackList", "游戏/跳转任务不执行黑名单", ListUtil.newArrayList());
     @Getter
+    private static final BooleanModelField autoSlideCaptchaEnabled = new BooleanModelField("autoSlideCaptchaEnabled", "自动验证(滑动/拼图)", true);
+    @Getter
+    private static final BooleanModelField unlockAccountLimitEnabled = new BooleanModelField("unlockAccountLimitEnabled", "解除登录账号数限制", true);
+    @Getter
     private static final StringModelField accountSwitchOrder = new StringModelField("accountSwitchOrder", "切号顺序(UID逗号分隔，空=支付宝顺序)", "");
     @Getter
     private static final StringModelField accountSwitchFinalAccount = new StringModelField("accountSwitchFinalAccount", "切号最终保持账号UID(空=不设置)", "");
@@ -97,6 +101,8 @@ public class BaseModel extends Model {
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
         modelFields.addField(stayAwake);
+        modelFields.addField(autoSlideCaptchaEnabled);
+        modelFields.addField(unlockAccountLimitEnabled);
         modelFields.addField(accountSwitchOrder);
         modelFields.addField(accountSwitchFinalAccount);
         modelFields.addField(accountSwitchEnabled);
@@ -132,6 +138,10 @@ public class BaseModel extends Model {
     /** 把基础配置里的切号开关同步到 config_common.json，交给 AccountSwitchController 使用。 */
     public static void applyAccountSwitchConfig() {
         try {
+            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAutoSlideCaptchaEnabled(
+                    Boolean.TRUE.equals(autoSlideCaptchaEnabled.getValue()));
+            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setUnlockAccountLimitEnabled(
+                    Boolean.TRUE.equals(unlockAccountLimitEnabled.getValue()));
             io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchEnabled(
                     Boolean.TRUE.equals(accountSwitchEnabled.getValue()));
             io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchIntervalMinutes(

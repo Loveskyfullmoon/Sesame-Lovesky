@@ -149,14 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.18 更新说明")
+        .setTitle("1.5.19 更新说明")
         .setMessage(
-            "1. 剔除 x86/x86_64 native 库，压缩安装包体积\n" +
-                    "2. 搬运 GR2.0 自动切换登录账号调度框架\n" +
-                    "3. 基础设置新增：自动切号开关、切号顺序、等待间隔、轮次间隔、最终保持账号\n" +
-                    "4. 账号列表启动时自动从支付宝读取并合并\n" +
-                    "5. 版本号 1.5.18 / 2026111216\n" +
-                    "说明：拼图验证、账号数限制解除、GR2 游戏任务仍需后续版本"
+            "1. 搬运 GR2.0 拼图验证自动识别与拖动\n" +
+                    "2. 搬运 GR2.0 解除登录账号数限制 Hook\n" +
+                    "3. 基础设置新增：自动验证(滑动/拼图)、解除登录账号数限制\n" +
+                    "4. 保留 1.5.18 自动切号框架与 x86 native 精简\n" +
+                    "5. 版本号 1.5.19 / 2026111217"
         )
         .setPositiveButton("知道了", null)
         .show()
