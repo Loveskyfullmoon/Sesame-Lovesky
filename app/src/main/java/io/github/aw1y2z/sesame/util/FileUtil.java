@@ -699,6 +699,26 @@ public class FileUtil {
         return new File(MAIN_DIRECTORY_FILE, "friendWatch.json");
     }
 
+    public static File getMiniGameTaskTableFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "miniGameTaskTable.json");
+    }
+
+    public static File getMiniGameTaskListMapFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "miniGameTaskListMap.json");
+    }
+
+    public static File getMiniGameTaskIconMapFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "miniGameTaskIconMap.json");
+    }
+
+    public static File getAntFarmChickenChefTaskListMapFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "antFarmChickenChefTaskListMap.json");
+    }
+
+    public static File getAntOrchardDrawTaskListMapFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "antOrchardDrawTaskListMap.json");
+    }
+
     public static File getFriendCleanupFile() {
         return getFile(MAIN_DIRECTORY_FILE, "friendCleanup.json");
     }

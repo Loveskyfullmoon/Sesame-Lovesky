@@ -149,13 +149,13 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.19 更新说明")
+        .setTitle("1.5.20 更新说明")
         .setMessage(
-            "1. 搬运 GR2.0 拼图验证自动识别与拖动\n" +
-                    "2. 搬运 GR2.0 解除登录账号数限制 Hook\n" +
-                    "3. 基础设置新增：自动验证(滑动/拼图)、解除登录账号数限制\n" +
-                    "4. 保留 1.5.18 自动切号框架与 x86 native 精简\n" +
-                    "5. 版本号 1.5.19 / 2026111217"
+            "1. 搬运 GR2.0 XR 静态游戏表，补全游戏小程序种类\n" +
+                    "2. 游戏任务进入游戏中心后按厂商协议上报行为\n" +
+                    "3. 新增 MiniGameVendorReporter / MiniGameTaskTable\n" +
+                    "4. 保留 1.5.19 拼图验证、账号数限制与自动切号\n" +
+                    "5. 版本号 1.5.20 / 2026111218"
         )
         .setPositiveButton("知道了", null)
         .show()

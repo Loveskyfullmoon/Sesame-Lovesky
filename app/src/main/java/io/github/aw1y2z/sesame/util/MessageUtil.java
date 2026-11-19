@@ -1022,4 +1022,14 @@ public class MessageUtil {
         }
     }
 
+    /** GR 游戏任务表显示名兼容。 */
+    public static String getTaskListName(String listTitle) {
+        return listTitle == null ? "" : listTitle;
+    }
+
+    /** GR 游戏任务按列表写日志兼容。 */
+    public static void logByTaskList(String listTitle, String message) {
+        io.github.aw1y2z.sesame.util.Log.record(message);
+    }
+
 }

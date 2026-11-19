@@ -99,8 +99,21 @@ public final class GameTaskCompleter {
             event.put("idempotentNo", "platform_" + System.currentTimeMillis() + "_" + (int) (Math.random() * 100000) + "_0");
             event.put("source", "paladinx_auto");
             String eventResp = request("com.alipay.gameevent.biz.rpc.submitEvent", "[" + event + "]");
+            // GR2 静态游戏表 + 厂商行为上报：表里有的游戏才按厂商协议上报进度
+            boolean vendorSupported = io.github.aw1y2z.sesame.model.task.antGame
+                    .MiniGameVendorReporter.supports(appId);
+            boolean vendorOk = false;
+            if (vendorSupported) {
+                java.util.List<String> actions = io.github.aw1y2z.sesame.model.task.antGame
+                        .MiniGameVendorReporter.resolveActions(appId, name);
+                for (String action : actions) {
+                    vendorOk |= io.github.aw1y2z.sesame.model.task.antGame
+                            .MiniGameVendorReporter.report(appId, name, "", action, 1, "GameTask");
+                }
+            }
             Log.farm("游戏任务▶️[" + name + "]#进入游戏中心 appId=" + appId
-                    + " component=" + brief(component) + " event=" + brief(eventResp));
+                    + " component=" + brief(component) + " event=" + brief(eventResp)
+                    + " 厂商=" + (vendorSupported ? "已上报(" + vendorOk + ")" : "无适配"));
             return true;
         } catch (Throwable t) {
             Log.i(TAG, "completeGame err: " + t.getMessage());
