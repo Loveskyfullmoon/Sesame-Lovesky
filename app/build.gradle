@@ -5,7 +5,7 @@ android {
     def version = project.getProperties().get("version")
     if (version == null || "unspecified".equalsIgnoreCase(version)) {
         // 默认版本号；正式发布时由 CI 通过 -Pversion=<tag> 覆盖
-        version = "1.5.17"
+        version = "1.5.18"
     }
     project.ext.appVersion = version
     // 取 git 信息：用 providers.exec 而不是 '.execute()'——
@@ -87,6 +87,9 @@ android {
     packaging {
         resources {
             merges += "META-INF/xposed/**"
+        }
+        jniLibs {
+            excludes += ["lib/x86/**", "lib/x86_64/**"]
         }
     }
     compileOptions {

@@ -1,6 +1,6 @@
 param(
-    [string]$Version = "1.5.17",
-    [int]$VersionCode = 2026111215,
+    [string]$Version = "1.5.18",
+    [int]$VersionCode = 2026111216,
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$AndroidHome = $env:ANDROID_HOME,
     [string]$GradleBin = "",

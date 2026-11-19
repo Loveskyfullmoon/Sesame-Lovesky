@@ -149,13 +149,14 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.17 更新说明")
+        .setTitle("1.5.18 更新说明")
         .setMessage(
-            "1. 恢复好友清理周偷取/日均收取的「统计满 7 天」前置条件\n" +
-                    "2. 7 天按好友统计里的开始统计时间计算，旧数据缺少毫秒值时自动从日期恢复\n" +
-                    "3. 周偷取数据缺失时用好友统计本周数据兜底\n" +
-                    "4. 更换 App 图标和关于页图标\n" +
-                    "5. 版本号 1.5.17 / 2026111215"
+            "1. 剔除 x86/x86_64 native 库，压缩安装包体积\n" +
+                    "2. 搬运 GR2.0 自动切换登录账号调度框架\n" +
+                    "3. 基础设置新增：自动切号开关、切号顺序、等待间隔、轮次间隔、最终保持账号\n" +
+                    "4. 账号列表启动时自动从支付宝读取并合并\n" +
+                    "5. 版本号 1.5.18 / 2026111216\n" +
+                    "说明：拼图验证、账号数限制解除、GR2 游戏任务仍需后续版本"
         )
         .setPositiveButton("知道了", null)
         .show()

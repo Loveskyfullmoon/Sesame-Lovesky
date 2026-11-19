@@ -999,6 +999,41 @@ public class ApplicationHook extends XposedModule {
                 TokenConfig.load();
                 updateDay();
                 BaseModel.initData();
+                BaseModel.applyAccountSwitchConfig();
+                AccountSwitchController.configure(new AccountSwitchController.Host() {
+                    @Override
+                    public String currentUid() {
+                        return io.github.aw1y2z.sesame.util.idMap.UserIdMap.getCurrentUid();
+                    }
+
+                    @Override
+                    public boolean isReadyForSwitch() {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean initialize(String uid, boolean startMain) {
+                        try {
+                            restartByBroadcast();
+                            return true;
+                        } catch (Throwable t) {
+                            return false;
+                        }
+                    }
+
+                    @Override
+                    public void pause() {
+                        io.github.aw1y2z.sesame.data.task.ModelTask.stopAllTask();
+                    }
+
+                    @Override
+                    public void resume() {
+                        io.github.aw1y2z.sesame.data.task.ModelTask.startAllTask();
+                    }
+                });
+                AccountSwitchController.requestAccountSync();
+                AccountSwitchController.onAccountRunStarted(
+                        io.github.aw1y2z.sesame.util.idMap.UserIdMap.getCurrentUid());
                 BaseModel.initRpcRequest();
                 UpdateMigrator.onVersionChanged();
                 // 启动即同步今日收取能量（必须等 rpcBridge 与模型 boot 完成后）

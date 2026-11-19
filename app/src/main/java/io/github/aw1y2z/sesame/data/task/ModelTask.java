@@ -288,6 +288,10 @@ public abstract class ModelTask extends Model {
     public static void startAllTask(Boolean force) {
         // 整轮开始：清零本轮收取能量。单分组执行（startGroupTask）不算整轮，故不在此清零
         NotificationUtil.startRound();
+        try {
+            io.github.aw1y2z.sesame.hook.AccountSwitchController.onTasksStarted();
+        } catch (Throwable ignored) {
+        }
         scheduleSwitchAccountPrompt();
         // 记录本轮实际启用的任务，排查“看起来没执行”时可直接对照
         try {
@@ -367,6 +371,11 @@ public abstract class ModelTask extends Model {
                 Thread.currentThread().interrupt();
             }
         }, "Sesame-SwitchPrompt").start();
+    }
+
+    /** 供自动切号调度判断：当前没有正在执行的任务线程。 */
+    public static boolean isAllTaskFinished() {
+        return MAIN_TASK_MAP.isEmpty();
     }
 
     public static int startGroupTask(String groupCode) {

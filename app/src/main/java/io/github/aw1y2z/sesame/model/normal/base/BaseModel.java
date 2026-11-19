@@ -21,6 +21,7 @@ import io.github.aw1y2z.sesame.data.modelFieldExt.BooleanModelField;
 import io.github.aw1y2z.sesame.data.modelFieldExt.ChoiceModelField;
 import io.github.aw1y2z.sesame.data.modelFieldExt.IntegerModelField;
 import io.github.aw1y2z.sesame.data.modelFieldExt.ListModelField;
+import io.github.aw1y2z.sesame.data.modelFieldExt.StringModelField;
 import io.github.aw1y2z.sesame.model.task.protectEcology.ProtectEcology;
 import io.github.aw1y2z.sesame.util.*;
 import io.github.aw1y2z.sesame.util.idMap.*;
@@ -51,6 +52,18 @@ public class BaseModel extends Model {
     private static final IntegerModelField maxGameTaskSubmitPerDay = new IntegerModelField("maxGameTaskSubmitPerDay", "游戏/跳转任务每日执行次数", 1);
     @Getter
     private static final ListModelField.ListJoinCommaToStringModelField miniGameTaskBlackList = new ListModelField.ListJoinCommaToStringModelField("miniGameTaskBlackList", "游戏/跳转任务不执行黑名单", ListUtil.newArrayList());
+    @Getter
+    private static final StringModelField accountSwitchOrder = new StringModelField("accountSwitchOrder", "切号顺序(UID逗号分隔，空=支付宝顺序)", "");
+    @Getter
+    private static final StringModelField accountSwitchFinalAccount = new StringModelField("accountSwitchFinalAccount", "切号最终保持账号UID(空=不设置)", "");
+
+    @Getter
+    private static final BooleanModelField accountSwitchEnabled = new BooleanModelField("accountSwitchEnabled", "自动切换登录账号", false);
+    @Getter
+    private static final IntegerModelField accountSwitchInterval = new IntegerModelField("accountSwitchInterval", "切号等待间隔(分钟)", 5);
+    @Getter
+    private static final IntegerModelField accountSwitchRoundInterval = new IntegerModelField("accountSwitchRoundInterval", "切号轮次间隔(分钟)", 30);
+
     @Getter
     private static final SelectAndCountModelField rpcRequestList = new SelectAndCountModelField("rpcRequestList", "RPC请求列表及每日执行数(慎用)", new LinkedHashMap<>(), AlipayrpcRequest::getList, "请填写每日执行次数", 1, 100);
     @Getter
@@ -84,6 +97,11 @@ public class BaseModel extends Model {
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
         modelFields.addField(stayAwake);
+        modelFields.addField(accountSwitchOrder);
+        modelFields.addField(accountSwitchFinalAccount);
+        modelFields.addField(accountSwitchEnabled);
+        modelFields.addField(accountSwitchInterval);
+        modelFields.addField(accountSwitchRoundInterval);
         modelFields.addField(maxGameTaskSubmitPerDay);
         modelFields.addField(miniGameTaskBlackList);
         modelFields.addField(checkInterval);
@@ -111,6 +129,50 @@ public class BaseModel extends Model {
         }).start();
     }
     
+    /** 把基础配置里的切号开关同步到 config_common.json，交给 AccountSwitchController 使用。 */
+    public static void applyAccountSwitchConfig() {
+        try {
+            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchEnabled(
+                    Boolean.TRUE.equals(accountSwitchEnabled.getValue()));
+            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchIntervalMinutes(
+                    Math.max(1, accountSwitchInterval.getValue()));
+            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchRoundIntervalMinutes(
+                    Math.max(0, accountSwitchRoundInterval.getValue()));
+            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchFinalAccountUid(
+                    accountSwitchFinalAccount.getValue());
+            String order = accountSwitchOrder.getValue();
+            if (order != null) {
+                java.util.List<String> uids = new java.util.ArrayList<>();
+                for (String uid : order.split(",")) {
+                    String id = uid.trim();
+                    if (!id.isEmpty() && !uids.contains(id)) {
+                        uids.add(id);
+                    }
+                }
+                java.util.List<io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account> existing =
+                        io.github.aw1y2z.sesame.data.AccountSwitchConfig.getAccountSwitchAccounts();
+                java.util.Map<String, io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account> byUid =
+                        new java.util.LinkedHashMap<>();
+                for (io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account a : existing) {
+                    byUid.put(a.getUid(), a);
+                }
+                java.util.List<io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account> ordered =
+                        new java.util.ArrayList<>();
+                for (String id : uids) {
+                    io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account a = byUid.remove(id);
+                    if (a != null) {
+                        ordered.add(a);
+                    }
+                }
+                ordered.addAll(byUid.values());
+                if (!ordered.isEmpty()) {
+                    io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchAccounts(ordered);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void destroyData() {
         destroyData(false);
     }
