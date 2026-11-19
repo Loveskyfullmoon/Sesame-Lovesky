@@ -233,10 +233,8 @@ public class AntMember extends BaseAntMember {
                 collectSesame();
             }
 
-            //生活记录（开关由用户控制，默认关闭；上游默认关闭）
-            if (promise.getValue()) {
-                promise();
-            }
+            //生活记录：先同步候选模板，保证列表有内容；是否加入由开关控制
+            promise();
 
             //芝麻炼金
             if (alchemyTask.getValue()) {
@@ -554,7 +552,8 @@ public class AntMember extends BaseAntMember {
                 String templateId = jo.getString("templateId");
                 String promiseName = jo.getString("promiseName");
                 String status = jo.getString("status");
-                if ("un_join".equals(status) && promiseList.getValue().contains(templateId)) {
+                if (promise.getValue() && "un_join".equals(status)
+                        && promiseList.getValue().contains(templateId)) {
                     promiseJoin(querySingleTemplate(templateId));
                 }
                 PromiseSimpleTemplateIdMap.add(templateId, promiseName);

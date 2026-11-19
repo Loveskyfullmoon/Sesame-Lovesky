@@ -42,7 +42,10 @@ public final class GameTaskCompleter {
         }
         String name = title + (StringUtil.isEmpty(desc) ? "" : "[" + desc + "]");
         try {
-            if (BaseModel.getMiniGameTaskBlackList().getValue().contains(title)) {
+            String blackKey = io.github.aw1y2z.sesame.util.idMap.MiniGameTaskListMap
+                    .key(name, listTitle);
+            if (BaseModel.getMiniGameTaskBlackList().getValue().contains(blackKey)
+                    || BaseModel.getMiniGameTaskBlackList().getValue().contains(title)) {
                 Log.i("游戏任务⏭️跳过[" + name + "]#已加入不执行黑名单");
                 return true;
             }

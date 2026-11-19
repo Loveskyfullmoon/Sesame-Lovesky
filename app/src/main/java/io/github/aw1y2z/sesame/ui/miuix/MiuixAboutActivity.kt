@@ -149,13 +149,14 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.22 更新说明")
+        .setTitle("1.5.23 更新说明")
         .setMessage(
-            "1. 账号切换统一移到「扩展功能 → 账号切换」\n" +
-                    "2. 基础设置不再显示切号开关、顺序、间隔、保持账号\n" +
-                    "3. 扩展功能支持切号顺序、等待间隔、轮次间隔、最终保持账号\n" +
-                    "4. 保留 1.5.21 的 XR 游戏表、拼图、账号限制、1v1 修复\n" +
-                    "5. 版本号 1.5.22 / 2026111220"
+            "1. 扩展功能切号顺序显示账号名称，输入仍用 UID\n" +
+                    "2. 新增不切号时间段，时间窗内保持账号不切换\n" +
+                    "3. 补全切换账号定时执行配置；0 间隔不等待\n" +
+                    "4. 游戏/跳转黑名单改为选择窗口，支持全选/反选\n" +
+                    "5. 会员生活记录坚持做列表恢复候选任务\n" +
+                    "6. 版本号 1.5.23 / 2026111221"
         )
         .setPositiveButton("知道了", null)
         .show()

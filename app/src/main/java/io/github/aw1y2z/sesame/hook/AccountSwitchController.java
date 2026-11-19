@@ -227,6 +227,10 @@ public final class AccountSwitchController {
                 }
                 return;
             }
+            // 不切号时间段：保持当前/最终保持账号，不执行任何切换
+            if (AccountSwitchConfig.isQuietNow()) {
+                return;
+            }
             long now = System.currentTimeMillis();
             // 定时切号优先：不管当前处于什么状态，到点立即终止任务，20 秒后切到保持账号
             if (checkScheduleTrigger(config, now)) {

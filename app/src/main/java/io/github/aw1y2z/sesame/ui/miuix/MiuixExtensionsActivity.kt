@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.aw1y2z.sesame.data.AccountSwitchConfig
 import io.github.aw1y2z.sesame.data.TokenConfig
+import io.github.aw1y2z.sesame.util.idMap.UserIdMap
 import io.github.aw1y2z.sesame.util.ToastUtil
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -146,7 +147,10 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                 ArrowPreference(
                     title = "切号顺序",
                     summary = AccountSwitchConfig.getAccountSwitchAccounts()
-                        .joinToString(" → ") { it.uid }.ifEmpty { "空=支付宝顺序" },
+                        .joinToString(" → ") {
+                            UserIdMap.getShowName(it.uid)
+                                .ifEmpty { it.name.ifEmpty { it.loginId.ifEmpty { it.uid } } }
+                        }.ifEmpty { "空=支付宝顺序" },
                     onClick = {
                         switchMode = "order"
                         switchText = AccountSwitchConfig.getAccountSwitchAccounts()
@@ -167,6 +171,32 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                     onClick = {
                         switchMode = "round"
                         switchText = AccountSwitchConfig.getAccountSwitchRoundIntervalMinutes().toString()
+                    }
+                )
+                ArrowPreference(
+                    title = "不切号开始时间",
+                    summary = AccountSwitchConfig.getAccountSwitchQuietStart().ifEmpty { "未设置" },
+                    onClick = {
+                        switchMode = "quietStart"
+                        switchText = AccountSwitchConfig.getAccountSwitchQuietStart()
+                    }
+                )
+                ArrowPreference(
+                    title = "不切号结束时间",
+                    summary = AccountSwitchConfig.getAccountSwitchQuietEnd().ifEmpty { "未设置" },
+                    onClick = {
+                        switchMode = "quietEnd"
+                        switchText = AccountSwitchConfig.getAccountSwitchQuietEnd()
+                    }
+                )
+                ArrowPreference(
+                    title = "切换账号定时执行",
+                    summary = AccountSwitchConfig.getAccountSwitchScheduleTimes()
+                        .joinToString(",").ifEmpty { "未设置" },
+                    onClick = {
+                        switchMode = "schedule"
+                        switchText = AccountSwitchConfig.getAccountSwitchScheduleTimes()
+                            .joinToString(",")
                     }
                 )
                 ArrowPreference(
@@ -218,6 +248,9 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                                     "order" -> "切号顺序(UID逗号分隔)"
                                     "interval" -> "切号等待间隔(分钟)"
                                     "round" -> "切号轮次间隔(分钟)"
+                                    "quietStart" -> "不切号开始时间(HHmm)"
+                                    "quietEnd" -> "不切号结束时间(HHmm)"
+                                    "schedule" -> "定时执行(HHmm,逗号分隔)"
                                     else -> "最终保持账号UID"
                                 },
                                 color = MiuixTheme.colorScheme.onBackground
@@ -241,6 +274,11 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                                         )
                                         "round" -> AccountSwitchConfig.setAccountSwitchRoundIntervalMinutes(
                                             switchText.trim().toIntOrNull() ?: 30
+                                        )
+                                        "quietStart" -> AccountSwitchConfig.setAccountSwitchQuietStart(switchText.trim())
+                                        "quietEnd" -> AccountSwitchConfig.setAccountSwitchQuietEnd(switchText.trim())
+                                        "schedule" -> AccountSwitchConfig.setAccountSwitchScheduleTimes(
+                                            switchText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                                         )
                                         "final" -> AccountSwitchConfig.setAccountSwitchFinalAccountUid(switchText.trim())
                                     }

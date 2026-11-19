@@ -51,7 +51,7 @@ public class BaseModel extends Model {
     @Getter
     private static final IntegerModelField maxGameTaskSubmitPerDay = new IntegerModelField("maxGameTaskSubmitPerDay", "游戏/跳转任务每日执行次数", 1);
     @Getter
-    private static final ListModelField.ListJoinCommaToStringModelField miniGameTaskBlackList = new ListModelField.ListJoinCommaToStringModelField("miniGameTaskBlackList", "游戏/跳转任务不执行黑名单", ListUtil.newArrayList());
+    private static final SelectModelField miniGameTaskBlackList = new SelectModelField("miniGameTaskBlackList", "游戏/跳转任务不执行黑名单", new LinkedHashSet<>(), io.github.aw1y2z.sesame.util.idMap.MiniGameTaskListMap::getOptions, "选择不执行的游戏/跳转任务");
     @Getter
     private static final BooleanModelField autoSlideCaptchaEnabled = new BooleanModelField("autoSlideCaptchaEnabled", "自动验证(滑动/拼图)", true);
     @Getter

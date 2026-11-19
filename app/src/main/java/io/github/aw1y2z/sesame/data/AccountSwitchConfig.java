@@ -170,6 +170,58 @@ public final class AccountSwitchConfig {
         return write(snapshot);
     }
 
+    public static String getAccountSwitchQuietStart() {
+        return read().getAccountSwitchQuietStart();
+    }
+
+    public static String getAccountSwitchQuietEnd() {
+        return read().getAccountSwitchQuietEnd();
+    }
+
+    public static synchronized boolean setAccountSwitchQuietStart(String value) {
+        Snapshot snapshot = readFresh();
+        snapshot.setAccountSwitchQuietStart(normalizeTime(value));
+        return write(snapshot);
+    }
+
+    public static synchronized boolean setAccountSwitchQuietEnd(String value) {
+        Snapshot snapshot = readFresh();
+        snapshot.setAccountSwitchQuietEnd(normalizeTime(value));
+        return write(snapshot);
+    }
+
+    /** 当前是否处于“不切号时间段”；两端都为空表示不启用。 */
+    public static boolean isQuietNow() {
+        Snapshot snapshot = read();
+        return isInQuiet(snapshot.getAccountSwitchQuietStart(), snapshot.getAccountSwitchQuietEnd());
+    }
+
+    private static boolean isInQuiet(String start, String end) {
+        if (start == null || end == null || start.isEmpty() || end.isEmpty()) {
+            return false;
+        }
+        try {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            int now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+            int s = Integer.parseInt(start) / 100 * 60 + Integer.parseInt(start) % 100;
+            int e = Integer.parseInt(end) / 100 * 60 + Integer.parseInt(end) % 100;
+            return s <= e ? (now >= s && now < e) : (now >= s || now < e);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static String normalizeTime(String value) {
+        if (value == null) {
+            return "";
+        }
+        String v = value.trim();
+        if (v.length() == 3) {
+            v = "0" + v;
+        }
+        return v.matches("[0-2][0-9][0-5][0-9]") ? v : "";
+    }
+
     public static String getAccountSwitchFinalAccountUid() {
         try {
             return read().getAccountSwitchFinalAccountUid();
@@ -525,6 +577,8 @@ public final class AccountSwitchConfig {
         private boolean autoSlideCaptchaEnabled = true;
         private boolean unlockAccountLimitEnabled = true;
         private String accountSwitchFinalAccountUid = "";
+        private String accountSwitchQuietStart = "";
+        private String accountSwitchQuietEnd = "";
         private List<String> accountSwitchScheduleTimes = new ArrayList<>();
         private List<Account> accountSwitchAccounts = new ArrayList<>();
 
@@ -567,6 +621,22 @@ public final class AccountSwitchConfig {
 
         public void setUnlockAccountLimitEnabled(boolean unlockAccountLimitEnabled) {
             this.unlockAccountLimitEnabled = unlockAccountLimitEnabled;
+        }
+
+        public String getAccountSwitchQuietStart() {
+            return accountSwitchQuietStart;
+        }
+
+        public void setAccountSwitchQuietStart(String value) {
+            this.accountSwitchQuietStart = value == null ? "" : value;
+        }
+
+        public String getAccountSwitchQuietEnd() {
+            return accountSwitchQuietEnd;
+        }
+
+        public void setAccountSwitchQuietEnd(String value) {
+            this.accountSwitchQuietEnd = value == null ? "" : value;
         }
 
         public String getAccountSwitchFinalAccountUid() {
