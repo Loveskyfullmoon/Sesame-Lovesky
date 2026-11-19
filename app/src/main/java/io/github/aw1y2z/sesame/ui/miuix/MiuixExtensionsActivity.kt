@@ -273,8 +273,8 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                                     "order" -> "切号顺序(UID逗号分隔)"
                                     "interval" -> "切号等待间隔(分钟)"
                                     "round" -> "切号轮次间隔(分钟)"
-                                    "quietStart" -> "不切号开始时间(HHmm)"
-                                    "quietEnd" -> "不切号结束时间(HHmm)"
+                                    "quietStart" -> "不切号开始时间(HH:mm/HHmm)"
+                                    "quietEnd" -> "不切号结束时间(HH:mm/HHmm)"
                                     "schedule" -> "定时执行(HHmm,逗号分隔)"
                                     else -> "最终保持账号UID"
                                 },

@@ -149,12 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.25 更新说明")
+        .setTitle("1.5.26 更新说明")
         .setMessage(
-            "1. 切号顺序改为显示账号昵称，不再显示 UID\n" +
-                    "2. UI 进程没有账号缓存时，从该账号 friend.json 读取昵称\n" +
-                    "3. 保留 1.5.24 不切号时间段强制保持最终账号\n" +
-                    "4. 版本号 1.5.25 / 2026111223"
+            "1. 修复不切号开始/结束时间无法设置\n" +
+                    "2. 时间输入兼容 07:00、0700、700 三种格式\n" +
+                    "3. 保留 1.5.25 账号名称显示与 1.5.24 静默窗强制保持\n" +
+                    "4. 版本号 1.5.26 / 2026111224"
         )
         .setPositiveButton("知道了", null)
         .show()

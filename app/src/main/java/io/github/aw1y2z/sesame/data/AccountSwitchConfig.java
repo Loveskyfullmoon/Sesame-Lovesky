@@ -215,11 +215,23 @@ public final class AccountSwitchConfig {
         if (value == null) {
             return "";
         }
-        String v = value.trim();
+        String v = value.trim().replaceAll("[^0-9]", "");
         if (v.length() == 3) {
             v = "0" + v;
         }
-        return v.matches("[0-2][0-9][0-5][0-9]") ? v : "";
+        if (v.length() != 4) {
+            return "";
+        }
+        try {
+            int hour = Integer.parseInt(v.substring(0, 2));
+            int minute = Integer.parseInt(v.substring(2, 4));
+            if (hour > 23 || minute > 59) {
+                return "";
+            }
+        } catch (Throwable t) {
+            return "";
+        }
+        return v;
     }
 
     public static String getAccountSwitchFinalAccountUid() {
