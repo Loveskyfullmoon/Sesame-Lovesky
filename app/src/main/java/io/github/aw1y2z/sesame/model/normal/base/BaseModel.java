@@ -56,17 +56,7 @@ public class BaseModel extends Model {
     private static final BooleanModelField autoSlideCaptchaEnabled = new BooleanModelField("autoSlideCaptchaEnabled", "自动验证(滑动/拼图)", true);
     @Getter
     private static final BooleanModelField unlockAccountLimitEnabled = new BooleanModelField("unlockAccountLimitEnabled", "解除登录账号数限制", true);
-    @Getter
-    private static final StringModelField accountSwitchOrder = new StringModelField("accountSwitchOrder", "切号顺序(UID逗号分隔，空=支付宝顺序)", "");
-    @Getter
-    private static final StringModelField accountSwitchFinalAccount = new StringModelField("accountSwitchFinalAccount", "切号最终保持账号UID(空=不设置)", "");
 
-    @Getter
-    private static final BooleanModelField accountSwitchEnabled = new BooleanModelField("accountSwitchEnabled", "自动切换登录账号", false);
-    @Getter
-    private static final IntegerModelField accountSwitchInterval = new IntegerModelField("accountSwitchInterval", "切号等待间隔(分钟)", 5);
-    @Getter
-    private static final IntegerModelField accountSwitchRoundInterval = new IntegerModelField("accountSwitchRoundInterval", "切号轮次间隔(分钟)", 30);
 
     @Getter
     private static final SelectAndCountModelField rpcRequestList = new SelectAndCountModelField("rpcRequestList", "RPC请求列表及每日执行数(慎用)", new LinkedHashMap<>(), AlipayrpcRequest::getList, "请填写每日执行次数", 1, 100);
@@ -103,11 +93,6 @@ public class BaseModel extends Model {
         modelFields.addField(stayAwake);
         modelFields.addField(autoSlideCaptchaEnabled);
         modelFields.addField(unlockAccountLimitEnabled);
-        modelFields.addField(accountSwitchOrder);
-        modelFields.addField(accountSwitchFinalAccount);
-        modelFields.addField(accountSwitchEnabled);
-        modelFields.addField(accountSwitchInterval);
-        modelFields.addField(accountSwitchRoundInterval);
         modelFields.addField(maxGameTaskSubmitPerDay);
         modelFields.addField(miniGameTaskBlackList);
         modelFields.addField(checkInterval);
@@ -142,43 +127,6 @@ public class BaseModel extends Model {
                     Boolean.TRUE.equals(autoSlideCaptchaEnabled.getValue()));
             io.github.aw1y2z.sesame.data.AccountSwitchConfig.setUnlockAccountLimitEnabled(
                     Boolean.TRUE.equals(unlockAccountLimitEnabled.getValue()));
-            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchEnabled(
-                    Boolean.TRUE.equals(accountSwitchEnabled.getValue()));
-            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchIntervalMinutes(
-                    Math.max(1, accountSwitchInterval.getValue()));
-            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchRoundIntervalMinutes(
-                    Math.max(0, accountSwitchRoundInterval.getValue()));
-            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchFinalAccountUid(
-                    accountSwitchFinalAccount.getValue());
-            String order = accountSwitchOrder.getValue();
-            if (order != null) {
-                java.util.List<String> uids = new java.util.ArrayList<>();
-                for (String uid : order.split(",")) {
-                    String id = uid.trim();
-                    if (!id.isEmpty() && !uids.contains(id)) {
-                        uids.add(id);
-                    }
-                }
-                java.util.List<io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account> existing =
-                        io.github.aw1y2z.sesame.data.AccountSwitchConfig.getAccountSwitchAccounts();
-                java.util.Map<String, io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account> byUid =
-                        new java.util.LinkedHashMap<>();
-                for (io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account a : existing) {
-                    byUid.put(a.getUid(), a);
-                }
-                java.util.List<io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account> ordered =
-                        new java.util.ArrayList<>();
-                for (String id : uids) {
-                    io.github.aw1y2z.sesame.data.AccountSwitchConfig.Account a = byUid.remove(id);
-                    if (a != null) {
-                        ordered.add(a);
-                    }
-                }
-                ordered.addAll(byUid.values());
-                if (!ordered.isEmpty()) {
-                    io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAccountSwitchAccounts(ordered);
-                }
-            }
         } catch (Throwable ignored) {
         }
     }

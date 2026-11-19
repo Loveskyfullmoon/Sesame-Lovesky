@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import io.github.aw1y2z.sesame.data.AccountSwitchConfig
 import io.github.aw1y2z.sesame.data.TokenConfig
 import io.github.aw1y2z.sesame.util.ToastUtil
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -35,6 +36,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class MiuixExtensionsActivity : MiuixBaseActivity() {
@@ -61,6 +63,9 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
     var showDishDialog by remember { mutableStateOf(false) }
     var inputMode by remember { mutableStateOf<String?>(null) }
     var inputText by remember { mutableStateOf("") }
+    var switchEnabled by remember { mutableStateOf(AccountSwitchConfig.isAccountSwitchEnabled()) }
+    var switchMode by remember { mutableStateOf<String?>(null) }
+    var switchText by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -127,6 +132,54 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
             }
             Spacer(Modifier.height(12.dp))
 
+            SmallTitle(text = "账号切换")
+            CardColumn {
+                SwitchPreference(
+                    title = "自动切换登录账号",
+                    summary = "当前账号任务结束后，按配置顺序切换",
+                    checked = switchEnabled,
+                    onCheckedChange = {
+                        switchEnabled = it
+                        AccountSwitchConfig.setAccountSwitchEnabled(it)
+                    }
+                )
+                ArrowPreference(
+                    title = "切号顺序",
+                    summary = AccountSwitchConfig.getAccountSwitchAccounts()
+                        .joinToString(" → ") { it.uid }.ifEmpty { "空=支付宝顺序" },
+                    onClick = {
+                        switchMode = "order"
+                        switchText = AccountSwitchConfig.getAccountSwitchAccounts()
+                            .joinToString(",") { it.uid }
+                    }
+                )
+                ArrowPreference(
+                    title = "切号等待间隔(分钟)",
+                    summary = AccountSwitchConfig.getAccountSwitchIntervalMinutes().toString(),
+                    onClick = {
+                        switchMode = "interval"
+                        switchText = AccountSwitchConfig.getAccountSwitchIntervalMinutes().toString()
+                    }
+                )
+                ArrowPreference(
+                    title = "切号轮次间隔(分钟)",
+                    summary = AccountSwitchConfig.getAccountSwitchRoundIntervalMinutes().toString(),
+                    onClick = {
+                        switchMode = "round"
+                        switchText = AccountSwitchConfig.getAccountSwitchRoundIntervalMinutes().toString()
+                    }
+                )
+                ArrowPreference(
+                    title = "最终保持账号UID",
+                    summary = AccountSwitchConfig.getAccountSwitchFinalAccountUid().ifEmpty { "不设置" },
+                    onClick = {
+                        switchMode = "final"
+                        switchText = AccountSwitchConfig.getAccountSwitchFinalAccountUid()
+                    }
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
             SmallTitle(text = "其他")
             CardColumn {
                 ArrowPreference(
@@ -149,6 +202,55 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                     },
                     onDismiss = { showDishDialog = false }
                 )
+            }
+
+            if (switchMode != null) {
+                Dialog(onDismissRequest = { switchMode = null }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .padding(16.dp)
+                    ) {
+                        Column {
+                            Text(
+                                when (switchMode) {
+                                    "order" -> "切号顺序(UID逗号分隔)"
+                                    "interval" -> "切号等待间隔(分钟)"
+                                    "round" -> "切号轮次间隔(分钟)"
+                                    else -> "最终保持账号UID"
+                                },
+                                color = MiuixTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            TextField(
+                                value = switchText,
+                                onValueChange = { switchText = it },
+                                label = "值",
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(text = "取消", onClick = { switchMode = null })
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(text = "保存", onClick = {
+                                    when (switchMode) {
+                                        "order" -> AccountSwitchConfig.setAccountSwitchOrderCsv(switchText)
+                                        "interval" -> AccountSwitchConfig.setAccountSwitchIntervalMinutes(
+                                            switchText.trim().toIntOrNull() ?: 5
+                                        )
+                                        "round" -> AccountSwitchConfig.setAccountSwitchRoundIntervalMinutes(
+                                            switchText.trim().toIntOrNull() ?: 30
+                                        )
+                                        "final" -> AccountSwitchConfig.setAccountSwitchFinalAccountUid(switchText.trim())
+                                    }
+                                    switchMode = null
+                                    ToastUtil.show(context, "已保存")
+                                })
+                            }
+                        }
+                    }
+                }
             }
 
             if (inputMode != null) {

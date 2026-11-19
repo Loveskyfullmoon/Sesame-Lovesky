@@ -201,6 +201,34 @@ public final class AccountSwitchConfig {
         return write(snapshot);
     }
 
+    /** 扩展功能里用 UID 逗号串调整切号顺序；空串表示保持支付宝顺序。 */
+    public static synchronized boolean setAccountSwitchOrderCsv(String csv) {
+        if (csv == null || csv.trim().isEmpty()) {
+            return true;
+        }
+        List<String> uids = new ArrayList<>();
+        for (String part : csv.split(",")) {
+            String uid = part.trim();
+            if (!uid.isEmpty() && !uids.contains(uid)) {
+                uids.add(uid);
+            }
+        }
+        List<Account> existing = getAccountSwitchAccounts();
+        java.util.Map<String, Account> byUid = new java.util.LinkedHashMap<>();
+        for (Account account : existing) {
+            byUid.put(account.getUid(), account);
+        }
+        List<Account> ordered = new ArrayList<>();
+        for (String uid : uids) {
+            Account account = byUid.remove(uid);
+            if (account != null) {
+                ordered.add(account);
+            }
+        }
+        ordered.addAll(byUid.values());
+        return setAccountSwitchAccounts(ordered);
+    }
+
     /**
      * 模块启动时把支付宝已登录账号合并进配置：
      * 已有账号保持原位置，新账号追加到末尾。
