@@ -149,12 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.30 更新说明")
+        .setTitle("1.5.31 更新说明")
         .setMessage(
-            "1. 梦幻消除战、龙迹之城增加 appId 兜底\n" +
-                    "2. 无 targetUrl 时也能进入游戏中心并上报游玩时长\n" +
-                    "3. 保留 1.5.29 果园/森林链接回退\n" +
-                    "4. 版本号 1.5.30 / 2026111228"
+            "1. 修复自动拉黑任务不出现在黑名单选择窗口\n" +
+                    "2. 自动拉黑时同步写入候选项列表\n" +
+                    "3. 活力值黑名单每次打开重新合并已选任务\n" +
+                    "4. 版本号 1.5.31 / 2026111229"
         )
         .setPositiveButton("知道了", null)
         .show()

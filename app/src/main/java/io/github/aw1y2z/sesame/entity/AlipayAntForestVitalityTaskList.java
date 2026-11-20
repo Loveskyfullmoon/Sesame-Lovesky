@@ -1,9 +1,14 @@
 package io.github.aw1y2z.sesame.entity;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import io.github.aw1y2z.sesame.data.ConfigV2;
+import io.github.aw1y2z.sesame.data.ModelFields;
+import io.github.aw1y2z.sesame.data.modelFieldExt.SelectModelField;
 import io.github.aw1y2z.sesame.util.idMap.AntForestVitalityTaskListMap;
 
 public class AlipayAntForestVitalityTaskList extends IdAndName {
@@ -15,11 +20,25 @@ public class AlipayAntForestVitalityTaskList extends IdAndName {
     }
 
     public static List<AlipayAntForestVitalityTaskList> getList() {
-        if (list == null) {
-            list = new ArrayList<>();
-            for (Map.Entry<String, String> entry : AntForestVitalityTaskListMap.getMap().entrySet()) {
-                list.add(new AlipayAntForestVitalityTaskList(entry.getKey(), entry.getValue()));
+        // 每次重建：自动拉黑会动态追加任务，静态缓存会让新任务永远不显示。
+        list = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        for (Map.Entry<String, String> entry : AntForestVitalityTaskListMap.getMap().entrySet()) {
+            list.add(new AlipayAntForestVitalityTaskList(entry.getKey(), entry.getValue()));
+            names.add(entry.getKey());
+        }
+        try {
+            ModelFields fields = ConfigV2.INSTANCE.getModelFieldsMap().get("AntForest");
+            SelectModelField field = fields == null ? null
+                    : (SelectModelField) fields.get("AntForestVitalityTaskList");
+            if (field != null) {
+                for (String selected : field.getValue()) {
+                    if (selected != null && !selected.isEmpty() && names.add(selected)) {
+                        list.add(new AlipayAntForestVitalityTaskList(selected, selected));
+                    }
+                }
             }
+        } catch (Throwable ignored) {
         }
         return list;
     }

@@ -618,6 +618,34 @@ public class MessageUtil {
         doMarkTaskBlackList(ModelFieldsType, listTitle, TaskListName, taskTitle);
     }
 
+    /** 自动拉黑只改选中集合时，选择窗口的候选项列表也要补上，否则界面看不到该任务。 */
+    private static void ensureBlackListOption(String listTitle, String taskTitle) {
+        try {
+            switch (listTitle) {
+                case "AntForestVitalityTaskList":
+                    io.github.aw1y2z.sesame.util.idMap.AntForestVitalityTaskListMap.add(taskTitle, taskTitle);
+                    io.github.aw1y2z.sesame.util.idMap.AntForestVitalityTaskListMap.save();
+                    break;
+                case "AntForestHuntTaskList":
+                    io.github.aw1y2z.sesame.util.idMap.AntForestHuntTaskListMap.add(taskTitle, taskTitle);
+                    io.github.aw1y2z.sesame.util.idMap.AntForestHuntTaskListMap.save();
+                    break;
+                case "AntOrchardTaskList":
+                    io.github.aw1y2z.sesame.util.idMap.AntOrchardTaskListMap.add(taskTitle, taskTitle);
+                    io.github.aw1y2z.sesame.util.idMap.AntOrchardTaskListMap.save();
+                    break;
+                case "AntOceanAntiepTaskList":
+                    io.github.aw1y2z.sesame.util.idMap.AntOceanAntiepTaskListMap.add(taskTitle, taskTitle);
+                    io.github.aw1y2z.sesame.util.idMap.AntOceanAntiepTaskListMap.save();
+                    break;
+                default:
+                    break;
+            }
+        } catch (Throwable t) {
+            Log.printStackTrace(t);
+        }
+    }
+
     private static void doMarkTaskBlackList(String ModelFieldsType, String listTitle, String TaskListName,
                                             String taskTitle) {
         ConfigV2 config = ConfigV2.INSTANCE;
@@ -641,6 +669,7 @@ public class MessageUtil {
         if (!TaskSelectModelField.contains(taskTitle)) {
             TaskSelectModelField.add(taskTitle, 0); // 数组类型忽略count，传0
         }
+        ensureBlackListOption(listTitle, taskTitle);
         if (ConfigV2.save(UserIdMap.getCurrentUid(), false)) {
             Log.record("自动拉黑🏴在[" + TaskListName + "]中添加[" + taskTitle
                     + "]黑名单:" + TaskSelectModelField.getValue());
