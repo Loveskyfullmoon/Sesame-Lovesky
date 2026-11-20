@@ -17,6 +17,7 @@ import io.github.aw1y2z.sesame.data.task.TaskAttemptPolicy.Outcome;
 import io.github.aw1y2z.sesame.entity.AlipayAntStallTaskList;
 import io.github.aw1y2z.sesame.entity.AlipayUser;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.model.task.antFarm.AntFarm.TaskStatus;
 import io.github.aw1y2z.sesame.model.task.readingDada.ReadingDada;
@@ -663,6 +664,9 @@ public class AntStall extends ModelTask {
                 String title = bizInfo.getString("title");
                 //黑名单任务跳过
                 if (AntStallTaskList.getValue().contains(title)) {
+                    GameTaskCompleter.handle("AntStallTaskList", title,
+                            bizInfo.optString("desc", bizInfo.optString("taskDesc")),
+                            bizInfo.optString("targetUrl", bizInfo.optString("taskJumpUrl")));
                     continue;
                 }
                 

@@ -19,6 +19,7 @@ import io.github.aw1y2z.sesame.entity.AlipayUser;
 import io.github.aw1y2z.sesame.hook.ApplicationHook;
 import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.model.normal.answerAI.AnswerAI;
 import io.github.aw1y2z.sesame.model.task.antFarm.AntFarm.TaskStatus;
@@ -981,6 +982,9 @@ public class AntOcean extends ModelTask {
             String taskTitle = bizInfo.optString("taskTitle");
             //黑名单任务跳过
             if (AntOceanAntiepTaskList.getValue().contains(taskTitle)) {
+                GameTaskCompleter.handle("AntOceanAntiepTaskList", taskTitle,
+                        bizInfo.optString("desc", bizInfo.optString("taskDesc")),
+                        bizInfo.optString("targetUrl", bizInfo.optString("taskJumpUrl")));
                 return false;
             }
             String sceneCode = task.getString("sceneCode");

@@ -13,6 +13,7 @@ import io.github.aw1y2z.sesame.data.task.TaskAttemptPolicy.Outcome;
 import io.github.aw1y2z.sesame.data.task.TaskAward;
 import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.data.modelFieldExt.BooleanModelField;
 import io.github.aw1y2z.sesame.data.modelFieldExt.ChoiceModelField;
@@ -353,6 +354,9 @@ public class AntOrchard extends ModelTask {
                     String taskName = bizInfo.optString("title");
                     // 黑名单任务跳过（含预置小游戏种子与自动拉黑项）
                     if (OrchardChouChouLeTaskList.getValue().contains(taskName)) {
+                        GameTaskCompleter.handle("OrchardChouChouLeTaskList", taskName,
+                                bizInfo.optString("desc", bizInfo.optString("taskDesc")),
+                                bizInfo.optString("targetUrl", bizInfo.optString("taskJumpUrl")));
                         continue;
                     }
                     String taskStatus = taskBaseInfo.optString("taskStatus");
@@ -589,6 +593,10 @@ public class AntOrchard extends ModelTask {
 
                     // 黑名单任务跳过（只拦截待完成任务的申报；领奖已在上面处理，不受黑名单影响）
                     if (AntOrchardTaskList.getValue().contains(title)) {
+                        GameTaskCompleter.handle("AntOrchardTaskList", title,
+                                bizInfo.optString("desc", bizInfo.optString("taskDesc")),
+                                bizInfo.optString("targetUrl",
+                                        bizInfo.optString("taskJumpUrl", bizInfo.optString("link"))));
                         continue;
                     }
                     // 交易/履约类不再拦截，按普通任务尝试申报

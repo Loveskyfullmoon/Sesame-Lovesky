@@ -1824,6 +1824,10 @@ public class AntFarm extends ModelTask {
                 if (AntFarmDoFarmTaskList.getValue().contains(title)) {
                     if (taskStatus == TaskStatus.FINISHED && Mode == TaskStatus.FINISHED) {
                         receiveFarmTaskAward(jo);
+                    } else {
+                        GameTaskCompleter.handle("AntFarmDoFarmTaskList", title,
+                                jo.optString("desc", jo.optString("taskDesc")),
+                                jo.optString("taskJumpUrl", jo.optString("targetUrl")));
                     }
                     continue;
                 }

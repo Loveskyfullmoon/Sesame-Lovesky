@@ -12,6 +12,7 @@ import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.data.task.TaskAttemptPolicy;
 import io.github.aw1y2z.sesame.data.task.TaskAward;
 import io.github.aw1y2z.sesame.data.task.TaskAttemptPolicy.Outcome;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.MessageUtil;
@@ -244,6 +245,9 @@ public class ForestChouChouLe {
 
                         //黑名单任务跳过
                         if (AntForestHuntTaskList.contains(taskName)) {
+                            GameTaskCompleter.handle("AntForestHuntTaskList", taskName,
+                                    bizInfo.optString("desc", bizInfo.optString("taskDesc")),
+                                    bizInfo.optString("targetUrl", bizInfo.optString("taskJumpUrl")));
                             continue;
                         }
 

@@ -149,12 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.27 更新说明")
+        .setTitle("1.5.28 更新说明")
         .setMessage(
-            "1. 修复不切号开始/结束时间保存后不写入配置\n" +
-                    "2. 补上 AccountSwitchConfig 的读写/复制字段\n" +
-                    "3. 时间支持 07:00、0700、700 输入\n" +
-                    "4. 版本号 1.5.27 / 2026111225"
+            "1. 补全 GR2.0 小游戏任务调用点\n" +
+                    "2. 庄园任务/庄园乐园/果园/会员/运动/新村/海洋/森林寻宝黑名单分支接入游戏任务\n" +
+                    "3. 游戏任务进入后按厂商表上报\n" +
+                    "4. 版本号 1.5.28 / 2026111226"
         )
         .setPositiveButton("知道了", null)
         .show()

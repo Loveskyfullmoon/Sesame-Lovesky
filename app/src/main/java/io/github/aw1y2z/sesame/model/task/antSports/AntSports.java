@@ -30,6 +30,7 @@ import io.github.aw1y2z.sesame.entity.WalkPath;
 import io.github.aw1y2z.sesame.hook.ApplicationHook;
 import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.model.extensions.ExtensionsHandle;
 import io.github.aw1y2z.sesame.util.Log;
@@ -449,6 +450,9 @@ public class AntSports extends ModelTask {
                 }
                 //黑名单任务跳过
                 if (AntSportsTaskList.getValue().contains(taskName)) {
+                    GameTaskCompleter.handle("AntSportsTaskList", taskName,
+                            jo.optString("desc", jo.optString("taskDesc")),
+                            jo.optString("targetUrl", jo.optString("taskJumpUrl")));
                     continue;
                 }
                 if (!jo.has("taskAction")) {

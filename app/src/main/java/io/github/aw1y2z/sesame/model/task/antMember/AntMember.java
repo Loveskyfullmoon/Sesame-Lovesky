@@ -20,6 +20,7 @@ import io.github.aw1y2z.sesame.entity.MemberBenefit;
 import io.github.aw1y2z.sesame.entity.PromiseSimpleTemplate;
 import io.github.aw1y2z.sesame.hook.ApplicationHook;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
+import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
 import io.github.aw1y2z.sesame.model.extensions.ExtensionsHandle;
 import io.github.aw1y2z.sesame.model.task.antOrchard.AntOrchard;
@@ -2040,6 +2041,9 @@ public class AntMember extends BaseAntMember {
                 String taskTitle = toCompleteVO.has("title") ? toCompleteVO.getString("title") : "未知任务";
                 //黑名单任务跳过
                 if (MemberCreditSesameTaskList.getValue().contains(taskTitle)) {
+                    GameTaskCompleter.handle("MemberCreditSesameTaskList", taskTitle,
+                            toCompleteVO.optString("desc", toCompleteVO.optString("taskDesc")),
+                            toCompleteVO.optString("targetUrl", toCompleteVO.optString("taskJumpUrl")));
                     continue;
                 }
                 
