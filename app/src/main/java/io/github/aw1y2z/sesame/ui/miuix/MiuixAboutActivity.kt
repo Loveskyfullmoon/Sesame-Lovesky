@@ -149,12 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.29 更新说明")
+        .setTitle("1.5.30 更新说明")
         .setMessage(
-            "1. 修复果园乐园限定小游戏任务取不到跳转链接\n" +
-                    "2. 任务顶层 targetUrl/taskJumpUrl/link 参与回退\n" +
-                    "3. 梦幻消除战、龙迹之城等任务进入补做流程\n" +
-                    "4. 版本号 1.5.29 / 2026111227"
+            "1. 梦幻消除战、龙迹之城增加 appId 兜底\n" +
+                    "2. 无 targetUrl 时也能进入游戏中心并上报游玩时长\n" +
+                    "3. 保留 1.5.29 果园/森林链接回退\n" +
+                    "4. 版本号 1.5.30 / 2026111228"
         )
         .setPositiveButton("知道了", null)
         .show()

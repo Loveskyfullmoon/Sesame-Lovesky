@@ -37,10 +37,10 @@ public final class GameTaskCompleter {
 
     /** 黑名单分支调用；返回 true 表示本任务已接管（无论执行成功与否）。 */
     public static boolean handle(String listTitle, String title, String desc, String url) {
-        if (StringUtil.isEmpty(url)) {
+        String name = title + (StringUtil.isEmpty(desc) ? "" : "[" + desc + "]");
+        if (StringUtil.isEmpty(url) && knownAppId(title).isEmpty()) {
             return false;
         }
-        String name = title + (StringUtil.isEmpty(desc) ? "" : "[" + desc + "]");
         try {
             String blackKey = io.github.aw1y2z.sesame.util.idMap.MiniGameTaskListMap
                     .key(name, listTitle);
@@ -51,6 +51,9 @@ public final class GameTaskCompleter {
             }
             boolean third = isThirdParty(url);
             String appId = urlParam(url, "appId");
+            if (appId.isEmpty()) {
+                appId = knownAppId(title);
+            }
             boolean game = !third && !appId.isEmpty() && !url.contains("VISIT_FLOAT_BALL");
             if (!third && !game) {
                 return false;
@@ -67,6 +70,20 @@ public final class GameTaskCompleter {
             Log.i(TAG, "handle err[" + name + "]: " + t.getMessage());
             return true;
         }
+    }
+
+    /** 云端任务可能没有 targetUrl；这两个游戏用真机抓到的 appId 兜底。 */
+    private static String knownAppId(String title) {
+        if (title == null) {
+            return "";
+        }
+        if (title.contains("梦幻消除战")) {
+            return "2021005155672857";
+        }
+        if (title.contains("龙迹之城")) {
+            return "2060170000380982";
+        }
+        return "";
     }
 
     private static boolean completeGame(String name, String appId, String url) {
@@ -114,8 +131,11 @@ public final class GameTaskCompleter {
                             .MiniGameVendorReporter.report(appId, name, "", action, 1, "GameTask");
                 }
             }
+            String durationResp = request("com.alipay.gamecenteruprod.biz.rpc.v3.submitUserPlayDurationAction",
+                    "[{\"gameAppId\":\"" + appId + "\",\"playTime\":60,\"source\":\"" + chInfo + "\",\"statisticTag\":\"\"}]");
             Log.farm("游戏任务▶️[" + name + "]#进入游戏中心 appId=" + appId
                     + " component=" + brief(component) + " event=" + brief(eventResp)
+                    + " duration=" + brief(durationResp)
                     + " 厂商=" + (vendorSupported ? "已上报(" + vendorOk + ")" : "无适配"));
             return true;
         } catch (Throwable t) {
