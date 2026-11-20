@@ -3036,9 +3036,18 @@ public class AntForestV2 extends ModelTask {
                 } else if (TaskStatus.TODO.name().equals(taskStatus)) {
                     //黑名单任务跳过；带跳转链接的交给 GR 游戏/第三方补做
                     if (AntForestVitalityTaskList.getValue().contains(taskTitle)) {
+                        String gameDesc = taskBaseInfo.optString("taskDesc",
+                                taskBaseInfo.optString("taskSubTitle",
+                                        bizInfo.optString("taskDesc", bizInfo.optString("desc"))));
+                        String gameUrl = taskBaseInfo.optString("taskJumpUrl",
+                                taskBaseInfo.optString("targetUrl", ""));
+                        if (gameUrl.isEmpty()) {
+                            gameUrl = bizInfo.optString("taskJumpUrl",
+                                    bizInfo.optString("targetUrl",
+                                            bizInfo.optString("link", bizInfo.optString("jumpUrl"))));
+                        }
                         if (GameTaskCompleter.handle("AntForestVitalityTaskList", taskTitle,
-                                taskBaseInfo.optString("taskDesc", taskBaseInfo.optString("taskSubTitle", "")),
-                                taskBaseInfo.optString("taskJumpUrl", taskBaseInfo.optString("targetUrl", "")))) {
+                                gameDesc, gameUrl)) {
                             doubleCheck = true;
                         }
                         continue;

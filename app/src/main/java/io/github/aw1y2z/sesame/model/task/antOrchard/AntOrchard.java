@@ -356,7 +356,7 @@ public class AntOrchard extends ModelTask {
                     if (OrchardChouChouLeTaskList.getValue().contains(taskName)) {
                         GameTaskCompleter.handle("OrchardChouChouLeTaskList", taskName,
                                 bizInfo.optString("desc", bizInfo.optString("taskDesc")),
-                                bizInfo.optString("targetUrl", bizInfo.optString("taskJumpUrl")));
+                                firstUrl(bizInfo, taskInfo, taskBaseInfo));
                         continue;
                     }
                     String taskStatus = taskBaseInfo.optString("taskStatus");
@@ -522,6 +522,25 @@ public class AntOrchard extends ModelTask {
         }
     }
 
+
+    /** 乐园任务链接字段不固定：bizInfo/task 顶层都可能挂 targetUrl/taskJumpUrl/link。 */
+    private static String firstUrl(JSONObject bizInfo, JSONObject task, JSONObject taskBaseInfo) {
+        String[] keys = {"targetUrl", "taskJumpUrl", "link", "jumpUrl", "url"};
+        JSONObject[] sources = {bizInfo, task, taskBaseInfo};
+        for (JSONObject source : sources) {
+            if (source == null) {
+                continue;
+            }
+            for (String key : keys) {
+                String value = source.optString(key, "");
+                if (!value.isEmpty()) {
+                    return value;
+                }
+            }
+        }
+        return "";
+    }
+
     //乐园限定活动
     private void queryOptionalPlay() {
         try {
@@ -595,8 +614,7 @@ public class AntOrchard extends ModelTask {
                     if (AntOrchardTaskList.getValue().contains(title)) {
                         GameTaskCompleter.handle("AntOrchardTaskList", title,
                                 bizInfo.optString("desc", bizInfo.optString("taskDesc")),
-                                bizInfo.optString("targetUrl",
-                                        bizInfo.optString("taskJumpUrl", bizInfo.optString("link"))));
+                                firstUrl(bizInfo, task, null));
                         continue;
                     }
                     // 交易/履约类不再拦截，按普通任务尝试申报

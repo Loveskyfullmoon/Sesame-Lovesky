@@ -149,12 +149,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.28 更新说明")
+        .setTitle("1.5.29 更新说明")
         .setMessage(
-            "1. 补全 GR2.0 小游戏任务调用点\n" +
-                    "2. 庄园任务/庄园乐园/果园/会员/运动/新村/海洋/森林寻宝黑名单分支接入游戏任务\n" +
-                    "3. 游戏任务进入后按厂商表上报\n" +
-                    "4. 版本号 1.5.28 / 2026111226"
+            "1. 修复果园乐园限定小游戏任务取不到跳转链接\n" +
+                    "2. 任务顶层 targetUrl/taskJumpUrl/link 参与回退\n" +
+                    "3. 梦幻消除战、龙迹之城等任务进入补做流程\n" +
+                    "4. 版本号 1.5.29 / 2026111227"
         )
         .setPositiveButton("知道了", null)
         .show()
