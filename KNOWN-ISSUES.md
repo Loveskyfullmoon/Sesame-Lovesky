@@ -51,8 +51,8 @@
 
 ### 庄园抽抽乐兑换列表分页
 
-- `IPexchangeBenefit` 仍为 `getItemList(activityId, 10, 0)` 单页。
-- 未找到可靠分页字段，暂未改；如服务端返回 `hasMore/nextStartIndex`，可按 `getGameCenterMallItemList` 的方式补。
+- 1.5.33 已改为按 `hasMore/hasNext` + `nextStartIndex` 最多翻 10 页，合并后再按价格排序兑换。
+- 若服务端换用其他分页字段，仍需按实际响应补充。
 
 ### 配置空白页 / 同步失败恢复（GR 2.0.4）
 
@@ -64,11 +64,6 @@
 - 已把游戏改分前移、做面包后置，并检查最早制作时间。
 - 未实现「饲料不足停止后续项目、失败重试三次」的整段编排。
 - 如需要，可在 `AntFarm.run()` 做面包前读取饲料库存，不足时 `return` 并记录重试计数。
-
-### 饲料领取克数为 0 日志
-
-- 当前日志未复现，未专门修改。
-- 如复现，优先检查 `collectDailyFoodMaterial` 返回字段与日志取值。
 
 ### 昭通苹果刮刮卡日志合并
 

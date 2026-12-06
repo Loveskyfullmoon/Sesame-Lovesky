@@ -2179,9 +2179,10 @@ public class AntFarm extends ModelTask {
         try {
             String taskId = task.getString("taskId");
             String awardType = task.optString("awardType", "");
-            int awardCount = task.optInt("awardCount", 0);
+            // 部分任务奖励量已从 awardCount 迁移到 canReceiveAwardCount，awardCount 为 0，需兜底取值
+            int awardCount = task.optInt("canReceiveAwardCount", task.optInt("awardCount", 0));
             if (Objects.equals(awardType, "ALLPURPOSE")) {
-                if (awardCount + foodStock > foodStockLimit) {
+                if (foodStock >= foodStockLimit || awardCount + foodStock > foodStockLimit) {
                     unReceiveTaskAward++;
                     return false;
                 }
@@ -3672,10 +3673,45 @@ public class AntFarm extends ModelTask {
     //返回false表示有兑换的或碎片不足，返回true表示全部兑换完毕
     public boolean IPexchangeBenefit(String activityId, String labelType) {
         try {
-            String response = AntFarmRpcCall.getItemList(activityId, 10, 0);
-            JSONObject respJson = new JSONObject(response);
+            JSONObject respJson = null;
+            JSONArray itemVOList = new JSONArray();
+            int startIndex = 0;
+            for (int page = 0; page < 10; page++) {
+                String response = AntFarmRpcCall.getItemList(activityId, 10, startIndex);
+                JSONObject pageJson = new JSONObject(response);
+                if (!(pageJson.optBoolean("success", false) || "100000000".equals(pageJson.optString("code")))) {
+                    if (page == 0) {
+                        return false;
+                    }
+                    break;
+                }
+                if (respJson == null) {
+                    respJson = pageJson;
+                }
+                JSONArray pageItems = pageJson.optJSONArray("itemInfoVOList");
+                if (pageItems == null || pageItems.length() == 0) {
+                    break;
+                }
+                for (int i = 0; i < pageItems.length(); i++) {
+                    JSONObject item = pageItems.optJSONObject(i);
+                    if (item != null) {
+                        itemVOList.put(item);
+                    }
+                }
+                boolean hasMore = pageJson.optBoolean("hasMore", false)
+                        || pageJson.optBoolean("hasNext", false);
+                if (!hasMore) {
+                    break;
+                }
+                int next = pageJson.optInt("nextStartIndex",
+                        pageJson.optInt("nextPageStartIndex", -1));
+                if (next <= startIndex) {
+                    next = startIndex + pageItems.length();
+                }
+                startIndex = next;
+            }
 
-            if (respJson.optBoolean("success", false) || "100000000".equals(respJson.optString("code"))) {
+            if (respJson != null) {
                 int totalCent = 0;
                 JSONObject mallAccount = respJson.optJSONObject("mallAccountInfoVO");
                 if (mallAccount != null) {
@@ -3684,8 +3720,7 @@ public class AntFarm extends ModelTask {
                         totalCent = holdingCount.optInt("cent", 0);
                     }
                 }
-                JSONArray itemVOList = respJson.optJSONArray("itemInfoVOList");
-                if (itemVOList == null) {
+                if (itemVOList.length() == 0) {
                     return true;
                 }
 
