@@ -1,0 +1,110 @@
+# BUILDING.md
+
+## 工具链（已随工作区放在 `tools/`）
+
+```text
+JDK 17：     tools/jdk-17.0.20.1+1
+Android SDK： tools/android-sdk（build-tools 37.0.0）
+Gradle：     tools/gradle-9.4.1
+Gradle 缓存： tools/gradle-home（依赖已缓存，建议复用）
+MinGit：     tools/mingit
+jadx：       tools/jadx
+```
+
+版本：Gradle 9.4.1 / JDK 17 / compileSdk 37 / minSdk 26 / targetSdk 34。
+
+## local.properties
+
+工作区根目录已有：
+
+```properties
+sdk.dir=D\:\\Users\\Lovesky\\Desktop\\芝麻粒\\芝麻粒-Lovesky\\tools\\android-sdk
+```
+
+换机器时按实际路径修改。不要提交 `local.properties`。
+
+## 一键构建（本机）
+
+```powershell
+$env:GRADLE_USER_HOME = "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky\tools\gradle-home"
+cd "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky"
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
+  -Version 1.5.31 `
+  -VersionCode 2026111229
+```
+
+脚本会自动解析：
+
+```text
+tools\jdk-17.0.20.1+1
+tools\android-sdk
+tools\gradle-9.4.1\bin\gradle.bat
+keystore\sesame-friendcleanup.jks（alias sesame / [REDACTED]）
+```
+
+输出：
+
+```text
+dist/Sesame-Lovesky-<version>.apk
+```
+
+## 只编译检查
+
+```powershell
+$env:GRADLE_USER_HOME = "...\tools\gradle-home"
+& "...\tools\gradle-9.4.1\bin\gradle.bat" --no-daemon --console=plain `
+  ":app:compileNormalReleaseKotlin" `
+  ":app:compileNormalReleaseJavaWithJavac"
+```
+
+## 签名
+
+```text
+keystore/sesame-friendcleanup.jks
+alias: sesame
+store password: [REDACTED]
+key password: [REDACTED]
+```
+
+这是原项目签名，丢失会导致无法覆盖安装旧版本。
+
+## 常见构建错误
+
+### 1. `Unexpected character: '?' @ line 1`
+
+`build.gradle` / `build-release.ps1` 被加了 UTF-8 BOM。用 Edit 工具改文件，避免 PowerShell `Set-Content -Encoding UTF8`。
+
+### 2. `SDK location not found`
+
+补 `local.properties`，或传 `-AndroidHome`。
+
+### 3. `Unsupported class file major version`
+
+JDK 版本不对，必须 JDK 17。
+
+### 4. `Your project path contains non-ASCII characters`
+
+工作区路径含中文（`芝麻粒-Lovesky`），`gradle.properties` 已加：
+
+```properties
+android.overridePathCheck=true
+```
+
+不要删这一行。
+
+### 5. 构建成功但安装失败
+
+签名不一致。使用 `keystore/` 的签名，或卸载旧版本（会丢配置，不推荐）。
+
+## 产物归档
+
+发版后按 `releases/archive/<版本>/` 归档，至少包含：
+
+```text
+Sesame-Lovesky-<版本>.apk
+Sesame-Lovesky-<版本>-src.zip
+Sesame-Lovesky-<版本>.patch
+<版本>-优化与修复说明.md
+<版本>-模块功能与实现.md
+SHA256.txt
+```
