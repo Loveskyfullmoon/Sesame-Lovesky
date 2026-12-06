@@ -87,3 +87,4 @@ local.properties
 # 签名文件绝不公开
 keystore/*.jks
 keystore/*.keystore
+keystore/秘钥.txt
