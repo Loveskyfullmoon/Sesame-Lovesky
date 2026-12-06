@@ -4,6 +4,7 @@
 - 构建时间：2026-12-06
 - 文件：`Sesame-Lovesky-1.5.32.apk`
 - SHA-256：`0F66165A434687A2BD012105EDFD12A91984B19663AFC7959F00FB08AC4E74D2`
+- 下载（tag v1.5.32）：https://raw.githubusercontent.com/Loveskyfullmoon/Sesame-Lovesky/v1.5.32/releases/1.5.32/Sesame-Lovesky-1.5.32.apk
 
 ## 更新内容
 
