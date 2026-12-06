@@ -27,10 +27,12 @@ sdk.dir=D\:\\Users\\Lovesky\\Desktop\\芝麻粒\\芝麻粒-Lovesky\\tools\\andro
 
 ```powershell
 $env:GRADLE_USER_HOME = "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky\tools\gradle-home"
+$env:SESAME_KS_PASS = "<本地签名密码>"
+$env:SESAME_KEY_PASS = "<本地密钥密码>"
 cd "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky"
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
-  -Version 1.5.31 `
-  -VersionCode 2026111229
+pwsh -File scripts\build-release.ps1 `
+  -Version 1.5.34 `
+  -VersionCode 2026120603
 ```
 
 脚本会自动解析：
@@ -39,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
 tools\jdk-17.0.20.1+1
 tools\android-sdk
 tools\gradle-9.4.1\bin\gradle.bat
-keystore\sesame-friendcleanup.jks（alias sesame，密码只从本地环境变量读取）
+keystore\（本地签名密钥，文件名与 alias 按本机配置，不入库）
 ```
 
 输出：
@@ -60,8 +62,8 @@ $env:GRADLE_USER_HOME = "...\tools\gradle-home"
 ## 签名
 
 ```text
-keystore/sesame-friendcleanup.jks
-alias: sesame
+keystore/ 目录下的本地签名密钥
+alias: 本地配置
 store password: 仅从本地环境变量 SESAME_KS_PASS 读取
 key password: 仅从本地环境变量 SESAME_KEY_PASS 读取
 ```

@@ -1,7 +1,7 @@
 # 芝麻粒-Lovesky 新工作区 — 先读我
 
 > 接手日期：2026-12-06
-> 当前版本：**1.5.31 / 2026111229**
+> 当前版本：**1.5.34 / 2026120603**
 > 工作区兼仓库根目录：`D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky`
 
 ---
@@ -28,7 +28,7 @@ UI：Kotlin + Compose + Miuix
 ├─ app/                         源码
 ├─ docs/                        版本说明与功能文档（随仓库提交）
 ├─ scripts/                     构建脚本
-├─ keystore/                    签名（sesame-friendcleanup.jks）
+├─ keystore/                    本地签名密钥（不入库）
 ├─ releases/
 │  ├─ archive/                  1.0.0 → 1.5.31 历代发版归档（不进 Git）
 │  └─ bundles/                  1.5.21 → 1.5.31 的 Git 历史 bundle
@@ -46,42 +46,33 @@ UI：Kotlin + Compose + Miuix
 
 ```text
 分支：main
-基线提交：dcaa3f6 fix: 1.5.31 show auto-blacklisted tasks
-标签：v1.0.0 → v1.5.31（45 个）
-versionName：1.5.31
-versionCode：2026111229
-官方发布 APK SHA-256：
-8A47AF16BD7DFA037035773EB860DDFAADEA1ECBE5678C3A769B613A69168A5F
+当前 tag：v1.5.34
+versionName：1.5.34
+versionCode：2026120603
+发布包：dist/Sesame-Lovesky-1.5.34.apk
 ```
 
-新工作区已实际构建验证通过（2026-12-06）：
-
-```text
-BUILD SUCCESSFUL
-dist/Sesame-Lovesky-1.5.31.apk
-package：io.github.lovesky.sesame / 1.5.31 (2026111229)
-签名证书：CN=Sesame-M FriendCleanup
-```
-
-> 重新构建的 APK 因构建时间不同，SHA-256 不会与发布包一致；以官方归档包哈希为准。
+1.5.34 已完成构建与真机安装验证；1.5.34 Release 资产与文档见 `releases/archive/1.5.34/`。
 
 ## 4. 构建（本机可直接跑）
 
 ```powershell
 $env:GRADLE_USER_HOME = "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky\tools\gradle-home"
 cd "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky"
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
-  -Version 1.5.31 -VersionCode 2026111229
+$env:SESAME_KS_PASS = "<本地签名密码>"
+$env:SESAME_KEY_PASS = "<本地密钥密码>"
+pwsh -File scripts\build-release.ps1 `
+  -Version 1.5.34 -VersionCode 2026120603
 ```
 
-脚本会自动使用 `tools/` 下的 JDK17、Android SDK、Gradle 和 `keystore/` 签名。详见 `BUILDING.md`。
+脚本会自动使用 `tools/` 下的 JDK17、Android SDK、Gradle 和 `keystore/` 本地签名。必须使用 PowerShell 7（`pwsh`）；Windows PowerShell 5.1 会因脚本中文报解析错误。详见 `BUILDING.md`。
 
 ## 5. 接手后优先事项
 
-1. 真机验证 1.5.31 小游戏任务（梦幻消除战、龙迹之城）；
-2. 确认自动拉黑任务在黑名单窗口可见；
-3. 继续自动切号真机验证；
-4. 按 `ROADMAP.md` 做 1.5.32（小游戏任务收尾）。
+1. 在真机继续观察 1.5.34 游戏改分 → AI 厨房 → 做面包完整链路；
+2. 观察全通道抓包日志体积，必要时按域名/通道过滤；
+3. 评估是否轮换曾暴露的签名密钥（轮换会破坏覆盖升级）；
+4. 按 `ROADMAP.md` 做下一版收尾。
 
 ## 6. 用户明确要求
 

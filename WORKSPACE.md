@@ -9,7 +9,7 @@
 | `app/`、`gradle/`、根 Gradle 文件 | Android 模块源码与构建配置 | 是 |
 | `docs/` | 使用说明、配置项、逐版本说明、模块实现文档 | 是 |
 | `scripts/` | 构建、打包、签名脚本 | 是 |
-| `keystore/` | 覆盖安装签名 | 是（本地仓库） |
+| `keystore/` | 本地签名密钥、证书与密码说明 | **否，永远不入库** |
 | `dist/` | 当前构建产物 | 否 |
 | `releases/archive/<版本>/` | 历代发版归档：APK、src.zip、patch、说明、SHA256 | 否 |
 | `releases/bundles/` | 历代 Git 历史 bundle | 否 |

@@ -3,17 +3,19 @@
 ## 一键构建
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+pwsh -File scripts\build-release.ps1
 ```
 
-默认输出：`dist\Sesame-Lovesky-1.4.0.apk`（已签名）。
+默认输出：`dist\Sesame-Lovesky-1.5.34.apk`（已签名）。
 
 指定版本号：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
-  -Version "1.4.0" -VersionCode 2026110901
+pwsh -File scripts\build-release.ps1 `
+  -Version "1.5.34" -VersionCode 2026120603
 ```
+
+> 必须使用 PowerShell 7（`pwsh`）。Windows PowerShell 5.1 会因脚本内中文报字符串解析错误。
 
 ## 环境
 
@@ -29,10 +31,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
 
 ## 签名
 
-默认读取仓库内：
+默认读取本地 `keystore/` 目录里的签名密钥：
 
-- `keystore/sesame-friendcleanup.jks`
-- alias `sesame`
+- 密钥文件名与 alias 按本机配置，不写入仓库
 - store/key password 不写入仓库，只从本地环境变量 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取
 
 参数：`-Keystore`、`-KsAlias`、`-KsPass`、`-KeyPass`。
@@ -42,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
 ## 只构建不签名
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -SkipSign
+pwsh -File scripts\build-release.ps1 -SkipSign
 ```
 
 未签名产物位于 `app\build\outputs\apk\normal\release\`。

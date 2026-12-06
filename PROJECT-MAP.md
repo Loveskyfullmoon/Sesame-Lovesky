@@ -68,6 +68,8 @@ model/task/antFarm/AntKitchen.java
 model/task/antFarm/AntKitchenRpcCall.java
 ```
 
+1.5.34 顺序：饲料任务列表 → 满料游戏改分（3 次）→ 好友/召回/喂鸡/厨房 → 做面包前复核 → 做面包。
+
 ## 芭芭农场
 
 ```text
@@ -95,6 +97,7 @@ util/idMap/PromiseSimpleTemplateIdMap.java
 ## 游戏任务
 
 ```text
+hook/MiniProgramCaptureHook.java    1.5.34 全通道抓包
 model/base/GameTaskCompleter.java
 model/task/antGame/MiniGameTaskTable.java
 model/task/antGame/MiniGameVendorReporter.java

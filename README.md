@@ -4,8 +4,8 @@
 
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
-- 当前版本：**芝麻粒-Lovesky 1.5.33**
-- 1.5.33 更新：首页重启图标+风险确认、切号长按拖动排序、关于页新增 Lovesky 仓库、森林背包/庄园兑换道具分页、庄园消耗饲料做面包、家庭任务三次请客、步数 10.8/12.12 兼容、海洋被点赞能量、森林抽抽乐最后一天兜底、小鸡大厨精通度兜底、拼图验证增强、饲料领取克数 0 修复。详见 [1.5.33 模块功能与实现](docs/1.5.33-模块功能与实现.md) 与 [GR 移植清单](docs/1.5.33-GR移植清单.md)。
+- 当前版本：**芝麻粒-Lovesky 1.5.34**
+- 1.5.34 更新：小程序全通道抓包整包移植、抓包记录不再依赖调试日志、庄园改为「领饲料 → 满料游戏改分 → 厨房/喂食 → 做面包」、改分失败三次本轮停止消耗、公开仓库清理签名密钥与密码痕迹、恢复 1.4.0–1.5.32 历史文档、Release 下载页移除校验命令块。详见 [1.5.34 模块功能与实现](docs/1.5.34-模块功能与实现.md) 与 [GR 移植清单](docs/1.5.34-GR移植清单.md)。
 - 下载：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
 - applicationId：`io.github.lovesky.sesame`
 - 可与原版 Sesame-M（`io.github.aw1y2z.sesame`）共存安装；配置目录独立为 `sesame-Lovesky`。两个模块可以同时安装，但**不要同时启用**，否则会重复执行任务。
@@ -15,9 +15,10 @@
 ## 下载安装
 
 - 最新版：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
-- 1.5.33 直链：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.33/Sesame-Lovesky-1.5.33.apk>
+- 1.5.34 直链：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.34/Sesame-Lovesky-1.5.34.apk>
+- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.34/Sesame-Lovesky-1.5.34.apk.sha256>
 - 历史版本：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
-- 本地归档：`releases/archive/1.5.33/`
+- 本地归档：`releases/archive/1.5.34/`
 
 安装后在 LSPosed 中启用「芝麻粒-Lovesky」，作用域勾选支付宝，强制停止并重新打开支付宝即可。升级安装不会清除配置；不要与其他同源模块同时启用。
 
@@ -50,7 +51,7 @@
 | 经营 | 经营 | 打卡、收取、捐助 |
 | AI答 | AI答 | 自定义 AI 接口答题（自填接口地址、模型名、令牌、输出 Token 上限，可测试连通性） |
 
-> 分组与模块构成取自 `ModelGroup`、`ModelOrder`；1.5.33 改动模块的开关、默认值与依赖关系见 [1.5.33 模块功能与实现](docs/1.5.33-模块功能与实现.md)。
+> 分组与模块构成取自 `ModelGroup`、`ModelOrder`；1.5.34 改动模块的开关、默认值与依赖关系见 [1.5.34 模块功能与实现](docs/1.5.34-模块功能与实现.md)。
 
 ## 本项目的主要改动
 1. **更换 applicationId 为 `io.github.lovesky.sesame`**，实现与官方版芝麻粒（`io.github.lazyimmortal.sesame`）等同源模块共存安装、互不覆盖；
@@ -61,6 +62,9 @@
 6. **重整日志体系**：结果类记录只写分类文件（森林 / 庄园 / 金豆 / 其他；物种归森林、新村与农场归庄园），运行日志只留流程并按模块打 tag（可按模块筛流程），失败应答按模块归入对应分类文件；
 7. **新增好友清理**：独立「好友」分组，可按「保护罩剩余时间 / 周末周偷取能量 / 好友总能量」自动删除好友，支持白名单、仅预演、待删除名单、每日上限与最少保留人数；删除路径与支付宝通讯录「删除好友」一致（`MobileRelationManageService.handleRelation`，`bizType=2`），不依赖未公开 RPC 字符串；
 8. **游戏任务自动抓包**：学习小程序游戏 `taskReport` 协议（gid/action/channel/version/appId），对可重放的游戏用模块自己的登录 + 上报流程自动完成；仅学习 `gamesapi2.aslk2018.com`，未知 host 跳过。
+9. **小程序全通道抓包**：整包移植 GR `MiniProgramCaptureHook`，覆盖 OkHttp/WebSocket、Ariver JSAPI/RPC、H5 传输层、宿主 `HttpManager`、`HttpURLConnection`、Android/UC WebView；记录统一写入「抓包记录」。
+10. **庄园饲料/改分/做面包编排**：先处理饲料任务列表；满料才执行游戏改分，失败最多 3 次；做面包/厨房等消耗前复核改分，未完成则本轮停止消耗，下一轮重来。
+11. **公开仓库安全清理**：签名密钥与密码说明从 Git 历史移除，签名密码只从本地环境变量读取；说明文档不含账号昵称、密钥、证书或密码。
 
 ## 技术栈 / 使用的框架
 - **模块运行框架**: [libxposed](https://github.com/libxposed/api)（`io.github.libxposed:api`、`:service`，均 102.0.0）,由 [LSPosed](https://github.com/LSPosed/LSPosed) 等兼容框架加载
@@ -73,11 +77,14 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [1.5.33 模块功能与实现](docs/1.5.33-模块功能与实现.md) | 1.5.33 新增/改动模块的代码位置、关键代码块含义、实现方式、设置与操作说明 |
-| [1.5.33 GR 移植清单](docs/1.5.33-GR移植清单.md) | GR 2.0–2.0.4 逐项对照：本次完成 / 已有 / 部分 / 未移植 / 不适用 |
-| [1.5.33 真机验证记录](docs/1.5.33-真机验证记录.md) | Mi 10 安装、激活、UI 验证、任务日志与未覆盖项 |
+| [1.5.34 模块功能与实现](docs/1.5.34-模块功能与实现.md) | 1.5.34 全通道抓包、庄园编排、模块代码地图、设置与操作说明 |
+| [1.5.34 GR 移植清单](docs/1.5.34-GR移植清单.md) | GR 2.0–2.0.4 逐项对照：本次完成 / 已有 / 部分 / 未移植 / 不适用 |
+| [1.5.34 真机验证记录](docs/1.5.34-真机验证记录.md) | Mi 10 安装、抓包挂载、庄园顺序、日志与未覆盖项 |
+| [1.5.34 优化与修复说明](docs/1.5.34-优化与修复说明.md) | 本版改动清单与升级兼容说明 |
+| [1.5.33 模块功能与实现](docs/1.5.33-模块功能与实现.md) | 上一版新增/改动模块的详细代码与操作说明 |
+| [历史版本文档索引](docs/README.md) | 1.4.0–1.5.34 各版本说明与专题文档 |
 
-> 1.5.33 文档由源码、构建日志和真机日志整理；如与实现不一致，**以源码为准**。
+> 1.5.34 文档由源码、构建日志和真机日志整理；如与实现不一致，**以源码为准**。
 
 ## 免责声明
 1. 本 APP 是为了学习研究用，不得进行任何形式的转发、发布、传播。

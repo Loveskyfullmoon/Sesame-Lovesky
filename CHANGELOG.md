@@ -1,5 +1,22 @@
 ﻿# 更新记录
 
+## 1.5.34（2026-12-06）
+
+- 小程序全通道抓包整包移植 GR `MiniProgramCaptureHook`：OkHttp HTTP/WebSocket、Ariver WebSocket/JSAPI/RPC、H5 传输层、宿主 `HttpManager`/`HttpWorker`、RV/XRiver、`HttpURLConnectionImpl`、Android/UC WebView。
+- 新增 `XposedHelpers` 兼容层，扩展 `XposedBridge.hookAllMethods` / `hookAllConstructors` 与 `XC_MethodHook.MethodHookParam.method`。
+- 抓包记录改用 `Log.capture`，游戏自动抓包不再要求同时打开调试日志；`ApplicationHook` 不再安装旧 `MiniGameWsHook` / `MiniHttpBridgeHook`。
+- 庄园顺序改为：饲料任务列表 → 满料游戏改分 → 好友/召回/喂鸡/厨房 → 做面包；游戏改分前移到 AI 厨房之前，避免厨房先消耗饲料。
+- 新增 `processFeedTaskLists()`：先做/领饲料任务；槽满时不再重复拉 FINISHED 列表。
+- 新增 `isFoodStockFull()`：按 `foodStockLimit - 90g` 判定满料，兼容 1750/1800、1770/1800。
+- 新增 `ensureFarmGameCompletedBeforeConsume()`：改分最多 3 次，每次失败间隔 1500ms；三次失败本轮停止做面包/厨房消耗。
+- `recordFarmGame(GameType)` 改为返回 `boolean`，失败可重试；做面包前再次复核改分。
+- 饲料不足只跳过改分与做面包/厨房消耗，不影响其他能获取饲料的任务。
+- 公开仓库从 Git 历史清除 `keystore/` 签名密钥与密码说明；签名密码只从 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取。
+- `BUILDING.md`、`scripts/README.md`、`WORKSPACE.md`、`CHANGELOG.md` 移除密钥文件名、alias 与明文密码。
+- 从 `4679287^` 恢复 42 个旧 docs，账号昵称脱敏为「账号A/账号B/账号C」。
+- 1.5.33 Release 删除 Windows/Linux 校验命令块；1.5.34 Release 参照 GR/M 排版，增加 `.apk.sha256` 资产。
+- 版本号 1.5.34 / versionCode 2026120603。
+
 ## 1.5.33（2026-12-06）
 
 - 首页「重启支付宝」改为图标按钮，点击先弹窗说明功能与风险，确认后才强停并拉起支付宝。
@@ -279,7 +296,7 @@
 
 - versionName：`1.0.0`
 - versionCode：`2026110701`
-- 签名：`keystore/sesame-friendcleanup.jks`（alias `sesame`）
+- 签名：本地签名密钥（不入库）
 
 ## 1.5.3-friendcleanup（2026-11-06）
 
@@ -305,4 +322,4 @@
 
 - versionName：`1.5.3-friendcleanup`
 - versionCode：`2026110601`
-- 签名：`keystore/sesame-friendcleanup.jks`（alias `sesame`）
+- 签名：本地签名密钥（不入库）

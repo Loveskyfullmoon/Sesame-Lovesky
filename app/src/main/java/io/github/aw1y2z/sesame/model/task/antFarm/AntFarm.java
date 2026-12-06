@@ -337,6 +337,14 @@ public class AntFarm extends ModelTask {
                 skipGameAndCookThisRun = true;
             }
 
+            // 顺序 2/3：满饲料时先游戏改分，再进入任何厨房/喂食等消耗饲料的操作。
+            // 失败最多重试三次，仍失败则本轮不做后续消耗。
+            if (recordFarmGame.getValue() && !skipGameAndCookThisRun) {
+                if (!ensureFarmGameCompletedBeforeConsume()) {
+                    skipGameAndCookThisRun = true;
+                }
+            }
+
             if (rewardFriend.getValue()) {
                 rewardFriend();
             }
@@ -474,15 +482,7 @@ public class AntFarm extends ModelTask {
                 donation();
             }
 
-            // 饲料任务已在 run() 开头统一处理，避免在游戏改分/消耗之后重复领取。
-
-            // 顺序 2/3：满饲料时执行游戏改分；失败最多重试三次，仍失败则本轮不做后续消耗。
-            // 这一步必须早于喂鸡/做面包等消耗饲料的操作，避免饲料被消耗后再改分。
-            if (recordFarmGame.getValue() && !skipGameAndCookThisRun) {
-                if (!ensureFarmGameCompletedBeforeConsume()) {
-                    skipGameAndCookThisRun = true;
-                }
-            }
+            // 饲料任务已在 run() 开头统一处理，游戏改分也已前移到厨房/喂食之前。
 
             if (AnimalInteractStatus.HOME.name().equals(ownerAnimal.animalInteractStatus)) {
                 if (AnimalFeedStatus.HUNGRY.name().equals(ownerAnimal.animalFeedStatus)) {
@@ -526,7 +526,7 @@ public class AntFarm extends ModelTask {
 
             // 顺序 3/3：做面包等消耗操作。消耗前再强制检查一次游戏改分是否已完成；
             // 若本轮已判定跳过（饲料不足/改分三次失败），这里不再重试，直接留到下一轮。
-            if (aiKitchenCook.getValue() && makeSnackReserveFood != null) {
+            if (aiKitchen.getValue() && aiKitchenCook.getValue() && makeSnackReserveFood != null) {
                 if (skipGameAndCookThisRun) {
                     Log.record("本轮游戏改分未完成或饲料不足，跳过做面包，等待下一轮");
                 } else if (!ensureFarmGameCompletedBeforeConsume()) {
@@ -1863,9 +1863,16 @@ public class AntFarm extends ModelTask {
         }
     }
 
-    /** 饲料是否已满。foodStockLimit 未知(<=0) 时按未满处理，避免误判后直接改分。 */
+    /** 饲料任务单次奖励通常为 90g；库存离上限不足一次奖励时，服务端已视为“仓满”。 */
+    private static final int FARM_FOOD_FULL_MARGIN = 90;
+
+    /** 饲料是否已满。按“再领一次 90g 会溢出”判定，兼容 1770/1800g 这类实际满仓状态。 */
     private boolean isFoodStockFull() {
-        return foodStockLimit > 0 && foodStock >= foodStockLimit;
+        if (foodStockLimit <= 0) {
+            return false;
+        }
+        int threshold = Math.max(0, foodStockLimit - FARM_FOOD_FULL_MARGIN);
+        return foodStock >= threshold;
     }
 
     /** 当前是否落在用户配置的游戏时间段内。 */
