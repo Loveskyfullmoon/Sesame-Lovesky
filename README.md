@@ -19,7 +19,7 @@
   - [arm64-v8a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.37/Sesame-Lovesky-1.5.37-arm64-v8a.apk)（64 位主流手机）
   - [armeabi-v7a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.37/Sesame-Lovesky-1.5.37-armeabi-v7a.apk)（32 位旧设备）
   - [universal](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.37/Sesame-Lovesky-1.5.37-universal.apk)（不确定架构时使用）
-- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.37/1.5.37-SHA256.txt>
+- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.37/Sesame-Lovesky-1.5.37-SHA256.txt>
 - 历史版本：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
 
 三个包使用同一签名，可互相覆盖安装；升级不会清配置。安装后在 LSPosed 中启用「芝麻粒-Lovesky」，作用域勾选支付宝，强制停止并重新打开支付宝即可。不要与其他同源模块同时启用。
