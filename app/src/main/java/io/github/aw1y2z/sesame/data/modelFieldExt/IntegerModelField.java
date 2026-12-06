@@ -16,6 +16,9 @@ public class IntegerModelField extends ModelField<Integer> {
 
     protected final Integer maxLimit;
 
+    /** 设置页是否使用滑杆调节（仅对同时有 minLimit/maxLimit 的字段生效） */
+    protected boolean slider = false;
+
     public IntegerModelField(String code, String name, Integer value) {
         super(code, name, value);
         this.minLimit = null;
@@ -39,6 +42,15 @@ public class IntegerModelField extends ModelField<Integer> {
 
     public Integer getMaxLimit() {
         return maxLimit;
+    }
+
+    public boolean isSlider() {
+        return slider;
+    }
+
+    public IntegerModelField setSlider(boolean slider) {
+        this.slider = slider;
+        return this;
     }
 
     @Override

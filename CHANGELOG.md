@@ -1,5 +1,27 @@
 ﻿# 更新记录
 
+## 1.5.38-beta3（2026-12-07）
+
+测试版，尚未转为正式版；发布为 GitHub Pre-release。
+
+- 版本号 1.5.38-beta3 / versionCode 2026120609，构建 `arm64-v8a`、`armeabi-v7a`、`universal` 三个同签名包。
+- 新增「好友 / 自动加好友」：从 PK 榜、1v1、AI 摸鱼三个来源递归抓取支付宝 userId，排除自己、已有好友和当日已添加用户后逐个发起好友申请。
+- 新增三个滑杆控制阀：
+  - 每天从几点开始加：0–23 点，默认 0（不限制）；
+  - 失败后暂停：1–5 分钟，默认 2；
+  - 当日失败达到几次停止：1–10 次，默认 5。
+- 失败后按设定分钟数暂停并重试同一目标；达到当日失败阈值立即停止；成功一个后随机间隔约 3–8 秒。
+- 好友候选写入 `friendAddCandidates.json`，当日失败/成功/已添加状态写入 `friendAddState.json`，跨进程和跨天可恢复。
+- 修复 `ConfigV2` 新字段没有 baseline 时永不写入的问题；设置页开关和三个滑杆保存后已真机确认写入 `config_v2.json`。
+- 修复 `IntegerModelField` 滑杆标记与 `MiuixSettingsActivity` 的 `SliderPreference` 分支；三个好友阈值使用滑杆而不是文本输入。
+- 修复 `FriendAddRunner` 只识别 `userId` 字段的问题：1v1 的 `defenderId`、`attackerId` 等对手字段现在也能抓到；同时兼容 JSON 数字类型的 userId。
+- 修复 `XHelpers.callMethod` 外层包装导致好友 RPC 失败原因不可见的问题；日志现在会输出真实 `RpcException`。
+- 修复「芝麻粒游乐记」`SesameDog` 未注册到 `ModelOrder`；真机已能加载并前进。
+- 修复「体育游乐记」`SesameSports` 只接受 `DOG_HOME` 的问题；现在同时接受 `DOG_HOME` 和 `APPLET_HOME`。
+- 修复 `MtopSender` 对 alisports 裸字符串 `data` 的处理：`obtainPlayState` 返回 `"PLAYING"` 等字符串时不再解析成 null。
+- Mi 10 真机验证：芝麻粒游乐记前进成功、体育游乐记体力刷新与前进成功；自动加好友抓到 1v1 对手 1 个、AI 摸鱼 50+ 个 ID；`addFriendRequest` 仍返回 `1009 您的设备可能存在风险`，按控制阀停止，不绕过风控。
+- 测试版说明：本版只用于验证好友功能与两个游乐记，不替代 1.5.37 稳定版；确认稳定后再转正式版。
+
 ## 1.5.37（2026-12-06）
 
 - 版本号升级到 1.5.37 / versionCode 2026120606；关于页更新说明同步为本版 10 条。

@@ -108,7 +108,20 @@ public final class MtopSender {
                             if (v.contains("SUCCESS")) ok = true;
                         }
                     }
-                    JSONObject data = r.optJSONObject("data");
+                    Object dataValue = r.opt("data");
+                    JSONObject data;
+                    if (dataValue instanceof JSONObject) {
+                        data = (JSONObject) dataValue;
+                    } else if (dataValue != null) {
+                        // 部分接口 data 是裸字符串(如 obtainPlayState 返回 "PLAYING")
+                        data = new JSONObject();
+                        try {
+                            data.put("data", dataValue);
+                        } catch (Throwable ignored) {
+                        }
+                    } else {
+                        data = null;
+                    }
                     return new Result(ok, apiName, ret == null ? "" : ret.optString(0, ""),
                             "", retText.toString(), data, "", "mtop-service");
                 }

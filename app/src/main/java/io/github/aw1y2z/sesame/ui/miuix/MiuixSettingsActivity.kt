@@ -470,36 +470,52 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
                 maxLimit != null -> "（上限 ${maxLimit}）"
                 else -> "（下限 ${lowerLimit}）"
             }
-            if (expandedFieldKey != fieldKey) {
-                expanded = false
-                expandedFieldKey = null
-            }
-            ArrowPreference(
-                title = field.name ?: "",
-                summary = if (limitHint.isEmpty()) current.toString() else "$current$limitHint",
-                onClick = {
-                    expanded = !expanded
-                    expandedFieldKey = fieldKey
+            if (imf != null && imf.isSlider && lowerLimit != null && maxLimit != null) {
+                var sliderValue by remember(fieldKey) { mutableFloatStateOf(current.toFloat()) }
+                SliderPreference(
+                    title = field.name ?: "",
+                    value = sliderValue,
+                    valueRange = lowerLimit.toFloat()..maxLimit.toFloat(),
+                    valueText = sliderValue.roundToInt().toString(),
+                    onValueChange = { sliderValue = it },
+                    onValueChangeFinished = {
+                        val v = sliderValue.roundToInt().coerceIn(lowerLimit, maxLimit)
+                        field.setConfigValue(v.toString())
+                        onFieldChanged?.invoke()
+                    }
+                )
+            } else {
+                if (expandedFieldKey != fieldKey) {
+                    expanded = false
+                    expandedFieldKey = null
                 }
-            )
-            if (expanded) {
-                var text by remember { mutableStateOf(current.toString()) }
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 16.dp)) {
-                    TextField(
-                        value = text,
-                        onValueChange = { input ->
-                            val filtered = input.filterIndexed { index, c -> c.isDigit() || (c == '-' && index == 0) }
-                            text = filtered
-                            val parsed = filtered.toIntOrNull()
-                            val belowMin = lowerLimit != null && (parsed == null || parsed < lowerLimit)
-                            val aboveMax = maxLimit != null && (parsed == null || parsed > maxLimit)
-                            if (!belowMin && !aboveMax) {
-                                field.setConfigValue(parsed.toString())
-                                onFieldChanged?.invoke()
-                            }
-                        },
-                        label = "",
-                    )
+                ArrowPreference(
+                    title = field.name ?: "",
+                    summary = if (limitHint.isEmpty()) current.toString() else "$current$limitHint",
+                    onClick = {
+                        expanded = !expanded
+                        expandedFieldKey = fieldKey
+                    }
+                )
+                if (expanded) {
+                    var text by remember { mutableStateOf(current.toString()) }
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 16.dp)) {
+                        TextField(
+                            value = text,
+                            onValueChange = { input ->
+                                val filtered = input.filterIndexed { index, c -> c.isDigit() || (c == '-' && index == 0) }
+                                text = filtered
+                                val parsed = filtered.toIntOrNull()
+                                val belowMin = lowerLimit != null && (parsed == null || parsed < lowerLimit)
+                                val aboveMax = maxLimit != null && (parsed == null || parsed > maxLimit)
+                                if (!belowMin && !aboveMax) {
+                                    field.setConfigValue(parsed.toString())
+                                    onFieldChanged?.invoke()
+                                }
+                            },
+                            label = "",
+                        )
+                    }
                 }
             }
         }

@@ -1,14 +1,21 @@
 # KNOWN-ISSUES.md
 
-截至 1.5.37，已知限制、未真机确认项和明确暂不做项。
+截至 1.5.38-beta3，已知限制、未真机确认项和明确暂不做项。
 
-## 1.5.37 新增未完成项
+## 1.5.38-beta3 新增状态
 
-### 好友自动添加
+### 好友自动添加（已实现，受服务端风控限制）
 
-- 已确认 `SocialSdkContactService.addFriend(Bundle)`、`addFriendBatch`、`addFriendDialogBatch` 存在，底层走 `MobileRelationManagePBService.addFriendRequest(AddFriendReqPB)`，`bizType=9`。
-- 当前仍只有 `FriendProbe` 探测，没有自动添加实现；缺少目标名单、频率限制、风控策略与失败重试。
-- Mi 10 手动点击「加好友」被支付宝风控拦截：`RPCException [1009] 您的设备可能存在风险，请检查或切换设备`，未观察到 `342` 或 `306`；不要尝试绕过风控。
+- 已实现「好友 / 自动加好友」：从 PK 榜、1v1、AI 摸鱼响应中抓取支付宝 userId，排除自己、已有好友和当日已添加用户后逐个发起 `MobileRelationManagePBService.addFriendRequest(AddFriendReqPB)`。
+- 三个控制阀均已真机验证：失败后暂停 1–5 分钟重试、当日失败 1–10 次后停止、每天从 0–23 点开始；设置页使用滑杆，保存后写入 `config_v2.json`。
+- Mi 10 真机调用仍被支付宝风控拦截：`RPCException [1009] 您的设备可能存在风险，请检查或切换设备`；这是账号/设备侧限制，不是模块异常。控制阀会在达到阈值后停止，不尝试绕过风控。
+- PK 榜当前账号处于 `RESERVE`（未参赛），返回 0 个可加 ID；1v1 可抓到对手 1 个 ID；AI 摸鱼一次可抓到 50+ 个 ID。
+
+### 乐游记 / 体育游乐记
+
+- 1.5.38-beta2/beta3 已在 Mi 10 真机跑通：芝麻粒游乐记完成前进请求，体育游乐记完成体力刷新与前进请求。
+- 芝麻粒游乐记单城市已有前进次数时会按服务端 `todayForwardCount` 计算剩余次数，日志中的「本地保护上限」是剩余次数，不一定是配置上限。
+- 体育游乐记跑到终点或活动状态变为 `TO_OPEN` 时会暂停，等待活动重新开放；不会伪造进度。
 
 ### FPA 3.8 与 Android 8.0
 
@@ -16,13 +23,6 @@
 - 模块声明可被 FPA 3.8 读取，但 FPA 3.8 不能安装到 Android 8.0。
 - Android 8.0 未 root 设备只能走 LSPatch / NPatch。
 - 尚未在真正未 root 设备上执行 FPA 3.8 补丁安装。
-
-### 乐游记 / 小游戏回归
-
-- 首次 1.5.37 构建发现 `SesameSports` 未注册到 `ModelOrder`，已修复并重新构建；修复后设置页出现「体育游乐记」入口。
-- 真机已执行体育游乐记：授权码换 token 成功，`pageroute` 返回 `APPLET_HOME`，不是 `DOG_HOME`，模块按保护逻辑暂停；未推进节点、未消耗体力。
-- 游戏中心 `queryHomePage` 已抓到 180 秒试玩任务（`taskId=202610211767952159`、`appId=2021006152605856`、`timeSeconds=180`），但没有执行真实小游戏或伪造进度。
-- OTHER 分组可完整结束；动物竞猜因 `quchongciapi.dongwuyouxi.com` / `qumaoxianapi.dongwuyouxi.com` 超时与 token 失效，未完成。
 
 ## P0：仍需真机观察的功能
 

@@ -503,7 +503,16 @@ public class ConfigV2 {
                 }
                 String key = fieldKey(modelEntry.getKey(), field.getCode());
                 String baseline = valueBaseline.get(key);
-                if (baseline == null || baseline.equals(stableValueText(field.getValue()))) {
+                String current = stableValueText(field.getValue());
+                if (baseline == null) {
+                    // 新增字段首次保存时还没有基线；只要不是默认值就视为改动，
+                    // 否则新功能开关/滑杆改了也写不进配置。
+                    if (!current.equals(stableValueText(field.getDefaultValue()))) {
+                        changed.put(key, copyFieldValue(field.getValue()));
+                    }
+                    continue;
+                }
+                if (baseline.equals(current)) {
                     continue;
                 }
                 changed.put(key, copyFieldValue(field.getValue()));

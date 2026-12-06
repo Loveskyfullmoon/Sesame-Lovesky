@@ -722,6 +722,14 @@ public class FileUtil {
     public static File getFriendCleanupFile() {
         return getFile(MAIN_DIRECTORY_FILE, "friendCleanup.json");
     }
+
+    public static File getFriendAddCandidatesFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "friendAddCandidates.json");
+    }
+
+    public static File getFriendAddStateFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "friendAddState.json");
+    }
     
     public static File getWuaFile() {
         if (wuaFile == null) {
