@@ -1,8 +1,8 @@
 # KNOWN-ISSUES.md
 
-截至 1.5.38-beta4，已知限制、未真机确认项和明确暂不做项。
+截至 1.5.38 正式版，已知限制、未真机确认项和明确暂不做项。
 
-## 1.5.38-beta4 新增状态
+## 1.5.38 正式版状态
 
 ### 游乐记任务自动完成
 
@@ -154,10 +154,10 @@ Java 包名 aw1y2z -> Lovesky
 
 用户明确要求先不动，不要擅自改 namespace / applicationId / 配置目录名。
 
-## 已隐藏
+## 已恢复
 
 ```text
 SesameDog / SesameSports
 ```
 
-1.5.13 起从 ModelOrder 移除，配置页不显示、不执行；RPC/Mtop 调试基础仍保留在 `hook/`。
+1.5.38 起已加入 `ModelOrder`，配置页可见并按设置执行；`SesameSports` 同时接受 `DOG_HOME` 与 `APPLET_HOME`。

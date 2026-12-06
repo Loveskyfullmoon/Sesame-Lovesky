@@ -1,8 +1,31 @@
 ﻿# 更新记录
 
+## 1.5.38（2026-12-07）
+
+正式版；替代 1.5.38-beta3 / beta4，GitHub 只保留正式 Release。
+
+- 版本号 1.5.38 / versionCode 2026120701，构建 `arm64-v8a`、`armeabi-v7a`、`universal` 三个同签名包，最低 Android 8.0（API 26）。
+- 芝麻粒游乐记：`SesameDog` 前进返回 `showTaskPopup=true` 时，解析 `taskPopupInfo`，按标题里的秒数（如「浏览商品5秒」）调用 `preDone → 停留 → done`，完成后继续前进，不再被「前方道路需要通行证」卡住。
+- 新增 `SesameDog.autoDoTask` 开关（默认开）：自动完成活动任务弹窗；`eventInfo` 关卡事件只记录，不再误当成任务上报。
+- 体育游乐记：新增 `SesameSports.autoDoTasks` 开关（默认开）与 `maxTaskPerRun` 保护（默认 20，1–40）。
+- 体育任务中心自动完成 `BROWSE_PAGE`（浏览商品 5/15 秒）与 `LINK_CLICK`（点击类）任务；按 `taskData.browseTime` 停留后上报 `done`，完成后刷新任务中心并领取新完成任务的体力。
+- 任务完成沿用抓包确认的接口：`mtop.alisports.messi.taskcenter.preDone` + `mtop.alisports.activity.taskcenter.done`，请求体只有 `taskId`。
+- `BROWSE_EXTERNAL_PAGE`（外部页面/浏览广告）、`MINI_APP_INDEX_VISIT`（从支付宝首页回来）、`GOODS_AD_ITEM_ORDER_TASK`（下单）、`CLAM_PLAY`/`MINING_PLAY`（连续多日游玩）不自动硬做；前两类直接调 `done` 会返回 `NOT_SUPPORT_CURRENT_REQUEST`，需要目标页面自己上报，模块只在日志中提示手动完成。
+- 新增「好友 / 自动加好友」：从 PK 榜、1v1、AI 摸鱼三个来源递归抓取支付宝 userId，排除自己、已有好友和当日已添加用户后逐个发起好友申请。
+- 三个滑杆控制阀：每天从几点开始加（0–23，默认 0）、失败后暂停（1–5 分钟，默认 2）、当日失败达到几次停止（1–10 次，默认 5）。
+- 好友失败后按设定分钟数暂停并重试同一目标；达到当日失败阈值立即停止；成功一个后随机间隔约 3–8 秒；候选与状态分别写入 `friendAddCandidates.json`、`friendAddState.json`。
+- 修复 `ConfigV2` 新字段没有 baseline 时永不写入；修复 `IntegerModelField` 滑杆标记与 `MiuixSettingsActivity` 的 `SliderPreference` 分支；修复 `FriendAddRunner` 只识别 `userId`、漏掉 1v1 `defenderId`/`attackerId` 的问题。
+- 修复「芝麻粒游乐记」`SesameDog` 未注册到 `ModelOrder`；修复「体育游乐记」`SesameSports` 只接受 `DOG_HOME`；修复 `MtopSender` 对 alisports 裸字符串 `data` 的解析。
+- Mi 10 真机验证：
+  - 芝麻粒游乐记任务 `38973`（浏览商品5秒）`preDone`/`done` 均成功，随后前进到站点进度 35，再按服务端当日上限暂停。
+  - 体育游乐记自动完成 `38270`（9,000体力）、`34080`（3,000体力）、`37059`（2,000体力，浏览15秒）三个 `BROWSE_PAGE` 任务，`LINK_CLICK` 的 `39890`、`38132` 也进入已完成；共领取 5 个任务 16,000 体力，活动体力从约 7,300 回到 23,300。
+  - 自动加好友抓到 1v1 对手 1 个、AI 摸鱼 50+ 个 ID；`addFriendRequest` 仍返回 `1009 您的设备可能存在风险`，按控制阀停止，不绕过风控。
+- 应用内更新说明、README、免责声明、已知问题、模块功能与实现文档同步到 1.5.38 正式版。
+- 公开仓库不包含签名、口令、证书、账号、设备标识、原始抓包、真实日志与本机路径。
+
 ## 1.5.38-beta4（2026-12-07）
 
-测试版，尚未转为正式版；发布为 GitHub Pre-release。
+测试版，已被 1.5.38 正式版替代，GitHub Pre-release 与 tag 已删除。
 
 - 版本号 1.5.38-beta4 / versionCode 2026120610，构建 `arm64-v8a`、`armeabi-v7a`、`universal` 三个同签名包。
 - 芝麻粒游乐记：`SesameDog` 前进返回 `showTaskPopup=true` 时，解析 `taskPopupInfo`，按标题里的秒数（如「浏览商品5秒」）调用 `preDone → 停留 → done`，完成后继续前进，不再被「前方道路需要通行证」卡住。

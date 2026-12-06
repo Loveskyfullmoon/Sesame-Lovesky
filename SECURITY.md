@@ -31,7 +31,7 @@ history/                  设备日志、截图、验证记录
 local.properties          SDK 路径
 ```
 
-`.gitignore` 已覆盖上述目录与文件类型。提交前仍建议执行：
+`.gitignore` 已覆盖上述目录与文件类型。仓库中如发现误入的 `*.jks`、`*.keystore`、`*.p12`、`*.pfx`、口令文本或证书，必须从 Git 索引删除（本地文件保留），再提交 `.gitignore` 与清理记录；不得把私钥、证书、口令上传到 GitHub。提交前仍建议执行：
 
 ```powershell
 git status --short
@@ -42,7 +42,7 @@ git diff --cached --name-only
 
 ## 四、构建产物
 
-- `dist/Sesame-Lovesky-1.5.37-<abi>.apk` 为签名包，只上传到 GitHub Release，不提交源码仓库；
+- `dist/Sesame-Lovesky-1.5.38-<abi>.apk` 为签名包，只上传到 GitHub Release，不提交源码仓库；
 - 本机仓库外归档目录保存 APK、SHA256、源码 zip、patch 与发布说明，不进入公开仓库；公开文档不列出本机路径。
 - 发布前核对 `SHA256.txt` 与 GitHub Release 资产一致。
 

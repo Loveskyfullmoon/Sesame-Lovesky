@@ -153,18 +153,18 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.37 更新说明")
+        .setTitle("1.5.38 更新说明")
         .setMessage(
-            "1. 版本升级到 1.5.37 / 2026120606\n" +
-                    "2. 修复体育游乐记（乐游记）未注册到 ModelOrder 的问题，真机已能加载并按路由保护暂停\n" +
-                    "3. 补充 Mi 10 真机回归记录：好友能力探测、乐游记与小游戏抓包状态\n" +
-                    "4. 好友自动添加继续限定为接口探测，不自动发起请求；需明确测试账号与频率策略\n" +
-                    "5. 保留三 ABI 拆包与同一签名：arm64-v8a、armeabi-v7a、universal\n" +
-                    "6. 最低系统保持 Android 8.0（API 26）；FPA 3.8 自身要求 Android 11（API 30）及以上，8.0 设备请用 LSPatch/NPatch\n" +
-                    "7. 重写 1.5.37 模块功能与实现文档，补充代码块含义、实现方式、模块设置与操作说明\n" +
-                    "8. 从 README、Release 与文档中移除本地归档路径，避免公开本机目录结构\n" +
-                    "9. 公开仓库继续排除签名、口令、账号、设备日志与本机路径等敏感信息\n" +
-                    "10. 同步更新免责声明、安全边界与已知问题，并发布三个 ABI 包、SHA256 校验文件与源码归档"
+            "1. 版本升级到 1.5.38 / 2026120701，从测试版转为正式版\n" +
+                    "2. 芝麻粒游乐记自动完成「浏览商品5秒」等通行证任务，完成后继续前进\n" +
+                    "3. 体育游乐记自动完成 BROWSE_PAGE 浏览商品任务与 LINK_CLICK 点击任务，并自动领取新完成的体力\n" +
+                    "4. 新增 autoDoTask、autoDoTasks、maxTaskPerRun 设置，可关闭自动做任务或限制单轮任务数\n" +
+                    "5. 外部跳转、首页访问、下单和连续多日游玩任务不做假上报；日志会提示跳过，需手动完成\n" +
+                    "6. 修复 ConfigV2 新字段保存、alisports 裸字符串 data 解析、SesameDog 未注册、SesameSports 只接受 DOG_HOME 等问题\n" +
+                    "7. 新增好友 / 自动加好友，支持 PK 榜、1v1、AI 摸鱼来源抓取与三个滑杆控制阀；受支付宝 1009 风控时按阈值停止\n" +
+                    "8. 三个 ABI 包：arm64-v8a、armeabi-v7a、universal；同一签名可覆盖升级，保留配置\n" +
+                    "9. 最低系统 Android 8.0（API 26）；FPA 3.8 自身要求 Android 11（API 30）及以上，8.0 设备请用 LSPatch/NPatch\n" +
+                    "10. 同步更新模块功能与实现文档、真机验证记录、免责声明与已知问题；公开仓库不包含签名、口令、账号、设备日志与本机路径"
         )
         .setPositiveButton("知道了", null)
         .show()
