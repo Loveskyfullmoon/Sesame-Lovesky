@@ -5,8 +5,8 @@
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
 - 当前稳定版：**芝麻粒-Lovesky 1.5.37**
-- 当前测试版：**芝麻粒-Lovesky 1.5.38-beta3**（2026-12-07，好友自动添加 + 游乐记真机跑通，尚未转正式版）
-- 1.5.38-beta3 更新：新增「好友 / 自动加好友」，从 PK 榜、1v1、AI 摸鱼抓取 userId，并提供三个滑杆控制阀（开始时间、失败暂停 1–5 分钟、当日失败 1–10 次停止）；修复 `SesameDog` 未注册、`SesameSports` 只接受 `DOG_HOME`、alisports 裸字符串 `data` 解析、`ConfigV2` 新字段不保存等问题；Mi 10 真机已跑通芝麻粒游乐记与体育游乐记。测试版仍受支付宝 `1009` 设备风控限制，模块按控制阀停止，不绕过风控。详见 [1.5.38-beta 模块功能与实现](docs/1.5.38-beta-模块功能与实现.md) 与 [1.5.38-beta 真机验证记录](docs/1.5.38-beta-真机验证记录.md)。
+- 当前测试版：**芝麻粒-Lovesky 1.5.38-beta4**（2026-12-07，游乐记任务自动完成，尚未转正式版）
+- 1.5.38-beta4 更新：芝麻粒游乐记会解析前进返回的 `taskPopupInfo`，自动完成「浏览商品5秒」等通行证任务后继续前进；体育游乐记会按 `browseTime` 自动完成 `BROWSE_PAGE`/`LINK_CLICK` 任务，刷新任务中心并领取新完成的体力；新增 `autoDoTask`、`autoDoTasks`、`maxTaskPerRun` 控制。外部跳转/首页访问/下单/多日游玩类任务不做假上报，日志会提示手动完成。Mi 10 真机已确认芝麻粒任务 `38973` 完成、体育 3 个浏览任务完成并领取 16,000 体力。详见 [1.5.38-beta4 任务自动完成与真机验证](docs/1.5.38-beta4-任务自动完成与真机验证.md)。
 - 1.5.37 更新：修复「体育游乐记（乐游记）」未注册到 `ModelOrder` 导致任务从不加载的问题；Mi 10 真机确认好友能力探测可用、手动加好友被支付宝 `1009` 风控拦截、乐游记活动路由已变为小程序首页（`APPLET_HOME`）并按保护逻辑暂停、游戏中心 180 秒试玩任务请求已抓到但未执行真实游玩；按 ABI 拆分为 `arm64-v8a`、`armeabi-v7a`、`universal` 三个签名包；最低系统保持 Android 8.0；核查 FPA 3.8（自身要求 Android 11+）；补全模块功能、代码块、设置、操作、FPA/ABI 与真机验证文档。详见 [1.5.37 模块功能与实现](docs/1.5.37-模块功能与实现.md)、[1.5.37 真机验证记录](docs/1.5.37-真机验证记录.md) 与 [1.5.37 优化与修复说明](docs/1.5.37-优化与修复说明.md)。
 - 下载：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
 - applicationId：`io.github.lovesky.sesame`
@@ -17,6 +17,11 @@
 ## 下载安装
 
 - 最新稳定版：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
+- 1.5.38-beta4 测试版直链（Pre-release）：
+  - [arm64-v8a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38-beta4/Sesame-Lovesky-1.5.38-beta4-arm64-v8a.apk)（64 位主流手机）
+  - [armeabi-v7a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38-beta4/Sesame-Lovesky-1.5.38-beta4-armeabi-v7a.apk)（32 位旧设备）
+  - [universal](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38-beta4/Sesame-Lovesky-1.5.38-beta4-universal.apk)（不确定架构时使用）
+- 1.5.38-beta4 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38-beta4/Sesame-Lovesky-1.5.38-beta4-SHA256.txt>
 - 1.5.38-beta3 测试版直链（Pre-release）：
   - [arm64-v8a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38-beta3/Sesame-Lovesky-1.5.38-beta3-arm64-v8a.apk)（64 位主流手机）
   - [armeabi-v7a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38-beta3/Sesame-Lovesky-1.5.38-beta3-armeabi-v7a.apk)（32 位旧设备）

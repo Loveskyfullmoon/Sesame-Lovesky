@@ -1584,6 +1584,19 @@ public class ApplicationHook extends XposedModule {
                             Log.err(TAG, "sesame rpctest err:", th);
                         }
                         break;
+                    case "com.eg.android.AlipayGphone.lovesky.taskTest":
+                        try {
+                            final String taskId = intent.getStringExtra("taskId");
+                            final long waitMs = intent.getLongExtra("waitMs", 5200L);
+                            new Thread(() -> {
+                                boolean ok = LeiYouJiRpc.completeTask(taskId, waitMs);
+                                Log.record("任务测试: taskId=" + taskId + " waitMs=" + waitMs
+                                        + " -> " + (ok ? "完成成功" : "完成失败"));
+                            }, "Sesame-TaskTest").start();
+                        } catch (Throwable th) {
+                            Log.err(TAG, "sesame taskTest err:", th);
+                        }
+                        break;
                     case "com.eg.android.AlipayGphone.lovesky.manualTask":
                         final String manualTask = intent.getStringExtra("task");
                         new Thread(() -> ManualTaskRunner.run(manualTask), "Sesame-ManualTask").start();
@@ -1687,6 +1700,7 @@ public class ApplicationHook extends XposedModule {
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.reLogin");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.status");
         intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.rpctest");
+        intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.taskTest");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.reloadConfig");
             intentFilter.addAction("com.eg.android.AlipayGphone.lovesky.manualTask");
 

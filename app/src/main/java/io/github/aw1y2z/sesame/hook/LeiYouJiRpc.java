@@ -87,16 +87,42 @@ public final class LeiYouJiRpc {
         }
     }
 
-    private static void completePopup(String taskId) {
-        try {
-            MtopUtil.call("mtop.alisports.messi.taskcenter.preDone", "1.0",
-                    "{\"taskId\":\"" + taskId + "\"}", REFERER, asac, accessToken, false, true);
-            Thread.sleep(5200L);
-            MtopUtil.call("mtop.alisports.activity.taskcenter.done", "1.0",
-                    "{\"taskId\":\"" + taskId + "\"}", REFERER, asac, accessToken, false, true);
-        } catch (Throwable t) {
-            Log.err(TAG, "completePopup err:", t);
+    /**
+     * 完成活动内的一个任务弹窗(浏览商品/广告/首页等)。
+     *
+     * <p>抓包实测流程: preDone 报「开始做」→ 停留指定秒数 → done 报「已完成」。
+     * 请求体只有 taskId; 任务类型只影响需要停留的时长, 服务端按两次调用的时间差判定。
+     *
+     * @param waitMs 停留时长, 必须覆盖任务要求的浏览秒数(含 0.7s 余量)
+     * @return done 是否成功
+     */
+    public static boolean completeTask(String taskId, long waitMs) {
+        if (taskId == null || taskId.isEmpty()) {
+            return false;
         }
+        String body = "{\"taskId\":\"" + taskId + "\"}";
+        try {
+            MtopSender.Result pre = MtopSender.send("mtop.alisports.messi.taskcenter.preDone",
+                    "1.0", body, true, null);
+            Log.record("任务中心: preDone " + taskId + " -> "
+                    + (pre == null ? "无响应" : pre.brief() + " | " + pre.note));
+            long sleep = Math.max(0L, Math.min(waitMs, 20000L));
+            if (sleep > 0) {
+                Thread.sleep(sleep);
+            }
+            MtopSender.Result done = MtopSender.send("mtop.alisports.activity.taskcenter.done",
+                    "1.0", body, true, null);
+            Log.record("任务中心: done " + taskId + " -> "
+                    + (done == null ? "无响应" : done.brief() + " | " + done.note));
+            return done != null && done.ok;
+        } catch (Throwable t) {
+            Log.err(TAG, "completeTask err:", t);
+            return false;
+        }
+    }
+
+    private static void completePopup(String taskId) {
+        completeTask(taskId, 5200L);
     }
 
     public static String ensureToken() {

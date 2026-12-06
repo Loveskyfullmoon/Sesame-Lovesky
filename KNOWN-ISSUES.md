@@ -1,8 +1,16 @@
 # KNOWN-ISSUES.md
 
-截至 1.5.38-beta3，已知限制、未真机确认项和明确暂不做项。
+截至 1.5.38-beta4，已知限制、未真机确认项和明确暂不做项。
 
-## 1.5.38-beta3 新增状态
+## 1.5.38-beta4 新增状态
+
+### 游乐记任务自动完成
+
+- 芝麻粒游乐记：前进返回 `showTaskPopup=true + taskPopupInfo` 时，`SesameDog` 会按 `taskTitle` 里的秒数停留，再走 `preDone → done`；Mi 10 已验证任务 `38973`（浏览商品5秒）完成，forward 继续到站点进度 35。
+- 体育游乐记：`BROWSE_PAGE`（浏览商品 5/15 秒）与 `LINK_CLICK`（点击类）可自动完成；`BROWSE_EXTERNAL_PAGE`、`MINI_APP_INDEX_VISIT` 直接调 `done` 会返回 `NOT_SUPPORT_CURRENT_REQUEST`，因为目标页面需要自己上报浏览行为，模块不会伪造成功。
+- 需要真实下单的 `GOODS_AD_ITEM_ORDER_TASK`、需要连续多日游玩的 `CLAM_PLAY`/`MINING_PLAY` 不自动处理。
+- 自动完成任务后会刷新任务中心并领取新完成任务的奖励；`maxTaskPerRun` 默认 20，避免一轮跑太久。
+- 体育任务中心里仍有「首页访问」「浏览广告」等外部跳转任务时，需要手动点「去完成」并停留几秒，回到任务中心即可领取；模块日志会提示跳过数量。
 
 ### 好友自动添加（已实现，受服务端风控限制）
 

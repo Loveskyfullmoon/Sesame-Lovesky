@@ -1,5 +1,21 @@
 ﻿# 更新记录
 
+## 1.5.38-beta4（2026-12-07）
+
+测试版，尚未转为正式版；发布为 GitHub Pre-release。
+
+- 版本号 1.5.38-beta4 / versionCode 2026120610，构建 `arm64-v8a`、`armeabi-v7a`、`universal` 三个同签名包。
+- 芝麻粒游乐记：`SesameDog` 前进返回 `showTaskPopup=true` 时，解析 `taskPopupInfo`，按标题里的秒数（如「浏览商品5秒」）调用 `preDone → 停留 → done`，完成后继续前进，不再被「前方道路需要通行证」卡住。
+- 新增 `SesameDog.autoDoTask` 开关（默认开）：自动完成活动任务弹窗；`eventInfo` 关卡事件只记录，不再误当成任务上报。
+- 体育游乐记：新增 `SesameSports.autoDoTasks` 开关（默认开）与 `maxTaskPerRun` 保护（默认 20，1–40）。
+- 体育任务中心自动完成 `BROWSE_PAGE`（浏览商品 5/15 秒）与 `LINK_CLICK`（点击类）任务；按 `taskData.browseTime` 停留后上报 `done`，完成后刷新任务中心并领取新完成任务的体力。
+- 任务完成沿用抓包确认的接口：`mtop.alisports.messi.taskcenter.preDone` + `mtop.alisports.activity.taskcenter.done`，请求体只有 `taskId`。
+- `BROWSE_EXTERNAL_PAGE`（外部页面/浏览广告）、`MINI_APP_INDEX_VISIT`（从支付宝首页回来）、`GOODS_AD_ITEM_ORDER_TASK`（下单）、`CLAM_PLAY`/`MINING_PLAY`（连续多日游玩）不自动硬做；前两类直接调 `done` 会返回 `NOT_SUPPORT_CURRENT_REQUEST`，需要目标页面自己上报，模块只在日志中提示手动完成。
+- Mi 10 真机验证：
+  - 芝麻粒游乐记任务 `38973`（浏览商品5秒）`preDone`/`done` 均成功，随后前进到站点进度 35，再按服务端当日上限暂停。
+  - 体育游乐记自动完成 `38270`（9,000体力）、`34080`（3,000体力）、`37059`（2,000体力，浏览15秒）三个 `BROWSE_PAGE` 任务，`LINK_CLICK` 的 `39890`、`38132` 也进入已完成；共领取 5 个任务 16,000 体力，活动体力从约 7,300 回到 23,300。
+- 测试版说明：本版只用于验证任务自动完成与两个游乐记，不替代 1.5.37 稳定版；确认稳定后再转正式版。
+
 ## 1.5.38-beta3（2026-12-07）
 
 测试版，尚未转为正式版；发布为 GitHub Pre-release。
