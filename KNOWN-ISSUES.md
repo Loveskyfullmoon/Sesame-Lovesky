@@ -49,11 +49,6 @@
 - 未整包替换 GR `MiniProgramCaptureHook`（约 102KB，含 OkHttp/WebSocket/HttpURLConnection/WebView 全通道）。
 - 现有 `MiniGameVendorReporter.observeTraffic` 已存在，后续可评估接入。
 
-### 庄园抽抽乐兑换列表分页
-
-- 1.5.33 已改为按 `hasMore/hasNext` + `nextStartIndex` 最多翻 10 页，合并后再按价格排序兑换。
-- 若服务端换用其他分页字段，仍需按实际响应补充。
-
 ### 配置空白页 / 同步失败恢复（GR 2.0.4）
 
 - 本项目配置页未复现「新安装账号空白页、同步失败无法恢复、列表陈旧」。
