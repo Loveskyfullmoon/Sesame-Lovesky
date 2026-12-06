@@ -1,6 +1,6 @@
 param(
-    [string]$Version = "1.5.35",
-    [int]$VersionCode = 2026120604,
+    [string]$Version = "1.5.36",
+    [int]$VersionCode = 2026120605,
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$AndroidHome = $env:ANDROID_HOME,
     [string]$GradleBin = "",
@@ -71,49 +71,62 @@ Write-Host ""
 & $gradle --no-daemon --console=plain ":app:assembleNormalRelease" "-Pversion=$Version" "-PversionCode=$VersionCode"
 if ($LASTEXITCODE -ne 0) { throw "Gradle build failed with exit code $LASTEXITCODE" }
 
-$unsigned = Join-Path $repo ("app\build\outputs\apk\normal\release\Sesame-Lovesky-Normal-universal-" + $Version + ".apk")
-if (-not (Test-Path $unsigned)) { throw "Unsigned APK not found: $unsigned" }
-
 $dist = Join-Path $repo "dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
-$out = Join-Path $dist ("Sesame-Lovesky-" + $Version + ".apk")
 
-if ($SkipSign) {
-    Copy-Item $unsigned $out -Force
-    Write-Host "SkipSign: copied unsigned APK to $out"
-    return
-}
+$abis = @("arm64-v8a", "armeabi-v7a", "universal")
+$outputs = @()
 
-if (-not $Keystore) { $Keystore = Join-Path $repo "keystore\sesame-friendcleanup.jks" }
-if (-not (Test-Path $Keystore)) { throw "Keystore not found: $Keystore" }
-if (-not $KsPass) { $KsPass = $env:SESAME_KS_PASS }
-if (-not $KeyPass) { $KeyPass = $env:SESAME_KEY_PASS }
-if (-not $KsPass -or -not $KeyPass) {
-    throw "签名密码未提供：请传 -KsPass/-KeyPass，或设置环境变量 SESAME_KS_PASS/SESAME_KEY_PASS（不要把密码写入仓库）"
+if (-not $SkipSign) {
+    if (-not $Keystore) { $Keystore = Join-Path $repo "keystore\sesame-friendcleanup.jks" }
+    if (-not (Test-Path $Keystore)) { throw "Keystore not found: $Keystore" }
+    if (-not $KsPass) { $KsPass = $env:SESAME_KS_PASS }
+    if (-not $KeyPass) { $KeyPass = $env:SESAME_KEY_PASS }
+    if (-not $KsPass -or -not $KeyPass) {
+        throw "签名密码未提供：请传 -KsPass/-KeyPass，或设置环境变量 SESAME_KS_PASS/SESAME_KEY_PASS（不要把密码写入仓库）"
+    }
 }
 
 $zipalign = Join-Path $buildToolsDir "zipalign.exe"
 $apksigner = Join-Path $buildToolsDir "apksigner.bat"
-if (-not (Test-Path $zipalign)) { throw "zipalign not found: $zipalign" }
-if (-not (Test-Path $apksigner)) { throw "apksigner not found: $apksigner" }
+if (-not $SkipSign) {
+    if (-not (Test-Path $zipalign)) { throw "zipalign not found: $zipalign" }
+    if (-not (Test-Path $apksigner)) { throw "apksigner not found: $apksigner" }
+}
 
-$aligned = Join-Path $dist "_aligned.apk"
-& $zipalign -f 4 $unsigned $aligned
-if ($LASTEXITCODE -ne 0) { throw "zipalign failed with exit code $LASTEXITCODE" }
+foreach ($abi in $abis) {
+    $unsigned = Join-Path $repo ("app\build\outputs\apk\normal\release\Sesame-Lovesky-Normal-" + $abi + "-" + $Version + ".apk")
+    if (-not (Test-Path $unsigned)) { throw "Unsigned APK not found: $unsigned" }
+    $out = Join-Path $dist ("Sesame-Lovesky-" + $Version + "-" + $abi + ".apk")
 
-& $apksigner sign --ks $Keystore --ks-key-alias $KsAlias --ks-pass ("pass:" + $KsPass) --key-pass ("pass:" + $KeyPass) --out $out $aligned 2>&1 | Write-Host
-if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed with exit code $LASTEXITCODE" }
+    if ($SkipSign) {
+        Copy-Item $unsigned $out -Force
+        Write-Host "SkipSign: copied $abi to $out"
+    } else {
+        $aligned = Join-Path $dist ("_aligned-" + $abi + ".apk")
+        & $zipalign -f 4 $unsigned $aligned
+        if ($LASTEXITCODE -ne 0) { throw "zipalign failed for $abi with exit code $LASTEXITCODE" }
 
-Remove-Item $aligned -Force -ErrorAction SilentlyContinue
+        & $apksigner sign --ks $Keystore --ks-key-alias $KsAlias --ks-pass ("pass:" + $KsPass) --key-pass ("pass:" + $KeyPass) --out $out $aligned 2>&1 | Write-Host
+        if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed for $abi with exit code $LASTEXITCODE" }
+
+        Remove-Item $aligned -Force -ErrorAction SilentlyContinue
+
+        & $apksigner verify --verbose $out 2>&1 | Write-Host
+        if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed for $abi with exit code $LASTEXITCODE" }
+    }
+
+    $hash = (Get-FileHash $out -Algorithm SHA256).Hash
+    $size = (Get-Item $out).Length
+    $outputs += [pscustomobject]@{ Abi = $abi; Path = $out; Size = $size; SHA256 = $hash }
+}
+
 Get-ChildItem $dist -Filter "*.idsig" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 
-& $apksigner verify --verbose $out 2>&1 | Write-Host
-if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed with exit code $LASTEXITCODE" }
+$shaFile = Join-Path $dist ("Sesame-Lovesky-" + $Version + "-SHA256.txt")
+$shaLines = $outputs | ForEach-Object { "$($_.SHA256)  $([IO.Path]::GetFileName($_.Path))" }
+[IO.File]::WriteAllLines($shaFile, $shaLines, (New-Object System.Text.UTF8Encoding($false)))
 
-$hash = (Get-FileHash $out -Algorithm SHA256).Hash
-$size = (Get-Item $out).Length
 Write-Host ""
-Write-Host "APK    : $out"
-Write-Host "Size   : $size"
-Write-Host "SHA256 : $hash"
-
+$outputs | Format-Table Abi, Size, SHA256 -AutoSize | Out-String | Write-Host
+Write-Host "SHA256 file: $shaFile"

@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.5.34.apk
+adb install -r Sesame-Lovesky-1.5.36-arm64-v8a.apk
 ```
 
 设备建议：

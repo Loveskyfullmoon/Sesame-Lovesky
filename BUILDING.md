@@ -33,8 +33,8 @@ $env:SESAME_KS_PASS = "<本地签名口令>"
 $env:SESAME_KEY_PASS = "<本地密钥口令>"
 cd "D:\path\to\Sesame-Lovesky"
 pwsh -File scripts\build-release.ps1 `
-  -Version 1.5.34 `
-  -VersionCode 2026120603
+  -Version 1.5.36 `
+  -VersionCode 2026120605
 ```
 
 脚本会自动解析：
@@ -49,7 +49,10 @@ tools\gradle-9.4.1\bin\gradle.bat
 输出：
 
 ```text
-dist/Sesame-Lovesky-<version>.apk
+dist/Sesame-Lovesky-<version>-arm64-v8a.apk
+dist/Sesame-Lovesky-<version>-armeabi-v7a.apk
+dist/Sesame-Lovesky-<version>-universal.apk
+dist/Sesame-Lovesky-<version>-SHA256.txt
 ```
 
 ## 只编译检查

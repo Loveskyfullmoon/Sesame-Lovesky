@@ -4,8 +4,8 @@
 
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
-- 当前版本：**芝麻粒-Lovesky 1.5.35**
-- 1.5.35 更新：适配 LSPatch / NPatch 本地与内嵌模式；移植 GR 2.0.4 跳转/游戏任务引擎（约 0.3 元档）；金豆新增“常用来访”；庄园爱心捐赠可领高级饲料；满饲料阈值改为可开关（默认 90g，0=不限制，开启需二次确认）；“保持唤醒”“解除登录账号数限制”迁移到扩展功能全局生效；新增好友能力探测。详见 [1.5.35 模块功能与实现](docs/1.5.35-模块功能与实现.md) 与 [GR 移植清单](docs/1.5.35-GR移植清单.md)。
+- 当前版本：**芝麻粒-Lovesky 1.5.36**
+- 1.5.36 更新：按 ABI 拆分为 `arm64-v8a`、`armeabi-v7a`、`universal` 三个签名包；最低系统保持 Android 8.0；核查 FPA 3.8（自身要求 Android 11+）；保留好友能力探测并确认 `addFriend` / `addFriendRequest` 接口；补全模块功能、代码块、设置、操作、FPA/ABI 与免责声明文档。详见 [1.5.36 模块功能与实现](docs/1.5.36-模块功能与实现.md) 与 [1.5.36 优化与修复说明](docs/1.5.36-优化与修复说明.md)。
 - 下载：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
 - applicationId：`io.github.lovesky.sesame`
 - 可与原版 Sesame-M（`io.github.aw1y2z.sesame`）共存安装；配置目录独立为 `sesame-Lovesky`。两个模块可以同时安装，但**不要同时启用**，否则会重复执行任务。
@@ -15,12 +15,25 @@
 ## 下载安装
 
 - 最新版：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
-- 1.5.35 直链：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.35/Sesame-Lovesky-1.5.35.apk>
-- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.35/Sesame-Lovesky-1.5.35.apk.sha256>
+- 1.5.36 直链：
+  - [arm64-v8a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-arm64-v8a.apk)（64 位主流手机）
+  - [armeabi-v7a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-armeabi-v7a.apk)（32 位旧设备）
+  - [universal](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-universal.apk)（不确定架构时使用）
+- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-SHA256.txt>
 - 历史版本：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
-- 本地归档：`releases/archive/1.5.35/`
+- 本地归档：`releases/archive/1.5.36/`
 
-安装后在 LSPosed 中启用「芝麻粒-Lovesky」，作用域勾选支付宝，强制停止并重新打开支付宝即可。升级安装不会清除配置；不要与其他同源模块同时启用。
+三个包使用同一签名，可互相覆盖安装；升级不会清配置。安装后在 LSPosed 中启用「芝麻粒-Lovesky」，作用域勾选支付宝，强制停止并重新打开支付宝即可。不要与其他同源模块同时启用。
+
+## ABI 选择
+
+| 设备 | 选择 |
+| --- | --- |
+| 近几年的 64 位手机 | `arm64-v8a` |
+| 2016 年前后的 32 位旧机 | `armeabi-v7a` |
+| 不确定架构 / 刷机包混用 | `universal` |
+
+查看架构：`adb shell getprop ro.product.cpu.abi`。FPA 3.8 自身要求 Android 11（API 30）及以上；Android 8.0 设备请使用 LSPatch / NPatch。详见 [FPA 与 ABI 适配说明](docs/1.5.36-FPA与ABI适配说明.md)。
 
 ## 为了大家的资金安全与个人信息安全，强烈建议
 1. 不要使用任何未开放源代码的修改版！
@@ -65,6 +78,7 @@
 9. **小程序全通道抓包**：整包移植 GR `MiniProgramCaptureHook`，覆盖 OkHttp/WebSocket、Ariver JSAPI/RPC、H5 传输层、宿主 `HttpManager`、`HttpURLConnection`、Android/UC WebView；记录统一写入「抓包记录」。
 10. **庄园饲料/改分/做面包编排**：先处理饲料任务列表；满料才执行游戏改分，失败最多 3 次；做面包/厨房等消耗前复核改分，未完成则本轮停止消耗，下一轮重来。
 11. **公开仓库安全清理**：签名材料与口令说明从 Git 历史移除，签名口令只从本地环境变量读取；说明文档不含账号昵称、密钥、证书或口令。
+12. **1.5.36 ABI 拆包**：发布 `arm64-v8a`、`armeabi-v7a`、`universal` 三个签名包，构建脚本自动签名与校验；最低系统保持 Android 8.0，FPA 3.8 仅适用于 Android 11+。
 
 ## 技术栈 / 使用的框架
 - **模块运行框架**: [libxposed](https://github.com/libxposed/api)（`io.github.libxposed:api`、`:service`，均 102.0.0）,由 [LSPosed](https://github.com/LSPosed/LSPosed) 等兼容框架加载
@@ -77,6 +91,10 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [1.5.36 模块功能与实现](docs/1.5.36-模块功能与实现.md) | 1.5.36 全模块代码地图、关键代码块、ABI 拆包、FPA 3.8、设置与操作说明 |
+| [1.5.36 FPA 与 ABI 适配说明](docs/1.5.36-FPA与ABI适配说明.md) | 三个 ABI 包选择、FPA 3.8 元数据与 Android 8.0 兼容矩阵 |
+| [1.5.36 真机验证记录](docs/1.5.36-真机验证记录.md) | Mi 10 安装、好友探测、重启与日志归档结果 |
+| [1.5.36 优化与修复说明](docs/1.5.36-优化与修复说明.md) | 本版改动清单、已知问题与升级兼容说明 |
 | [1.5.35 模块功能与实现](docs/1.5.35-模块功能与实现.md) | 1.5.35 全模块代码地图、LSPatch/NPatch 适配、设置与操作说明 |
 | [1.5.35 GR 移植清单](docs/1.5.35-GR移植清单.md) | GR 2.0.4 跳转任务引擎、金豆回访、高级饲料逐项对照 |
 | [1.5.35 真机验证记录](docs/1.5.35-真机验证记录.md) | Mi 10 安装、启动、设置与任务日志验证 |
@@ -88,15 +106,21 @@
 | [1.5.33 模块功能与实现](docs/1.5.33-模块功能与实现.md) | 上一版新增/改动模块的详细代码与操作说明 |
 | [历史版本文档索引](docs/README.md) | 1.4.0–1.5.34 各版本说明与专题文档 |
 
-> 1.5.34 文档由源码、构建日志和真机日志整理；如与实现不一致，**以源码为准**。
+> 1.5.36 文档由源码、构建日志和真机日志整理；如与实现不一致，**以源码为准**。
 
 ## 免责声明
-1. 本 APP 是为了学习研究用，不得进行任何形式的转发、发布、传播。
-2. 请于 24 小时内卸载本 APP。若使用期间造成任何损失，作者不负任何责任。
-3. 本 APP 不篡改、不修改、不获取任何个人信息及其支付宝信息。
-4. 本 APP 使用者因为违反本声明的规定而触犯中华人民共和国法律的，一切后果自负，作者不承担任何责任。
-5. 凡以任何方式直接、间接使用 APP 者，视为自愿接受本声明的约束。
-6. 本 APP 如无意中侵犯了某个媒体或个人的知识产权，请来信或来电告之，作者将立即删除。
+
+完整条款见 [DISCLAIMER.md](DISCLAIMER.md)。核心要点：
+
+1. 本项目仅供学习研究，不得转发、售卖、商业使用或二次修改后闭源发布。
+2. 使用第三方框架修改支付宝存在账号风控、封禁、资产损失、设备与数据风险，全部由使用者自行承担。
+3. 本项目不主动收集、上传、出售个人信息；本地日志与抓包可能含敏感数据，请自行脱敏保管。
+4. 本项目按“现状”提供，不保证任务成功、奖励到账、账号安全或版本兼容。
+5. 禁止用于诈骗、洗钱、赌博、传销、侵犯隐私、攻击系统、批量注册或其他违法活动。
+
+## 安全与发布边界
+
+签名、口令、账号、设备标识、本机路径与真实日志只保留在本地，不进入公开仓库。详见 [SECURITY.md](SECURITY.md)。
 
 ## 授权说明
 本项目基于 [Dragon813 版 Sesame-GR](https://github.com/Dragon813/Sesame-GR)、[TKaxv-7S 版 Sesame](https://github.com/SenOffical/Sesame-TK)、[constanline 版 XQuickEnergy](https://github.com/constanline/XQuickEnergy) 与 [pansong291 版 XQuickEnergy](https://github.com/pansong291/XQuickEnergy) 开发。

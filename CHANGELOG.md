@@ -1,5 +1,31 @@
 ﻿# 更新记录
 
+## 1.5.36（2026-12-06）
+
+- 按 ABI 拆分为 `arm64-v8a`、`armeabi-v7a`、`universal` 三个签名包，统一由 `scripts/build-release.ps1` 构建、zipalign、签名、verify。
+- 默认版本号改为 1.5.36 / versionCode 2026120605；关于页更新说明同步为本版 10 条。
+- 保留 `minSdk 26`（Android 8.0），targetSdk 34，compileSdk 37。
+- 核查 FPA 3.8：`fun.fpa`、versionCode 38、minSdk 30、targetSdk 36；模块 `module.prop` API 102、单 Java 入口、scope 仅支付宝，可被 FPA 3.8 读取，但 FPA 3.8 不能安装到 Android 8.0。
+- Android 8.0 未 root 设备继续使用 LSPatch / NPatch；Android 11+ 可用 FPA 3.8。
+- 好友能力探测保留：确认 `SocialSdkContactService.addFriend(Bundle)`、`addFriendBatch`、`addFriendDialogBatch`、`acceptFriendRequest` 存在；底层 `MobileRelationManagePBService.addFriendRequest`，`bizType=9`。
+- 好友自动添加仍未接入：没有目标名单、频率限制和风控策略，本版不发起任何好友请求。
+- 新增 1.5.36 模块功能与实现、FPA/ABI 适配、真机验证、优化与修复说明、免责声明与安全边界文档。
+- 归档三个 ABI 包、SHA256、源码 zip、patch、真机截图、好友探测结果与完整设备日志到本地 `releases/`、`history/`、`reference/`。
+- 公开仓库排除签名、口令、账号、设备标识、本机路径与真实日志。
+
+## 1.5.35（2026-12-06）
+
+- 适配 LSPatch / NPatch 本地模式与内嵌模式：保持 libxposed API 102、单 Java 入口，未 root 环境可用。
+- 移植 GR 2.0.4 跳转/游戏任务引擎，支持约 0.3 元档游戏中心任务与真实行为上报。
+- 金豆夺宝新增“常用来访”：首页入口重访触发服务端自动发豆，当日去重。
+- 蚂蚁庄园爱心捐赠任务支持领取高级饲料奖励，不再把 `HEART_DONAT` 一律跳过。
+- 满饲料判定改为可开关：关闭时默认余量 90g 并折叠设置；开启可调余量，`0` 表示不限制领取。
+- 开启自定义满饲料阈值时弹窗警告“超仓损失”，需二次确认后才生效。
+- 新增“小鸡乐园｜三毛/跳转任务增强(GR)”开关，可单独关闭跳转任务引擎。
+- “解除登录账号数限制”“保持唤醒”从账号配置迁移到扩展功能，改为模块级全局生效。
+- 新增好友能力探测：只枚举支付宝好友相关类方法，不发起任何好友请求，为后续适配留接口。
+- 版本号 1.5.35 / versionCode 2026120604。
+
 ## 1.5.34（2026-12-06）
 
 - 小程序全通道抓包整包移植 GR `MiniProgramCaptureHook`：OkHttp HTTP/WebSocket、Ariver WebSocket/JSAPI/RPC、H5 传输层、宿主 `HttpManager`/`HttpWorker`、RV/XRiver、`HttpURLConnectionImpl`、Android/UC WebView。
@@ -11,7 +37,7 @@
 - 新增 `ensureFarmGameCompletedBeforeConsume()`：改分最多 3 次，每次失败间隔 1500ms；三次失败本轮停止做面包/厨房消耗。
 - `recordFarmGame(GameType)` 改为返回 `boolean`，失败可重试；做面包前再次复核改分。
 - 饲料不足只跳过改分与做面包/厨房消耗，不影响其他能获取饲料的任务。
-- 公开仓库从 Git 历史清除本地签名材料与口令说明；签名口令只从 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取。
+- 公开仓库从 Git 历史清除本地签名材料与口令说明；签名口令只从本地环境变量读取。
 - `BUILDING.md`、`scripts/README.md`、`CHANGELOG.md` 移除密钥文件名、alias 与明文口令。
 - 从 `4679287^` 恢复 42 个旧 docs，账号昵称脱敏为「账号A/账号B/账号C」。
 - 1.5.33 Release 删除 Windows/Linux 校验命令块；1.5.34 Release 参照 GR/M 排版，增加 `.apk.sha256` 资产。

@@ -1,6 +1,27 @@
 # KNOWN-ISSUES.md
 
-截至 1.5.34，已知限制、未真机确认项和明确暂不做项。
+截至 1.5.36，已知限制、未真机确认项和明确暂不做项。
+
+## 1.5.36 新增未完成项
+
+### 好友自动添加
+
+- 已确认 `SocialSdkContactService.addFriend(Bundle)`、`addFriendBatch`、`addFriendDialogBatch` 存在，底层走 `MobileRelationManagePBService.addFriendRequest(AddFriendReqPB)`，`bizType=9`。
+- 当前仍只有 `FriendProbe` 探测，没有自动添加实现；缺少目标名单、频率限制、风控策略与失败重试。
+- 不应在未确认目标账号的情况下直接发请求。
+
+### FPA 3.8 与 Android 8.0
+
+- FPA 3.8 包名 `fun.fpa`，versionCode 38，minSdk 30，targetSdk 36。
+- 模块声明可被 FPA 3.8 读取，但 FPA 3.8 不能安装到 Android 8.0。
+- Android 8.0 未 root 设备只能走 LSPatch / NPatch。
+- 尚未在真正未 root 设备上执行 FPA 3.8 补丁安装。
+
+### 重启后的乐游记 / 小游戏回归
+
+- Mi 10 重启后 ADB 掉线，未能自动拉起支付宝并触发 `SPORTS` 分组。
+- 抓包 hook 已在重启前确认安装，覆盖 20+ 通道；小游戏实际请求/响应未在重启后确认。
+- 运动日志出现 `MAP_BRANCH_STATUS_WRONG`，乐游记未确认执行。
 
 ## P0：仍需真机观察的功能
 
