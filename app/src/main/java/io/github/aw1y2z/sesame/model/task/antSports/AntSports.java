@@ -189,7 +189,7 @@ public class AntSports extends ModelTask {
             try {
                 rpcManager = XHelpers.callStaticMethod(rpcManagerClass, "a");
             } catch (Throwable oldVersionError) {
-                Class<?> holderClass = classLoader.loadClass("com.alipay.mobile.healthcommon.obfuscated.c");
+                Class<?> holderClass = classLoader.loadClass("com.alipay.mobile.healthcommon.obfuscated.c.a");
                 Object holder;
                 try {
                     holder = XHelpers.getStaticObjectField(holderClass, "a");
