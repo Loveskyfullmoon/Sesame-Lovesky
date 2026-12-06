@@ -3,6 +3,7 @@ package io.github.aw1y2z.sesame.ui.miuix
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,24 +12,37 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import io.github.aw1y2z.sesame.data.AccountSwitchConfig
 import io.github.aw1y2z.sesame.util.FileUtil
 import io.github.aw1y2z.sesame.util.ToastUtil
 import io.github.aw1y2z.sesame.util.idMap.UserIdMap
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -38,6 +52,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 账号切换设置页。
@@ -88,6 +104,10 @@ fun AccountSwitchScreen(activity: MiuixAccountSwitchActivity) {
     var switchMode by remember { mutableStateOf<String?>(null) }
     var switchText by remember { mutableStateOf("") }
     var version by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    val rowHeightPx = with(density) { 64.dp.toPx() }
+    var draggingUid by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
 
     // 合并：切号列表 + 配置目录里已存在的账号 + 已排除账号，保证取消勾选后仍能看到并可重新勾选
     val rows = remember(version) {
@@ -115,7 +135,14 @@ fun AccountSwitchScreen(activity: MiuixAccountSwitchActivity) {
             }
         } catch (_: Throwable) {
         }
-        byUid.values.toList()
+        byUid.values.toMutableStateList()
+    }
+
+    fun persistOrder() {
+        val accounts = rows.filter { it.checked }.map {
+            AccountSwitchConfig.Account(it.uid, it.loginId.ifEmpty { null }, it.name.ifEmpty { null })
+        }
+        AccountSwitchConfig.setAccountSwitchAccounts(accounts)
     }
 
     fun toggle(uid: String, checked: Boolean) {
@@ -161,12 +188,72 @@ fun AccountSwitchScreen(activity: MiuixAccountSwitchActivity) {
                     ArrowPreference(title = "暂无账号", summary = "先在支付宝登录至少一个账号")
                 }
                 rows.forEach { row ->
-                    CheckboxPreference(
-                        title = row.name,
-                        summary = row.uid,
-                        checked = row.checked,
-                        onCheckedChange = { checked -> toggle(row.uid, checked) }
-                    )
+                    key(row.uid) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (draggingUid == row.uid) 1f else 0f)
+                                .offset {
+                                    if (draggingUid == row.uid) IntOffset(0, dragOffset.roundToInt())
+                                    else IntOffset(0, 0)
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                CheckboxPreference(
+                                    title = row.name,
+                                    summary = row.uid,
+                                    checked = row.checked,
+                                    onCheckedChange = { checked -> toggle(row.uid, checked) }
+                                )
+                            }
+                            // 长按三横杠后上下拖动：按拖动方向与相邻账号交换位置，松手即保存切号顺序
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .pointerInput(row.uid, rows.size) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                draggingUid = row.uid
+                                                dragOffset = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffset += dragAmount.y
+                                                val from = rows.indexOfFirst { it.uid == row.uid }
+                                                if (from >= 0 && abs(dragOffset) >= rowHeightPx * 0.75f) {
+                                                    val to = if (dragOffset > 0) from + 1 else from - 1
+                                                    if (to in rows.indices) {
+                                                        val moving = rows.removeAt(from)
+                                                        rows.add(to, moving)
+                                                        dragOffset = 0f
+                                                    } else {
+                                                        dragOffset = 0f
+                                                    }
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                draggingUid = null
+                                                dragOffset = 0f
+                                                persistOrder()
+                                                ToastUtil.show(context, "切号顺序已保存")
+                                            },
+                                            onDragCancel = {
+                                                draggingUid = null
+                                                dragOffset = 0f
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Menu,
+                                    contentDescription = "长按拖动调整切号顺序",
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))

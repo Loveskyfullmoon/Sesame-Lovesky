@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.aw1y2z.sesame.util.compat.XC_MethodHook;
 import io.github.aw1y2z.sesame.util.XHelpers;
-
+import io.github.aw1y2z.sesame.util.FeatureFlagStore;
 import io.github.aw1y2z.sesame.util.Log;
 
 /**
@@ -221,13 +221,13 @@ public final class PuzzleCaptchaHook {
         try {
             show = clazz.getDeclaredMethod("show");
         } catch (NoSuchMethodException e) {
-            Log.i(TAG, "未找到 show 方法，跳过: " + clazz.getName());
+            Log.error(TAG, "未找到 show 方法，跳过: " + clazz.getName());
             return;
         }
         XpCompatEngine.hookMethod(show, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                     return;
                 }
                 Object dialog = param.thisObject;
@@ -268,7 +268,7 @@ public final class PuzzleCaptchaHook {
         if (sShowHandled.put(dialog, Boolean.TRUE) != null) {
             return;
         }
-        if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+        if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
             Log.i(TAG, "滑动验证开关未开启，跳过: " + dialog.getClass().getName());
             return;
         }
@@ -328,7 +328,7 @@ public final class PuzzleCaptchaHook {
             XHelpers.findAndHookMethod(android.app.Activity.class, "onResume", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                         return;
                     }
                     Object activity = param.thisObject;
@@ -408,7 +408,7 @@ public final class PuzzleCaptchaHook {
             XC_MethodHook hook = new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled() || param.args.length == 0) {
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled() || param.args.length == 0) {
                         return;
                     }
                     inspectRiskUrl(param.args[0]);
@@ -459,7 +459,7 @@ public final class PuzzleCaptchaHook {
             XC_MethodHook hook = new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                         return;
                     }
                     Object dialog = param.thisObject;
@@ -508,7 +508,7 @@ public final class PuzzleCaptchaHook {
                 XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                        if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                             return;
                         }
                         Object result = param.args[0];
@@ -539,7 +539,7 @@ public final class PuzzleCaptchaHook {
                 XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                        if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                             return;
                         }
                         Object[] args = param.args;
@@ -564,7 +564,7 @@ public final class PuzzleCaptchaHook {
             XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                         return;
                     }
                     Object bar = param.thisObject;
@@ -673,7 +673,7 @@ public final class PuzzleCaptchaHook {
             XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                         return;
                     }
                     Map<?, ?> map = param.args[1] instanceof Map ? (Map<?, ?>) param.args[1] : null;
@@ -693,7 +693,7 @@ public final class PuzzleCaptchaHook {
                     if (!ok) {
                         // 后台验证不可用时放行原流程：弹窗里的自动滑动会继续处理。
                         // 不能在这里提示“验证失败”，否则用户会先看到失败再被自动验证成功。
-                        Log.i(TAG, "后台验证不可用，保留原验证流程，交由弹窗内自动滑动");
+                        Log.error(TAG, "后台验证不可用，保留原验证流程，交由弹窗内自动滑动");
                         return;
                     }
                     // 替换语义：后台流程已启动，不再执行原弹窗流程。
@@ -718,7 +718,7 @@ public final class PuzzleCaptchaHook {
                 XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                        if (FeatureFlagStore.isSlideCaptchaEnabled()) {
                             Log.i(TAG, "isNeedUseH5Captcha 强制 false");
                             param.setResult(false);
                         }
@@ -729,7 +729,7 @@ public final class PuzzleCaptchaHook {
                 XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                        if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                             return;
                         }
                         Object result = param.getResult();
@@ -758,7 +758,7 @@ public final class PuzzleCaptchaHook {
             XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                         return;
                     }
                     if (param.args[0] instanceof Map) {
@@ -789,7 +789,7 @@ public final class PuzzleCaptchaHook {
             XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
                         return;
                     }
                     Object result = param.getResult();
@@ -817,7 +817,7 @@ public final class PuzzleCaptchaHook {
             XpCompatEngine.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()
+                    if (!FeatureFlagStore.isSlideCaptchaEnabled()
                             || !(param.args[0] instanceof Map)) {
                         return;
                     }
@@ -1034,7 +1034,7 @@ public final class PuzzleCaptchaHook {
      * 不调用视图 k()，不写视图标签，也不调用 notifyPageResult。
      */
     public static void dryRun() {
-        if (!io.github.aw1y2z.sesame.data.AccountSwitchConfig.isAutoSlideCaptchaEnabled()) {
+        if (!FeatureFlagStore.isSlideCaptchaEnabled()) {
             Log.i(TAG, "dry-run 跳过：滑动验证开关未开启");
             return;
         }
@@ -1155,7 +1155,7 @@ public final class PuzzleCaptchaHook {
         }
         Class<?> utilClass = sDialogUtilClass != null ? sDialogUtilClass : resolveFirst(DIALOG_UTIL_CLASSES);
         if (utilClass == null) {
-            Log.i(TAG, "CaptchaDialogUtil 不可用，保留原流程");
+            Log.error(TAG, "CaptchaDialogUtil 不可用，保留原流程");
             return false;
         }
         try {
@@ -1225,7 +1225,7 @@ public final class PuzzleCaptchaHook {
         if (tips != null) {
             for (String keyword : TIP_KEYWORDS) {
                 if (tips.contains(keyword)) {
-                    Log.i(TAG, "自动关闭异常提示栏: " + tips
+                    Log.error(TAG, "自动关闭异常提示栏: " + tips
                             + " 触发方法" + map.get("operationType"));
                     closeTipBar(target);
                     return false;
@@ -1243,6 +1243,7 @@ public final class PuzzleCaptchaHook {
         }
         sLastPageManualAt = now;
         Log.record("拼图验证❌失败（页面拼图与本地滑动都未通过），请手动完成验证");
+        Log.error("拼图验证❌失败（页面拼图与本地滑动都未通过），请手动完成验证");
         Toast.show("自动验证未通过，请手动完成", true);
     }
 
@@ -1338,7 +1339,7 @@ public final class PuzzleCaptchaHook {
             try {
                 staticSlide.setAccessible(true);
                 staticSlide.invoke(null, view);
-                Log.i(TAG, "模式B: ThreadPoolFrame 不可用，已调用静态滑动入口 a(view), v="
+                Log.error(TAG, "模式B: ThreadPoolFrame 不可用，已调用静态滑动入口 a(view), v="
                         + duration + "ms");
                 return true;
             } catch (Throwable t) {
@@ -1479,7 +1480,7 @@ public final class PuzzleCaptchaHook {
 
     private static boolean fallbackSwipe(View view, String reason) {
         boolean swiped = swipeView(view);
-        Log.i(TAG, "降级 MotionEvent 滑动: " + reason + " -> "
+        Log.error(TAG, "降级 MotionEvent 滑动: " + reason + " -> "
                 + (swiped ? "已触发" : "失败"));
         return swiped;
     }
@@ -1585,7 +1586,7 @@ public final class PuzzleCaptchaHook {
             }
             // 超时后仅在视图已有宽高时按现状提交，避免彻底放弃自动验证。
             boolean usable = view.getWidth() > 0 && view.getHeight() > 0;
-            Log.i(TAG, "等待验证视图就绪超时" + (usable ? "，按当前状态提交" : "，放弃自动提交"));
+            Log.error(TAG, "等待验证视图就绪超时" + (usable ? "，按当前状态提交" : "，放弃自动提交"));
             if (usable && markSubmitted(dialog)) {
                 tryDirectSubmit(dialog, view);
             }
@@ -1654,7 +1655,7 @@ public final class PuzzleCaptchaHook {
         }
         SliderMode mode = detectSliderMode(view);
         boolean submitted = driveSlider(view);
-        Log.i(TAG, "自动提交: 模式=" + mode + (submitted ? "，已触发" : "，失败")
+        Log.error(TAG, "自动提交: 模式=" + mode + (submitted ? "，已触发" : "，失败")
                 + "，第 " + count + " 次"
                 + "（u=" + fieldType(view.getClass(), "u")
                 + ", t=" + fieldType(view.getClass(), "t")
@@ -1749,6 +1750,7 @@ public final class PuzzleCaptchaHook {
         String message = success ? "自动验证完成" : "自动验证失败，请手动完成";
         Log.i(TAG, message);
         Log.record("拼图验证" + (success ? "✅成功" : "❌失败"));
+        Log.error("拼图验证" + (success ? "✅成功" : "❌失败"));
         Toast.show(message, true);
     }
 

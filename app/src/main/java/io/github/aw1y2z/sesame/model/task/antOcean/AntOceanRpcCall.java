@@ -279,6 +279,20 @@ public class AntOceanRpcCall {
             "[{\"source\":\"ANT_OCEAN\",\"uniqueId\":\"" + getAntfishUniqueId() + "\"}]");
     }
 
+    /** 收取心动小鱼被点赞的气泡能量（bizType=yubeizan，每个气泡 1g） */
+    public static String collectFishAppraiseEnergy(String bubbleIds, String userId) {
+        return ApplicationHook.requestString("alipay.antmember.forest.h5.collectEnergy",
+            "[{\"bizType\":\"yubeizan\",\"bubbleIds\":[" + bubbleIds + "],\"channel\":\"aifish\","
+                + "\"source\":\"ANT_OCEAN\",\"uniqueId\":\"" + getAntfishUniqueId() + "\",\"userId\":\"" + userId + "\"}]");
+    }
+
+    /** 清理心动小鱼被点赞红点 */
+    public static String antfishClearAppraiseNotice() {
+        return ApplicationHook.requestString("alipay.antaifish.h5.notice.clear",
+            "[{\"noticeTypeList\":[\"receive_new_appraise\"],\"source\":\"ANT_OCEAN\","
+                + "\"uniqueId\":\"" + getAntfishUniqueId() + "\"}]");
+    }
+
     /**
      * 评价某条鱼（获得能量）
      * <p>{@code uniqueId} 为此接口专用格式：毫秒时间戳 + "_" + 8 位十六进制，与其它接口不同。

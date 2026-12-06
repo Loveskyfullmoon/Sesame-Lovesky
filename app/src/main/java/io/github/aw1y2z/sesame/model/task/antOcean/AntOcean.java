@@ -1349,6 +1349,7 @@ public class AntOcean extends ModelTask {
                 String fishLevelName = "";
                 String fishInteractStatus= "";
                 String nickName = "";
+                String ownerDisplayName = "";
                 int touchEnergy = 0;
                 int touchTotal = 0;
                 int remainTouchChance = 0;
@@ -1393,6 +1394,7 @@ public class AntOcean extends ModelTask {
                         if (owner != null) {
                             String ownerNickName = owner.optString("nickName", "");
                             String ownerUserId = owner.optString("userId", "");
+                            ownerDisplayName = ownerNickName.isEmpty() ? ownerUserId : ownerNickName;
                             if (!ownerNickName.isEmpty()) {
                                 Log.record("海洋摸鱼🐟当前鱼状态["+ fishInteractStatus +"]主人[" + ownerNickName + "](" + ownerUserId + ")");
                             }
@@ -1402,8 +1404,10 @@ public class AntOcean extends ModelTask {
                 Log.record("海洋摸鱼🐟当前赛季[" + seasonTitle + "](" + seasonId + ")项目[" + projectName + "](" + region + ")用户[" + nickName + "]鱼状态["+ fishInteractStatus +"]等级[" + fishLevelName + "]可摸鱼"+remainTouchChance+"累计摸" + touchTotal + "累计获得能量" + touchEnergy + "g(总"+energy+"g)");
                 //鱼被困了，解救鱼
                 if("CAPTURED".equals(fishInteractStatus)){
-                    rescueFish();
+                    rescueFish(ownerDisplayName);
                 }
+                //收取鱼被点赞的能量（心动小鱼气泡）
+                collectFishAppraiseEnergy(jo, UserIdMap.getCurrentUid());
             }
         } catch (Throwable t) {
             Log.err(TAG, "antfishQueryHomePage err:", t);
@@ -1446,10 +1450,15 @@ public class AntOcean extends ModelTask {
 
     //解救鱼
     private boolean rescueFish() {
+        return rescueFish("");
+    }
+
+    private boolean rescueFish(String captorName) {
         try {
             String result = AntOceanRpcCall.rescueFish();
             JSONObject jo = new JSONObject(result);
             if (MessageUtil.checkResultCode(TAG, jo)) {
+                String fromDesc = (captorName == null || captorName.trim().isEmpty()) ? "" : "从[" + captorName + "]";
                 // 解析解救后的状态
                 JSONObject myFish = jo.optJSONObject("myFish");
                 if (myFish != null) {
@@ -1458,14 +1467,14 @@ public class AntOcean extends ModelTask {
                         String fishInteractStatus = interactVO.optString("fishInteractStatus", "");
                         int remainChance = interactVO.optInt("remainTouchChance", 0);
                         int touchTotal = interactVO.optInt("touchTotal", 0);
-                        
-                        Log.other("摸鱼解救🐟解救成功[" + fishInteractStatus + "]可摸鱼次数" + remainChance + "累计摸鱼" + touchTotal);
-                        Toast.show("摸鱼解救🐟解救成功[" + fishInteractStatus + "]");
+
+                        Log.forest("摸鱼解救🐟" + fromDesc + "解救成功[" + fishInteractStatus + "]可摸鱼次数" + remainChance + "累计摸鱼" + touchTotal);
+                        Toast.show("摸鱼解救🐟" + fromDesc + "解救成功[" + fishInteractStatus + "]");
                     } else {
-                        Log.other("摸鱼任务🐟解救成功");
+                        Log.forest("摸鱼任务🐟" + fromDesc + "解救成功");
                     }
                 } else {
-                    Log.other("摸鱼任务🐟解救成功");
+                    Log.forest("摸鱼任务🐟" + fromDesc + "解救成功");
                 }
                 return true;
             }
@@ -1473,6 +1482,74 @@ public class AntOcean extends ModelTask {
             Log.err(TAG, "rescueFish err:", t);
         }
         return false;
+    }
+
+    /** 收取心动小鱼被点赞的能量：只处理 bizType=yubeizan 的气泡，每个 1g */
+    private void collectFishAppraiseEnergy(JSONObject homeJo, String userId) {
+        try {
+            JSONArray bubbleList = homeJo.optJSONArray("bubbleList");
+            StringBuilder bubbleIds = new StringBuilder();
+            for (int i = 0; bubbleList != null && i < bubbleList.length(); i++) {
+                JSONObject bubble = bubbleList.optJSONObject(i);
+                if (bubble == null || !"yubeizan".equals(bubble.optString("bizType"))) {
+                    continue;
+                }
+                if (bubbleIds.length() > 0) {
+                    bubbleIds.append(",");
+                }
+                bubbleIds.append(bubble.optLong("id"));
+            }
+            boolean collectOk = true;
+            if (bubbleIds.length() > 0) {
+                if (userId == null || userId.isEmpty()) {
+                    userId = UserIdMap.getCurrentUid();
+                }
+                JSONObject jo = new JSONObject(AntOceanRpcCall.collectFishAppraiseEnergy(bubbleIds.toString(), userId));
+                collectOk = MessageUtil.checkResultCode(TAG, jo);
+                if (collectOk) {
+                    int collected = 0;
+                    int likeCount = 0;
+                    JSONArray bubbles = jo.optJSONArray("bubbles");
+                    for (int i = 0; bubbles != null && i < bubbles.length(); i++) {
+                        JSONObject bubble = bubbles.optJSONObject(i);
+                        if (bubble != null) {
+                            int collectedEnergy = bubble.optInt("collectedEnergy", 0);
+                            if (collectedEnergy > 0) {
+                                likeCount++;
+                                collected += collectedEnergy;
+                            }
+                        }
+                    }
+                    if (collected > 0) {
+                        Log.forest("海洋摸鱼🐟心动小鱼被点赞（" + likeCount + "次，+" + collected + "g能量）");
+                        Statistics.addData(Statistics.DataType.COLLECTED, collected);
+                        Statistics.save();
+                    }
+                }
+            }
+            if (collectOk) {
+                clearFishAppraiseNotice(homeJo);
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "collectFishAppraiseEnergy err:", t);
+        }
+    }
+
+    /** 清理心动小鱼被点赞红点 */
+    private void clearFishAppraiseNotice(JSONObject homeJo) {
+        try {
+            JSONObject appraiseInfo = homeJo.optJSONObject("appraiseInfo");
+            int newAppraiseCount = appraiseInfo != null ? appraiseInfo.optInt("receiveNewAppraiseCount", 0) : 0;
+            if (newAppraiseCount <= 0) {
+                return;
+            }
+            JSONObject jo = new JSONObject(AntOceanRpcCall.antfishClearAppraiseNotice());
+            if (MessageUtil.checkResultCode(TAG, jo)) {
+                Log.record("海洋摸鱼🐟清理心动小鱼被点赞红点(" + newAppraiseCount + ")");
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "clearFishAppraiseNotice err:", t);
+        }
     }
 
     /**

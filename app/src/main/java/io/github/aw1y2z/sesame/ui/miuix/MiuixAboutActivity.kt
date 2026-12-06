@@ -112,8 +112,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
                     onClick = { showDisclaimerDialog(activity) }
                 )
                 ArrowPreference(
-                    title = "芝麻粒-M 源码",
+                    title = "芝麻粒-M",
                     onClick = { openWebUrl(activity, "https://github.com/aw1y2z/Sesame-M") }
+                )
+                ArrowPreference(
+                    title = "芝麻粒-Lovesky",
+                    onClick = { openWebUrl(activity, "https://github.com/Loveskyfullmoon/Sesame-Lovesky") }
                 )
                 ArrowPreference(
                     title = "芝麻粒-GR",
@@ -149,18 +153,22 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.32 更新说明")
+        .setTitle("1.5.33 更新说明")
         .setMessage(
-            "1. 新增翻倍卡智能使用（Notatat 规则，每日最多10次），双击卡/隐身卡拆成独立开关，保护罩 0 小时=不使用\n" +
-                    "2. 移植游戏中心赚现金(P2E)任务、包裹游历；游戏中心分时段执行\n" +
-                    "3. 切号账号列表增加复选框，只对勾选账号切号；取消勾选后不再被模块自动补回\n" +
-                    "4. 切号设置独立成页，显示账号名称、输入仍为 UID；等待/轮次/免打扰/定时设置折叠收纳\n" +
-                    "5. 配置页支持长按删除账号；无法登录/已不存在的账号标红，确认两次后可强制删除\n" +
-                    "6. 首页右上角新增「重启支付宝」，一键重挂模块并拉起支付宝\n" +
-                    "7. 修复好友已有成熟能量但服务端标记不可收时被跳过导致的漏收\n" +
-                    "8. 修复庄园自营项目捐蛋未指定标的物导致的 218 失败\n" +
-                    "9. 修复会员任务接口无 taskModuleList 时抛异常中断整轮任务\n" +
-                    "10. 版本号 1.5.32 / 2026120601"
+            "1. 首页「重启支付宝」改为图标按钮，点击先说明功能与风险，确认后再重启\n" +
+                    "2. 切号账号列表支持长按右侧三横杠拖动排序，勾选账号按从上到下顺序执行\n" +
+                    "3. 关于页新增「芝麻粒-Lovesky」仓库链接，「芝麻粒-M源码」改为「芝麻粒-M」\n" +
+                    "4. 森林背包道具按 hasMore/nextCursor 翻页拉全，修复能量雨卡、翻倍卡等排在后页不生效\n" +
+                    "5. 庄园新增消耗饲料做面包：可设剩余饲料（默认900g，≥1710g关闭）与最早制作时间，放在所有耗饲料任务之后\n" +
+                    "6. 家庭任务支持「请客3次」等多档任务并领亲密度，走任务接口，不消耗美食、不真实请客\n" +
+                    "7. 请客/喂食过滤小鸡大厨 AIKitchen 菜品，避免「食谱未配置」错误提交\n" +
+                    "8. 10.8.x/12.12.x 步数同步改为从 healthcommon 混淆类取 RpcManager 单例，10.6.x 逻辑不变\n" +
+                    "9. 海洋摸鱼自动收取心动小鱼被点赞能量，解救日志注明从谁手上解救\n" +
+                    "10. 森林抽抽乐活动最后一天，未开自动抽奖也强制抽完剩余次数\n" +
+                    "11. 小鸡大厨新组合做尽后，按手帐第50名往第1名倒序补精通度，避免空耗食材\n" +
+                    "12. 拼图验证移植完整图对比缺口图、成功位置统计综合判断\n" +
+                    "13. 修复森林首页/好友响应缺少 bubbles 时的解析异常，避免任务空转\n" +
+                    "14. 版本号 1.5.33 / 2026120602"
         )
         .setPositiveButton("知道了", null)
         .show()

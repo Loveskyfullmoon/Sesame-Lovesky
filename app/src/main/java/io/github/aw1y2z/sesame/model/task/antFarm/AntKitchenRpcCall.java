@@ -24,6 +24,20 @@ public class AntKitchenRpcCall {
                 "[{\"requestType\":\"RPC\",\"sceneCode\":\"ANTFARM\",\"source\":\"aikitchen_daily\"}]");
     }
 
+    /** 风味手帐：按最高分/最近烹饪时间取菜品列表，用于精通度兜底选材 */
+    public static String getCookbookInfo(String seasonId) {
+        return ApplicationHook.requestString("com.alipay.antfarm.getAiKitchenCookbookInfo",
+                "[{\"pageNum\":1,\"requestType\":\"RPC\",\"sceneCode\":\"ANTFARM\",\"seasonId\":\"" + seasonId
+                        + "\",\"sortField\":\"HIGHEST_SCORE_COOK_TIME\",\"source\":\"H5\"}]");
+    }
+
+    /** 单道菜的配方食材（三道一组） */
+    public static String queryDishDetail(String dishId, String seasonId) {
+        return ApplicationHook.requestString("com.alipay.antfarm.queryAiKitchenDishDetail",
+                "[{\"dishId\":\"" + dishId + "\",\"requestType\":\"RPC\",\"sceneCode\":\"ANTFARM\",\"seasonId\":\""
+                        + seasonId + "\",\"source\":\"H5\"}]");
+    }
+
     /** 小鸡大厨任务列表：sceneCode 与 taskSceneCode 都取 ANTFARM_AI_KITCHEN_TASK，不能拿庄园列表顶替 */
     public static String listTask() {
         return ApplicationHook.requestString("com.alipay.antfarm.listFarmTask",

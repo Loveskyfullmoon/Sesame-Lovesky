@@ -176,6 +176,36 @@ public class AntSports extends ModelTask {
         return true;
     }
 
+    /**
+     * 同步步数：10.6.x 用 RpcManager 静态工厂 a() 取单例；
+     * 10.8.x/12.12.x 静态工厂被移除，单例迁移到 healthcommon 混淆类 holding 字段
+     * （10.8.66 为 a/f198771a，12.12.50 为 a），实例方法签名不变。
+     */
+    private static boolean syncStep(int step) {
+        try {
+            ClassLoader classLoader = ApplicationHook.getClassLoader();
+            Class<?> rpcManagerClass = classLoader.loadClass("com.alibaba.health.pedometer.intergation.rpc.RpcManager");
+            Object rpcManager;
+            try {
+                rpcManager = XHelpers.callStaticMethod(rpcManagerClass, "a");
+            } catch (Throwable oldVersionError) {
+                Class<?> holderClass = classLoader.loadClass("com.alipay.mobile.healthcommon.obfuscated.c");
+                Object holder;
+                try {
+                    holder = XHelpers.getStaticObjectField(holderClass, "a");
+                } catch (Throwable fieldError) {
+                    holder = XHelpers.getStaticObjectField(holderClass, "f198771a");
+                }
+                rpcManager = holder;
+            }
+            return (Boolean) XHelpers.callMethod(rpcManager, "a", step, Boolean.FALSE, "system");
+        } catch (Throwable t) {
+            Log.i(TAG, "syncStep err:");
+            Log.printStackTrace(TAG, t);
+            return false;
+        }
+    }
+
     @Override
     public void run() {
         try {
@@ -194,10 +224,7 @@ public class AntSports extends ModelTask {
                         //   XHelpers.callMethod(XHelpers.callStaticMethod(RpcManager.class, "a"), "a", {step, false, "system"})
                         // 即先用静态无参 a() 取单例，再在该实例上调用；此前误写成 Method.invoke(null, …) 传 null 接收者 → null receiver NPE
                         try {
-                            ClassLoader classLoader = ApplicationHook.getClassLoader();
-                            Class<?> rpcManagerClass = classLoader.loadClass("com.alibaba.health.pedometer.intergation.rpc.RpcManager");
-                            Object rpcManager = XHelpers.callStaticMethod(rpcManagerClass, "a");
-                            if ((Boolean) XHelpers.callMethod(rpcManager, "a", step, Boolean.FALSE, "system")) {
+                            if (syncStep(step)) {
                                 Toast.show("同步步数🏃🏻‍♂️[" + step + "步]");
                                 Log.i("同步步数🏃🏻‍♂️[" + step + "步]");
                                 Status.flagToday("sport::syncStepPush");

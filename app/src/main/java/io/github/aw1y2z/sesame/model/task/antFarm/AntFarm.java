@@ -164,6 +164,8 @@ public class AntFarm extends ModelTask {
     private BooleanModelField kitchen;
     private BooleanModelField aiKitchen;                       // 小鸡大厨(AI 厨房)
     private BooleanModelField aiKitchenCook;                   // 小鸡大厨 | 自动做美食
+    private IntegerModelField makeSnackReserveFood;            // 做面包剩余饲料数(g)
+    private IntegerModelField earliestMakeSnackTime;           // 做面包 | 最早制作时间(24小时制)
     private BooleanModelField aiKitchenFinishTask;             // 小鸡大厨 | 自动完成任务
     private BooleanModelField AutoAntKitchenTaskList;          // 小鸡大厨 | 自动黑名单
     private SelectModelField AntKitchenTaskList;               // 小鸡大厨 | 黑名单列表
@@ -270,6 +272,10 @@ public class AntFarm extends ModelTask {
         modelFields.addField(aiKitchen = new BooleanModelField("aiKitchen", "小鸡大厨", false));
         modelFields.addField(aiKitchenCook = new BooleanModelField("aiKitchenCook", "小鸡大厨 | 自动做美食", false)
                 .setDependsOn("aiKitchen"));
+        modelFields.addField(makeSnackReserveFood = new IntegerModelField("makeSnackReserveFood", "做面包剩余饲料数(g)", 900, 0, 1800)
+                .setDependsOn("aiKitchenCook"));
+        modelFields.addField(earliestMakeSnackTime = new IntegerModelField("earliestMakeSnackTime", "做面包 | 最早制作时间(24小时制)", 7, 0, 23)
+                .setDependsOn("aiKitchenCook"));
         // 只申报浏览/签到类任务，充值、游戏、社交类不会自动做
         modelFields.addField(aiKitchenFinishTask = new BooleanModelField("aiKitchenFinishTask", "小鸡大厨 | 自动完成任务", true)
                 .setDependsOn("aiKitchen"));
@@ -404,19 +410,6 @@ public class AntFarm extends ModelTask {
                 receiveToolTaskReward();
             }
 
-            if (recordFarmGame.getValue()) {
-                long currentTimeMillis = System.currentTimeMillis();
-                for (String time : farmGameTime.getValue()) {
-                    if (TimeUtil.checkInTimeRange(currentTimeMillis, time)) {
-                        recordFarmGame(GameType.starGame);
-                        recordFarmGame(GameType.jumpGame);
-                        recordFarmGame(GameType.flyGame);
-                        recordFarmGame(GameType.hitGame);
-                        break;
-                    }
-                }
-            }
-
             if (gameCenterBuyMallItem.getValue()) {
                 gameCenterBuyMallItem();
             }
@@ -474,6 +467,21 @@ public class AntFarm extends ModelTask {
                 }
             }
 
+            // 游戏改分：放在饲料任务列表处理之后、喂养/做面包等消耗饲料操作之前。
+            // 满饲料时优先用加速卡改分；饲料不足时本轮能领多少先领多少，不去补领饲料。
+            if (recordFarmGame.getValue()) {
+                long currentTimeMillis = System.currentTimeMillis();
+                for (String time : farmGameTime.getValue()) {
+                    if (TimeUtil.checkInTimeRange(currentTimeMillis, time)) {
+                        recordFarmGame(GameType.starGame);
+                        recordFarmGame(GameType.jumpGame);
+                        recordFarmGame(GameType.flyGame);
+                        recordFarmGame(GameType.hitGame);
+                        break;
+                    }
+                }
+            }
+
             if (AnimalInteractStatus.HOME.name().equals(ownerAnimal.animalInteractStatus)) {
                 if (AnimalFeedStatus.HUNGRY.name().equals(ownerAnimal.animalFeedStatus)) {
                     Log.record("小鸡在挨饿");
@@ -512,6 +520,22 @@ public class AntFarm extends ModelTask {
             // 帮好友喂鸡
             if (feedFriendAnimal.getValue()) {
                 feedFriend();
+            }
+
+            // 做面包：放在所有消耗饲料的任务之后，仅按当前库存做一批，不在消耗后补领饲料
+            if (aiKitchenCook.getValue() && makeSnackReserveFood != null) {
+                int reserve = makeSnackReserveFood.getValue();
+                if (reserve >= 1710) {
+                    Log.i(TAG, "做面包剩余饲料数[" + reserve + "g]≥1710，已关闭做面包");
+                } else {
+                    int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+                    int earliest = earliestMakeSnackTime == null ? 7 : earliestMakeSnackTime.getValue();
+                    if (hour >= earliest) {
+                        AntKitchen.makeSnackByFeed(ownerUserId, reserve);
+                    } else {
+                        Log.record("未到做面包最早时间[" + earliest + "时]，跳过制作面包");
+                    }
+                }
             }
 
             // 通知好友赶鸡
@@ -2708,6 +2732,10 @@ public class AntFarm extends ModelTask {
         try {
             List<JSONObject> list = getSortedCuisineList(cuisineList);
             for (int i = 0; i < list.size(); i++) {
+                // 小鸡大厨 AIKitchen 菜品不属于可加速产蛋的「特殊美食」，提交会被判“食谱未配置”
+                if (isAiKitchenCuisine(list.get(i))) {
+                    continue;
+                }
                 if (!useFarmFood(list.get(i))) {
                     return;
                 }
@@ -2715,6 +2743,11 @@ public class AntFarm extends ModelTask {
         } catch (Throwable t) {
             Log.err(TAG, "useFarmFood err:", t);
         }
+    }
+
+    /** AI 厨房菜品：cookbookId 以 AIKitchen 开头 */
+    private static boolean isAiKitchenCuisine(JSONObject cuisine) {
+        return cuisine != null && cuisine.optString("cookbookId", "").startsWith("AIKitchen");
     }
 
     private Boolean useFarmFood(JSONObject cuisine) {
@@ -4507,6 +4540,11 @@ public class AntFarm extends ModelTask {
                 familyEatTogether(ownerGroupId, EatTogetherUserIds);
             }
 
+            // 家庭任务：走 doFarmTask 申报，可完成「请客 3 次」等多档任务并领亲密度，不真实消耗美食
+            if (familyOptions.getValue().contains("familyTaskAward")) {
+                familyTaskComplete();
+            }
+
             // 道早安
             if (familyOptions.getValue().contains("deliverMsgSend")) {
                 deliverMsgSend(familyAnimalsExceptUser, familyUserIds);
@@ -4541,6 +4579,118 @@ public class AntFarm extends ModelTask {
         } catch (Throwable t) {
             Log.err(TAG, "assignFamilyMember err:", t);
         }
+    }
+
+    /**
+     * 家庭任务自动完成：拉 ANTFARM_FAMILY_TASK 列表，对 TODO 任务按 rightsTimesLimit
+     * 循环申报（如「请客 3 次」），再领取亲密度奖励。只走任务接口，不消耗美食、不真实请客。
+     */
+    private void familyTaskComplete() {
+        try {
+            JSONObject res = new JSONObject(AntFarmRpcCall.listFarmDrawTask("ANTFARM_FAMILY_TASK"));
+            if (!MessageUtil.checkMemo(TAG, res)) {
+                return;
+            }
+            JSONArray tasks = res.optJSONArray("farmTaskList");
+            if (tasks == null || tasks.length() == 0) {
+                tasks = res.optJSONArray("taskList");
+            }
+            if (tasks == null || tasks.length() == 0) {
+                tasks = res.optJSONArray("tasks");
+            }
+            if (tasks == null || tasks.length() == 0) {
+                return;
+            }
+            int done = 0;
+            for (int i = 0; i < tasks.length(); i++) {
+                JSONObject task = tasks.getJSONObject(i);
+                String status = task.optString("taskStatus");
+                String title = task.optString("title", task.optString("bizKey", ""));
+                String taskId = task.optString("taskId", "");
+                String bizKey = task.optString("bizKey", taskId);
+                try {
+                    if ("TODO".equals(status) && !StringUtil.isEmpty(bizKey)) {
+                        int rightsTimes = task.optInt("rightsTimes", 0);
+                        int rightsTimesLimit = task.optInt("rightsTimesLimit", 0);
+                        int times = familyTaskTimes(rightsTimes, rightsTimesLimit);
+                        int awardCount = task.optInt("awardCount", task.optInt("canReceiveAwardCount", 0));
+                        boolean allOk = true;
+                        for (int j = 0; j < times; j++) {
+                            boolean ok = false;
+                            for (int attempt = 0; attempt < 2; attempt++) {
+                                String resp = null;
+                                try {
+                                    resp = AntFarmRpcCall.doFamilyFarmTask(bizKey);
+                                } catch (Throwable ignored) {
+                                }
+                                if (resp != null) {
+                                    JSONObject jo = new JSONObject(resp);
+                                    if (MessageUtil.checkMemo(TAG, jo)) {
+                                        ok = true;
+                                        awardCount = jo.optInt("awardCount", awardCount);
+                                        Log.farm("家庭任务🏠完成[" + title + "](" + (j + 1) + "/" + times + ")");
+                                        break;
+                                    }
+                                    Log.record("家庭任务🏠完成失败[" + title + "] memo=" + jo.optString("memo"));
+                                } else {
+                                    Log.record("家庭任务🏠完成超时[" + title + "] attempt=" + (attempt + 1));
+                                }
+                                if (attempt == 0) {
+                                    TimeUtil.sleep(3000);
+                                }
+                            }
+                            if (!ok) {
+                                allOk = false;
+                                break;
+                            }
+                            if (j + 1 < times) {
+                                TimeUtil.sleep(3000);
+                            }
+                        }
+                        if (allOk && !StringUtil.isEmpty(taskId) && familyTaskAward(taskId, title, awardCount)) {
+                            done++;
+                        }
+                    } else if ("FINISHED".equals(status) && !StringUtil.isEmpty(taskId)) {
+                        if (familyTaskAward(taskId, title,
+                                task.optInt("awardCount", task.optInt("canReceiveAwardCount", 0)))) {
+                            done++;
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.printStackTrace("家庭任务🏠[" + title + "]异常:", t);
+                }
+                if (i + 1 < tasks.length()) {
+                    TimeUtil.sleep(1000);
+                }
+            }
+            if (done > 0) {
+                syncFamilyStatus(ownerGroupId);
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "familyTaskComplete err:", t);
+        }
+    }
+
+    /** 多档任务还需完成的次数：至少 1 次，最多 10 次，避免服务端异常时死循环 */
+    private static int familyTaskTimes(int rightsTimes, int rightsTimesLimit) {
+        int times = rightsTimesLimit > rightsTimes ? rightsTimesLimit - rightsTimes : 1;
+        if (times < 1) {
+            return 1;
+        }
+        return Math.min(times, 10);
+    }
+
+    private boolean familyTaskAward(String taskId, String title, int awardCount) {
+        try {
+            JSONObject jo = new JSONObject(AntFarmRpcCall.familyReceiveFarmTaskAward(taskId));
+            if (MessageUtil.checkMemo(TAG, jo)) {
+                Log.farm("家庭任务🏠领取[" + title + "]" + (awardCount > 0 ? "#亲密值+" + awardCount : ""));
+                return true;
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "familyTaskAward err:", t);
+        }
+        return false;
     }
 
     private void familyEatTogether(String groupId, JSONArray EatTogetherUserIds) {
@@ -4956,6 +5106,10 @@ public class AntFarm extends ModelTask {
             int count = 0;
             for (int i = 0; i < list.size() && count < needCount; i++) {
                 jo = list.get(i);
+                // 请客只选普通美食；AI 厨房菜品提交 familyEatTogether 会报“食谱未配置”
+                if (isAiKitchenCuisine(jo)) {
+                    continue;
+                }
                 int countTemp = jo.getInt("count");
                 if (count + countTemp >= needCount) {
                     countTemp = needCount - count;

@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -20,6 +21,7 @@ import io.github.aw1y2z.sesame.util.MessageUtil;
 import io.github.aw1y2z.sesame.util.StringUtil;
 import io.github.aw1y2z.sesame.util.TimeUtil;
 import io.github.aw1y2z.sesame.util.idMap.AntKitchenTaskListMap;
+import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 
 /**
  * 小鸡大厨（AI 厨房）执行逻辑。
@@ -344,7 +346,7 @@ public class AntKitchen {
                 Log.i(TAG, "小鸡大厨饲料不足[" + feedStock + "g<" + feedCost + "g]，停止做菜");
                 break;
             }
-            List<String> ids = pickIngredients(stock, tried);
+            List<String> ids = pickIngredients(stock, tried, seasonId);
             if (ids == null) {
                 Log.i(TAG, "小鸡大厨可做食材不足 3 种，停止做菜");
                 break;
@@ -427,8 +429,12 @@ public class AntKitchen {
         }
     }
 
-    /** 从库存挑 3 份食材：先试本轮没做过的组合，全试过就退化为库存最多的三种 */
-    private static List<String> pickIngredients(Map<String, Integer> stock, Set<String> tried) {
+    /**
+     * 从库存挑 3 份食材：先试本轮没做过的组合；全部试过后，按风味手帐
+     * 从第 50 名菜往第 1 名倒序找可做且未满分的菜，用于继续增加精通度；
+     * 手帐不可用时才退化为库存最多的三种。
+     */
+    private static List<String> pickIngredients(Map<String, Integer> stock, Set<String> tried, String seasonId) {
         List<String> available = new ArrayList<>();
         for (Map.Entry<String, Integer> entry : stock.entrySet()) {
             if (entry.getValue() != null && entry.getValue() > 0) {
@@ -453,7 +459,116 @@ public class AntKitchen {
                 }
             }
         }
+        List<String> masteryCombo = pickMasteryCombo(seasonId, stock, tried);
+        if (masteryCombo != null) {
+            return masteryCombo;
+        }
         return new ArrayList<>(available.subList(0, 3));
+    }
+
+    /** 精通度兜底：按最高分降序排名后，从第 50 名往第 1 名找食材齐全且未满分的菜。 */
+    private static List<String> pickMasteryCombo(String seasonId, Map<String, Integer> stock, Set<String> tried) {
+        List<Dish> dishes = loadDishes(seasonId);
+        if (dishes == null || dishes.isEmpty()) {
+            return null;
+        }
+        List<Dish> sorted = new ArrayList<>(dishes);
+        sorted.sort((a, b) -> Integer.compare(b.highestScore, a.highestScore));
+        int startRank = Math.min(50, sorted.size());
+        for (int rank = startRank; rank >= 1; rank--) {
+            Dish dish = sorted.get(rank - 1);
+            if (dish.highestScore >= 100) {
+                continue;
+            }
+            if (tried.contains(comboKey(dish.ingredientIds))) {
+                continue;
+            }
+            boolean enough = true;
+            for (String id : dish.ingredientIds) {
+                Integer count = stock.get(id);
+                if (count == null || count <= 0) {
+                    enough = false;
+                    break;
+                }
+            }
+            if (enough) {
+                Log.i(TAG, "小鸡大厨精通兜底选菜[" + dish.name + "]#最高分" + dish.highestScore
+                        + "#排名" + rank);
+                return new ArrayList<>(dish.ingredientIds);
+            }
+        }
+        return null;
+    }
+
+    /** 当前账号 + 赛季的风味手帐菜品缓存，避免每轮重复拉详情。 */
+    private static final Map<String, List<Dish>> DISH_CACHE = new HashMap<>();
+
+    private static List<Dish> loadDishes(String seasonId) {
+        String uid = UserIdMap.getCurrentUid();
+        String cacheKey = uid + "#" + seasonId;
+        if (DISH_CACHE.containsKey(cacheKey)) {
+            return DISH_CACHE.get(cacheKey);
+        }
+        List<Dish> dishes = new ArrayList<>();
+        try {
+            JSONObject cookbook = new JSONObject(AntKitchenRpcCall.getCookbookInfo(seasonId));
+            if (!MessageUtil.checkMemo(TAG, cookbook)) {
+                DISH_CACHE.put(cacheKey, null);
+                return null;
+            }
+            JSONArray dishList = cookbook.optJSONArray("dishList");
+            if (dishList != null) {
+                for (int i = 0; i < dishList.length(); i++) {
+                    JSONObject dish = dishList.optJSONObject(i);
+                    if (dish == null || dish.optInt("cookCount", 0) <= 0) {
+                        continue;
+                    }
+                    String dishId = dish.optString("dishId", "");
+                    if (StringUtil.isEmpty(dishId)) {
+                        continue;
+                    }
+                    JSONObject detail = new JSONObject(AntKitchenRpcCall.queryDishDetail(dishId, seasonId));
+                    if (!MessageUtil.checkMemo(TAG, detail)) {
+                        continue;
+                    }
+                    JSONArray ingredients = detail.optJSONArray("ingredientList");
+                    if (ingredients == null || ingredients.length() != 3) {
+                        continue;
+                    }
+                    List<String> ids = new ArrayList<>(3);
+                    for (int j = 0; j < ingredients.length(); j++) {
+                        JSONObject ingredient = ingredients.optJSONObject(j);
+                        if (ingredient != null) {
+                            ids.add(ingredient.optString("ingredientId", ""));
+                        }
+                    }
+                    if (ids.size() == 3 && !ids.contains("")) {
+                        dishes.add(new Dish(dish.optString("dishName", dishId), ids,
+                                dish.optInt("highestScore", 0)));
+                    }
+                    TimeUtil.sleep(300);
+                }
+            }
+            Log.i(TAG, "小鸡大厨风味手帐菜品" + dishes.size() + "道");
+            DISH_CACHE.put(cacheKey, dishes);
+            return dishes;
+        } catch (Throwable t) {
+            Log.err(TAG, "loadDishes err:", t);
+            DISH_CACHE.put(cacheKey, null);
+            return null;
+        }
+    }
+
+    private static final class Dish {
+        final String name;
+        final List<String> ingredientIds;
+        final int highestScore;
+
+        Dish(String name, List<String> ingredientIds, int highestScore) {
+            this.name = name;
+            this.ingredientIds = ingredientIds;
+            this.highestScore = highestScore;
+        }
     }
 
     private static String comboKey(List<String> ids) {
@@ -480,5 +595,57 @@ public class AntKitchen {
             stock.put(ingredientId, (old == null ? 0 : old) + item.optInt("count", 0));
         }
         return stock;
+    }
+
+    /**
+     * 小鸡厨房零食机：消耗超出保留值的饲料制作面包。
+     *
+     * <p>只按当前库存做一批，不在消耗后重新领取饲料补做，避免 v2.0.2 那种
+     * 「领取—制作—再领取—再制作」导致庄园异常一天的问题。保留值 ≥1710 视为关闭。
+     *
+     * @param userId      当前账号 uid
+     * @param reserveFood 保留饲料克数，超出部分才用于做面包
+     * @return 本轮是否成功提交制作
+     */
+    public static boolean makeSnackByFeed(String userId, int reserveFood) {
+        if (reserveFood >= 1710) {
+            return false;
+        }
+        try {
+            JSONObject jo = new JSONObject(AntFarmRpcCall.enterKitchen(userId));
+            if (!MessageUtil.checkMemo(TAG, jo)) {
+                return false;
+            }
+            JSONObject snackMachineInfo = jo.optJSONObject("snackMachineInfo");
+            if (snackMachineInfo == null || !snackMachineInfo.optBoolean("enabled", false)) {
+                Log.i(TAG, "零食机未解锁，跳过做面包");
+                return false;
+            }
+            int foodStock = jo.optInt("foodStock", 0);
+            int costFood = snackMachineInfo.optInt("costFood", 90);
+            if (costFood <= 0) {
+                return false;
+            }
+            int excess = foodStock - reserveFood;
+            if (excess < costFood) {
+                Log.i(TAG, "饲料[" + foodStock + "g]未超过保留值[" + reserveFood + "g]+单片消耗[" + costFood + "g]，跳过做面包");
+                return false;
+            }
+            int breadCount = excess / costFood;
+            JSONObject res = new JSONObject(AntFarmRpcCall.makeSnack(breadCount));
+            if (!MessageUtil.checkMemo(TAG, res)) {
+                // 食材充足但饲料不足时服务端会报“饲料不足”，这里只记录不重复提交
+                Log.i(TAG, "制作面包未成功：" + res);
+                return false;
+            }
+            int made = res.optInt("snackCount", breadCount);
+            Log.farm("小鸡厨房👨🏻‍🍳制作面包[" + made + "]片#消耗饲料[" + (made * costFood)
+                    + "g]#剩余[" + Math.max(0, foodStock - made * costFood) + "g]");
+            TimeUtil.sleep(1200);
+            return true;
+        } catch (Throwable t) {
+            Log.err(TAG, "makeSnackByFeed err:", t);
+            return false;
+        }
     }
 }

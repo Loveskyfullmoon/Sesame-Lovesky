@@ -365,6 +365,13 @@ public class AntFarmRpcCall {
         return ApplicationHook.requestString("com.alipay.antfarm.enterKitchen", "[{\"requestType\":\"RPC\"," + "\"sceneCode\":\"ANTFARM\",\"source\":\"antfarmzuofanrw\",\"userId\":\"" + userId + "\",\"version" + "\":\"unknown\"}]");
     }
 
+    /** 小鸡厨房零食机：把超出保留值的饲料做成面包，count 为面包片数 */
+    public static String makeSnack(int count) {
+        return ApplicationHook.requestString("com.alipay.antfarm.makeSnack",
+                "[{\"count\":" + count + ",\"requestType\":\"NORMAL\",\"sceneCode\":\"ANTFARM\","
+                        + "\"source\":\"H5\",\"version\":\"" + VERSION + "\"}]");
+    }
+
     public static String collectDailyFoodMaterial(int dailyFoodMaterialAmount) {
         return ApplicationHook.requestString("com.alipay.antfarm.collectDailyFoodMaterial", "[{\"collectDailyFoodMaterialAmount\":" + dailyFoodMaterialAmount + ",\"requestType\":\"RPC\"," + "\"sceneCode\":\"ANTFARM\",\"source\":\"antfarmzuofanrw\",\"version\":\"unknown\"}]");
     }
@@ -583,6 +590,13 @@ public class AntFarmRpcCall {
     public static String familyReceiveFarmTaskAward(String taskId) {
         String args = "[{\"awardType\":\"FAMILY_INTIMACY\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ANTFARM\"," + "\"source\":\"H5\",\"taskId\":\"" + taskId + "\",\"taskSceneCode\":\"ANTFARM_FAMILY_TASK\"}]";
         return ApplicationHook.requestString("com.alipay.antfarm.receiveFarmTaskAward", args);
+    }
+
+    /** 家庭任务申报：请客 3 次等多档任务按 bizKey 反复调用，不会真的消耗美食 */
+    public static String doFamilyFarmTask(String bizKey) {
+        String args = "[{\"bizKey\":\"" + bizKey + "\",\"requestType\":\"RPC\",\"sceneCode\":\"ANTFARM\","
+                + "\"source\":\"H5\",\"taskSceneCode\":\"ANTFARM_FAMILY_TASK\",\"version\":\"" + VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antfarm.doFarmTask", args, 1, 0);
     }
 
     public static String familyAwardList() {

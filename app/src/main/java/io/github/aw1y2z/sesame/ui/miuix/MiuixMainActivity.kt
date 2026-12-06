@@ -46,6 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -64,6 +65,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -445,26 +448,41 @@ fun HomeTab(activity: MiuixMainActivity) {
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.onBackground
         )
-        // 首页右上角：一键重挂模块并拉起支付宝，省去手动强停/重开
-        TextButton(
-            text = "重启支付宝",
-            onClick = {
-                try {
-                    context.sendBroadcast(
-                        Intent("com.eg.android.AlipayGphone.lovesky.restart").putExtra("exec", true)
-                    )
-                    val launch = context.packageManager.getLaunchIntentForPackage("com.eg.android.AlipayGphone")
-                    if (launch != null) {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(launch)
-                    } else {
-                        ToastUtil.show(context, "未安装支付宝")
+        // 首页右上角：图标按钮，确认后强停并拉起支付宝，避免误触打断正在执行的任务
+        IconButton(onClick = {
+            android.app.AlertDialog.Builder(context)
+                .setTitle("重启支付宝")
+                .setMessage(
+                    "功能：强制停止支付宝进程并重新打开，用于模块更新、配置重载或界面/任务异常时恢复。\n\n" +
+                        "风险：正在执行的任务会被中断，未领取的奖励可能需要下一轮重新执行；" +
+                        "频繁重启可能触发支付宝风控或导致登录态异常。请确认当前没有重要操作后再继续。"
+                )
+                .setPositiveButton("确认重启") { _, _ ->
+                    try {
+                        context.sendBroadcast(
+                            Intent("com.eg.android.AlipayGphone.lovesky.restart").putExtra("exec", true)
+                        )
+                        val launch = context.packageManager.getLaunchIntentForPackage("com.eg.android.AlipayGphone")
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(launch)
+                        } else {
+                            ToastUtil.show(context, "未安装支付宝")
+                        }
+                    } catch (t: Throwable) {
+                        ToastUtil.show(context, "重启失败：" + t.message)
                     }
-                } catch (t: Throwable) {
-                    ToastUtil.show(context, "重启失败：" + t.message)
                 }
-            }
-        )
+                .setNegativeButton("取消", null)
+                .show()
+        }) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = "重启支付宝",
+                tint = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier.size(24.dp)
+            )
+        }
     }
     Spacer(Modifier.height(16.dp))
 

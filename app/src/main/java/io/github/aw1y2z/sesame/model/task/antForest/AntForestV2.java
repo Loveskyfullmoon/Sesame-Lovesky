@@ -587,7 +587,10 @@ public class AntForestV2 extends ModelTask {
                                     case "jiaoshui": {
                                         JSONObject joEnergy = new JSONObject(AntForestRpcCall.collectEnergy(bizType, selfId, wateringBubble.getLong("id")));
                                         if (MessageUtil.checkResultCode("收取[我]的浇水金球", joEnergy)) {
-                                            JSONArray bubbles = joEnergy.getJSONArray("bubbles");
+                                            JSONArray bubbles = joEnergy.optJSONArray("bubbles");
+                                            if (bubbles == null) {
+                                                bubbles = new JSONArray();
+                                            }
                                             for (int j = 0; j < bubbles.length(); j++) {
                                                 collected += bubbles.getJSONObject(j).getInt("collectedEnergy");
                                             }
@@ -623,7 +626,10 @@ public class AntForestV2 extends ModelTask {
                                     case "baohuhuizeng": {
                                         JSONObject joEnergy = new JSONObject(AntForestRpcCall.collectEnergy(bizType, selfId, wateringBubble.getLong("id")));
                                         if (MessageUtil.checkResultCodeString("收取[" + friendShowName + "]的复活回赠金球", joEnergy)) {
-                                            JSONArray bubbles = joEnergy.getJSONArray("bubbles");
+                                            JSONArray bubbles = joEnergy.optJSONArray("bubbles");
+                                            if (bubbles == null) {
+                                                bubbles = new JSONArray();
+                                            }
                                             for (int j = 0; j < bubbles.length(); j++) {
                                                 collected += bubbles.getJSONObject(j).getInt("collectedEnergy");
                                             }
@@ -981,8 +987,8 @@ public class AntForestV2 extends ModelTask {
             if (!MessageUtil.checkResultCode(TAG, jo)) {
                 return;
             }
-            JSONArray bubbles = jo.getJSONArray("bubbles");
-            int bubblesNumber = bubbles.length();
+            JSONArray bubbles = jo.optJSONArray("bubbles");
+            int bubblesNumber = bubbles == null ? 0 : bubbles.length();
 
             if (!jo.has("userBaseInfo")) {
                 return;
@@ -1423,7 +1429,10 @@ public class AntForestV2 extends ModelTask {
                             if (joProp.getLong("endTime") > serverTime) {
                                 Log.record("[" + userName + "]能量罩保护到[" + TimeUtil.getCommonDateS(joProp.getLong("endTime")) + "]");
                                 isCollectEnergy = false;
-                                JSONArray jaBubbles = userHomeObject.getJSONArray("bubbles");
+                                JSONArray jaBubbles = userHomeObject.optJSONArray("bubbles");
+                                if (jaBubbles == null) {
+                                    jaBubbles = new JSONArray();
+                                }
                                 for (int ii = 0; ii < jaBubbles.length(); ii++) {
                                     JSONObject canbubble = jaBubbles.getJSONObject(ii);
                                     long bubbleId = canbubble.getLong("id");
@@ -1469,7 +1478,10 @@ public class AntForestV2 extends ModelTask {
             }
 
             if (isCollectEnergy) {
-                JSONArray jaBubbles = userHomeObject.getJSONArray("bubbles");
+                JSONArray jaBubbles = userHomeObject.optJSONArray("bubbles");
+                if (jaBubbles == null) {
+                    jaBubbles = new JSONArray();
+                }
                 List<Long> bubbleIdList = new ArrayList<>();
                 for (int i = 0; i < jaBubbles.length(); i++) {
                     JSONObject bubble = jaBubbles.getJSONObject(i);
@@ -1791,7 +1803,10 @@ public class AntForestV2 extends ModelTask {
                     return;
                 }
 
-                JSONArray jaBubbles = jo.getJSONArray("bubbles");
+                JSONArray jaBubbles = jo.optJSONArray("bubbles");
+                if (jaBubbles == null) {
+                    jaBubbles = new JSONArray();
+                }
 
                 int jaBubbleLength = jaBubbles.length();
                 if (jaBubbleLength > 1) {
@@ -5615,7 +5630,10 @@ public class AntForestV2 extends ModelTask {
             String s = AntForestRpcCall.forFriendCollectEnergy(targetUserId, bubbleId);
             JSONObject jo = new JSONObject(s);
             if ("SUCCESS".equals(jo.getString("resultCode"))) {
-                JSONArray jaBubbles = jo.getJSONArray("bubbles");
+                JSONArray jaBubbles = jo.optJSONArray("bubbles");
+                if (jaBubbles == null) {
+                    jaBubbles = new JSONArray();
+                }
                 for (int i = 0; i < jaBubbles.length(); i++) {
                     jo = jaBubbles.getJSONObject(i);
                     helped += jo.getInt("collectedEnergy");
@@ -5639,14 +5657,38 @@ public class AntForestV2 extends ModelTask {
     }
 
     public static JSONArray getForestPropVOList() {
+        return getForestPropVOList(false);
+    }
+
+    /**
+     * 拉取完整道具背包：服务端首页只回 12 个，按 hasMore/nextCursor 翻完所有页后合并。
+     * 不翻页会导致能量雨卡、翻倍卡、双击卡等排在后面的道具被误判为“没有”。
+     */
+    public static JSONArray getForestPropVOList(boolean onlyGive) {
         JSONArray forestPropVOList = new JSONArray();
         try {
-            JSONObject jo = new JSONObject(AntForestRpcCall.queryPropList(false));
-            if (MessageUtil.checkResultCode(TAG, jo)) {
-                JSONArray propList = jo.optJSONArray("forestPropVOList");
-                if (propList != null) {
-                    forestPropVOList = propList;
+            String nextCursor = "";
+            for (int page = 0; page < 10; page++) {
+                JSONObject jo = new JSONObject(AntForestRpcCall.queryPropList(onlyGive, nextCursor));
+                if (!MessageUtil.checkResultCode(TAG, jo)) {
+                    break;
                 }
+                JSONArray propList = jo.optJSONArray("forestPropVOList");
+                if (propList == null || propList.length() == 0) {
+                    break;
+                }
+                for (int i = 0; i < propList.length(); i++) {
+                    forestPropVOList.put(propList.get(i));
+                }
+                if (!jo.optBoolean("hasMore", false)) {
+                    break;
+                }
+                String cursor = jo.optString("nextCursor", "");
+                if (cursor.isEmpty() || cursor.equals(nextCursor)) {
+                    break;
+                }
+                nextCursor = cursor;
+                TimeUtil.sleep(300);
             }
         } catch (Throwable th) {
             Log.err(TAG, "getForestPropVOList err:", th);
