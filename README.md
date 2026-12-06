@@ -5,7 +5,7 @@
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
 - 当前版本：**芝麻粒-Lovesky 1.5.34**
-- 1.5.34 更新：小程序全通道抓包整包移植、抓包记录不再依赖调试日志、庄园改为「领饲料 → 满料游戏改分 → 厨房/喂食 → 做面包」、改分失败三次本轮停止消耗、公开仓库清理签名密钥与密码痕迹、恢复 1.4.0–1.5.32 历史文档、Release 下载页移除校验命令块。详见 [1.5.34 模块功能与实现](docs/1.5.34-模块功能与实现.md) 与 [GR 移植清单](docs/1.5.34-GR移植清单.md)。
+- 1.5.34 更新：小程序全通道抓包整包移植、抓包记录不再依赖调试日志、庄园改为「领饲料 → 满料游戏改分 → 厨房/喂食 → 做面包」、改分失败三次本轮停止消耗、公开仓库清理签名材料与口令痕迹、恢复 1.4.0–1.5.32 历史文档、Release 下载页移除校验命令块。详见 [1.5.34 模块功能与实现](docs/1.5.34-模块功能与实现.md) 与 [GR 移植清单](docs/1.5.34-GR移植清单.md)。
 - 下载：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
 - applicationId：`io.github.lovesky.sesame`
 - 可与原版 Sesame-M（`io.github.aw1y2z.sesame`）共存安装；配置目录独立为 `sesame-Lovesky`。两个模块可以同时安装，但**不要同时启用**，否则会重复执行任务。
@@ -64,7 +64,7 @@
 8. **游戏任务自动抓包**：学习小程序游戏 `taskReport` 协议（gid/action/channel/version/appId），对可重放的游戏用模块自己的登录 + 上报流程自动完成；仅学习 `gamesapi2.aslk2018.com`，未知 host 跳过。
 9. **小程序全通道抓包**：整包移植 GR `MiniProgramCaptureHook`，覆盖 OkHttp/WebSocket、Ariver JSAPI/RPC、H5 传输层、宿主 `HttpManager`、`HttpURLConnection`、Android/UC WebView；记录统一写入「抓包记录」。
 10. **庄园饲料/改分/做面包编排**：先处理饲料任务列表；满料才执行游戏改分，失败最多 3 次；做面包/厨房等消耗前复核改分，未完成则本轮停止消耗，下一轮重来。
-11. **公开仓库安全清理**：签名密钥与密码说明从 Git 历史移除，签名密码只从本地环境变量读取；说明文档不含账号昵称、密钥、证书或密码。
+11. **公开仓库安全清理**：签名材料与口令说明从 Git 历史移除，签名口令只从本地环境变量读取；说明文档不含账号昵称、密钥、证书或口令。
 
 ## 技术栈 / 使用的框架
 - **模块运行框架**: [libxposed](https://github.com/libxposed/api)（`io.github.libxposed:api`、`:service`，均 102.0.0）,由 [LSPosed](https://github.com/LSPosed/LSPosed) 等兼容框架加载

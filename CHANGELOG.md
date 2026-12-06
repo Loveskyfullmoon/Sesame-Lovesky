@@ -11,8 +11,8 @@
 - 新增 `ensureFarmGameCompletedBeforeConsume()`：改分最多 3 次，每次失败间隔 1500ms；三次失败本轮停止做面包/厨房消耗。
 - `recordFarmGame(GameType)` 改为返回 `boolean`，失败可重试；做面包前再次复核改分。
 - 饲料不足只跳过改分与做面包/厨房消耗，不影响其他能获取饲料的任务。
-- 公开仓库从 Git 历史清除 `keystore/` 签名密钥与密码说明；签名密码只从 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取。
-- `BUILDING.md`、`scripts/README.md`、`WORKSPACE.md`、`CHANGELOG.md` 移除密钥文件名、alias 与明文密码。
+- 公开仓库从 Git 历史清除本地签名材料与口令说明；签名口令只从 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取。
+- `BUILDING.md`、`scripts/README.md`、`CHANGELOG.md` 移除密钥文件名、alias 与明文口令。
 - 从 `4679287^` 恢复 42 个旧 docs，账号昵称脱敏为「账号A/账号B/账号C」。
 - 1.5.33 Release 删除 Windows/Linux 校验命令块；1.5.34 Release 参照 GR/M 排版，增加 `.apk.sha256` 资产。
 - 版本号 1.5.34 / versionCode 2026120603。
@@ -192,7 +192,7 @@
 - 整轮任务结束提示切换账号（日志 + 气泡各一次）。
 - 运行/抓包/异常日志查看上限从 500 条提升到 20 万条 / 256MB。
 - 版本号 1.3.0 / 2026110805。
-- 新增 [1.3.0 新增功能与使用说明](docs/1.3.0-新增功能与使用说明.md)。
+- 新增 1.3.0 新增功能与使用说明（历史文档未随仓库保留）。
 
 ## 1.2.2（2026-11-08）
 

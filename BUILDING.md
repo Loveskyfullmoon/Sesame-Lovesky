@@ -20,7 +20,7 @@ jadx：       tools/jadx
 工作区根目录已有：
 
 ```properties
-sdk.dir=D\:\\Users\\Lovesky\\Desktop\\芝麻粒\\芝麻粒-Lovesky\\tools\\android-sdk
+sdk.dir=D\:\\path\\to\\Sesame-Lovesky\\tools\\android-sdk
 ```
 
 换机器时按实际路径修改。不要提交 `local.properties`。
@@ -28,10 +28,10 @@ sdk.dir=D\:\\Users\\Lovesky\\Desktop\\芝麻粒\\芝麻粒-Lovesky\\tools\\andro
 ## 一键构建（本机）
 
 ```powershell
-$env:GRADLE_USER_HOME = "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky\tools\gradle-home"
-$env:SESAME_KS_PASS = "<本地签名密码>"
-$env:SESAME_KEY_PASS = "<本地密钥密码>"
-cd "D:\Users\Lovesky\Desktop\芝麻粒\芝麻粒-Lovesky"
+$env:GRADLE_USER_HOME = "D:\path\to\Sesame-Lovesky\tools\gradle-home"
+$env:SESAME_KS_PASS = "<本地签名口令>"
+$env:SESAME_KEY_PASS = "<本地密钥口令>"
+cd "D:\path\to\Sesame-Lovesky"
 pwsh -File scripts\build-release.ps1 `
   -Version 1.5.34 `
   -VersionCode 2026120603
@@ -43,7 +43,7 @@ pwsh -File scripts\build-release.ps1 `
 tools\jdk-17.0.20.1+1
 tools\android-sdk
 tools\gradle-9.4.1\bin\gradle.bat
-keystore\（本地签名密钥，文件名与 alias 按本机配置，不入库）
+本地签名材料（路径、文件名与 alias 按本机配置，不入库）
 ```
 
 输出：
@@ -64,13 +64,13 @@ $env:GRADLE_USER_HOME = "...\tools\gradle-home"
 ## 签名
 
 ```text
-keystore/ 目录下的本地签名密钥
+本地签名材料目录
 alias: 本地配置
-store password: 仅从本地环境变量 SESAME_KS_PASS 读取
-key password: 仅从本地环境变量 SESAME_KEY_PASS 读取
+store 口令：仅从本地环境变量 SESAME_KS_PASS 读取
+key 口令：仅从本地环境变量 SESAME_KEY_PASS 读取
 ```
 
-仓库不保存签名密码；本地构建前设置环境变量，或在命令行传 `-KsPass` / `-KeyPass`。
+仓库不保存签名口令；本地构建前设置环境变量，或在命令行传 `-KsPass` / `-KeyPass`。
 
 ## 常见构建错误
 
@@ -98,7 +98,7 @@ android.overridePathCheck=true
 
 ### 5. 构建成功但安装失败
 
-签名不一致。使用 `keystore/` 的签名，或卸载旧版本（会丢配置，不推荐）。
+签名不一致。使用本地签名材料，或卸载旧版本（会丢配置，不推荐）。
 
 ## 产物归档
 

@@ -7,15 +7,14 @@
 based on Sesame-M / 芝麻粒
 ```
 
-源码与参考：
+## 源码与参考
 
-- 当前项目：`source/Sesame-Lovesky-1.5.31-src.zip`
-- 上游参考：`reference/Sesame-GR-2.0-source.zip`
-- 历史参考：`reference/Sesame-GR-1.9-source.zip`
-- 烟尊参考：`reference/YanZun-source.zip`
+- 当前项目源码：GitHub 仓库 `Loveskyfullmoon/Sesame-Lovesky`
+- 上游参考：Sesame-M、Sesame-GR 等公开仓库与源码归档
+- 其他参考：Xu、Sesame-AG、XRadiant 等公开项目
 
-参考源码仅用于对照学习/移植，版权归各自作者所有。  
-发布或再分发前请遵守原项目 LICENSE。
+参考源码仅用于对照学习与功能移植，版权归各自作者所有。发布或再分发前请遵守原项目 LICENSE。
 
-本项目不包含支付宝官方代码、不包含用户数据、不包含账号凭据。  
-`signing/` 中的签名只用于本项目覆盖安装。
+## 边界
+
+本项目不包含支付宝官方代码、用户数据、账号凭据、签名密钥或证书。仓库中的构建说明只描述本地签名流程，不包含任何实际口令。

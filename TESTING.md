@@ -5,13 +5,13 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r release\Sesame-Lovesky-1.5.31.apk
+adb install -r Sesame-Lovesky-1.5.34.apk
 ```
 
 设备建议：
 
 ```text
-Mi 10 / Android 13 / arm64-v8a
+Android 13 / arm64-v8a 真机
 LSPosed 启用模块，作用域支付宝
 ```
 

@@ -31,10 +31,10 @@ pwsh -File scripts\build-release.ps1 `
 
 ## 签名
 
-默认读取本地 `keystore/` 目录里的签名密钥：
+默认读取本地签名目录中的签名材料：
 
 - 密钥文件名与 alias 按本机配置，不写入仓库
-- store/key password 不写入仓库，只从本地环境变量 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取
+- store/key 口令不写入仓库，只从本地环境变量 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取
 
 参数：`-Keystore`、`-KsAlias`、`-KsPass`、`-KeyPass`。
 
