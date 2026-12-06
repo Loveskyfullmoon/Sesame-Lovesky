@@ -1222,7 +1222,17 @@ public class AntFarm extends ModelTask {
                 if (assign > 0) {
                     String activityId = activityInfo.getString("activityId");
                     String projectName = activityInfo.getString("projectName");
-                    donation(activityId, projectName, assign);
+                    String projectId = activityInfo.optString("projectId", "");
+                    JSONObject donationTarget = null;
+                    // 自营项目必须指定标的物，否则 218「没有指定标的物」
+                    if ("SOLDBY".equals(activityInfo.optString("projectType"))) {
+                        donationTarget = getSoldByDonationTarget(projectId);
+                        if (donationTarget == null) {
+                            Log.farm("公益捐赠❤️[" + projectName + "]为自营项目但暂无可捐标的物，跳过");
+                            continue;
+                        }
+                    }
+                    donation(activityId, projectName, assign, donationTarget);
                     remaining -= assign;
                 }
             }
@@ -1244,11 +1254,67 @@ public class AntFarm extends ModelTask {
     }
 
     private Boolean donation(String activityId, String activityName, int donationAmount) {
+        return donation(activityId, activityName, donationAmount, (JSONObject) null);
+    }
+
+    /** 自营项目标的物：从 batchInfo 里取第一个未完成的 target。 */
+    private JSONObject getSoldByDonationTarget(String projectId) {
+        if (projectId == null || projectId.isEmpty()) {
+            return null;
+        }
+        try {
+            JSONObject jo = new JSONObject(AntFarmRpcCall.getSoldByProjectInfo(projectId));
+            if (!MessageUtil.checkMemo(TAG, jo)) {
+                return null;
+            }
+            JSONObject activityInfo = jo.optJSONObject("activityInfo");
+            JSONArray batchInfo = activityInfo == null ? null : activityInfo.optJSONArray("batchInfo");
+            if (batchInfo == null) {
+                return null;
+            }
+            for (int i = 0; i < batchInfo.length(); i++) {
+                JSONObject batch = batchInfo.getJSONObject(i);
+                JSONArray targetList = batch.optJSONArray("targetList");
+                if (targetList == null) {
+                    continue;
+                }
+                for (int j = 0; j < targetList.length(); j++) {
+                    JSONObject target = targetList.getJSONObject(j);
+                    if (!target.optBoolean("finished")) {
+                        JSONObject donationTarget = new JSONObject();
+                        donationTarget.put("batchId", batch.getString("batchId"));
+                        donationTarget.put("projectId", projectId);
+                        donationTarget.put("targetId", target.getString("targetId"));
+                        return donationTarget;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "getSoldByDonationTarget err:", t);
+        }
+        return null;
+    }
+
+    private Boolean donation(String activityId, String activityName, int donationAmount, JSONObject donationTarget) {
         if (harvestBenevolenceScore < donationAmount) {
             return false;
         }
         try {
-            JSONObject jo = new JSONObject(AntFarmRpcCall.donation(activityId, donationAmount));
+            String result;
+            if (donationTarget == null) {
+                result = AntFarmRpcCall.donation(activityId, donationAmount);
+            } else {
+                result = AntFarmRpcCall.donation(activityId, donationAmount,
+                        donationTarget.getString("batchId"),
+                        donationTarget.getString("projectId"),
+                        donationTarget.getString("targetId"));
+            }
+            JSONObject jo = new JSONObject(result);
+            // 自营项目缺标的物等不可捐场景属正常跳过，不按错误刷屏
+            String memo = jo.optString("memo", "");
+            if (memo.contains("没有指定标的物")) {
+                return false;
+            }
             if (!MessageUtil.checkMemo(TAG, jo)) {
                 return false;
             }

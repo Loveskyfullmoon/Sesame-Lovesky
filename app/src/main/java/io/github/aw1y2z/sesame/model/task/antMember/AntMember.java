@@ -1829,10 +1829,18 @@ public class AntMember extends BaseAntMember {
             if (!jsonObject.has("data")) {
                 return;
             }
-            JSONArray taskModuleList = jsonObject.getJSONObject("data").getJSONArray("taskModuleList");
+            JSONArray taskModuleList = jsonObject.getJSONObject("data").optJSONArray("taskModuleList");
+            if (taskModuleList == null) {
+                // 活动下线/接口降级时不再抛 JSONException 中断整轮会员任务
+                Log.i(TAG, "queryModularTaskList: 无 taskModuleList，跳过本轮");
+                return;
+            }
             for (int i = 0; i < taskModuleList.length(); i++) {
                 JSONObject moduleObj = taskModuleList.getJSONObject(i);
-                JSONArray taskList = moduleObj.getJSONArray("taskList");
+                JSONArray taskList = moduleObj.optJSONArray("taskList");
+                if (taskList == null) {
+                    continue;
+                }
                 for (int j = 0; j < taskList.length(); j++) {
                     processTask(taskList.getJSONObject(j));
                 }
