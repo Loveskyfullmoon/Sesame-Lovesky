@@ -976,7 +976,7 @@ public class ApplicationHook extends XposedModule {
                 }
                 rpcBridge.load();
                 rpcVersion = rpcBridge.getVersion();
-                if (BaseModel.getStayAwake().getValue()) {
+                if (io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getStayAwake()) {
                     try {
                         PowerManager pm = (PowerManager) service.getSystemService(Context.POWER_SERVICE);
                         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, service.getClass().getName());

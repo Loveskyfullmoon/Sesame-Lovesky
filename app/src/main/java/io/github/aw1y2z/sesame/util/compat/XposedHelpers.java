@@ -15,6 +15,13 @@ public final class XposedHelpers {
         return XHelpers.findClass(name, cl);
     }
 
+    public static Object getObjectField(Object obj, String fieldName) {
+        return XHelpers.getObjectField(obj, fieldName);
+    }
+
+    public static Object getStaticObjectField(Class<?> clazz, String fieldName) {
+        return XHelpers.getStaticObjectField(clazz, fieldName);
+    }
     public static Object callMethod(Object obj, String name, Object... args) {
         return XHelpers.callMethod(obj, name, args);
     }
@@ -27,3 +34,4 @@ public final class XposedHelpers {
         return XHelpers.newInstance(clazz, args);
     }
 }
+

@@ -30,8 +30,6 @@ import io.github.aw1y2z.sesame.util.idMap.*;
  * 基础配置模块
  */
 public class BaseModel extends Model {
-     @Getter
-    private static final BooleanModelField stayAwake = new BooleanModelField("stayAwake", "保持唤醒", true);
     @Getter
     private static final IntegerModelField.MultiplyIntegerModelField checkInterval = new IntegerModelField.MultiplyIntegerModelField("checkInterval", "执行间隔(分钟)", 50, 1, 12 * 60, 60_000);
     @Getter
@@ -54,8 +52,6 @@ public class BaseModel extends Model {
     private static final SelectModelField miniGameTaskBlackList = new SelectModelField("miniGameTaskBlackList", "游戏/跳转任务不执行黑名单", new LinkedHashSet<>(), io.github.aw1y2z.sesame.util.idMap.MiniGameTaskListMap::getOptions, "选择不执行的游戏/跳转任务");
     @Getter
     private static final BooleanModelField autoSlideCaptchaEnabled = new BooleanModelField("autoSlideCaptchaEnabled", "自动验证(滑动/拼图)", true);
-    @Getter
-    private static final BooleanModelField unlockAccountLimitEnabled = new BooleanModelField("unlockAccountLimitEnabled", "解除登录账号数限制", true);
 
 
     @Getter
@@ -90,9 +86,7 @@ public class BaseModel extends Model {
     @Override
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
-        modelFields.addField(stayAwake);
         modelFields.addField(autoSlideCaptchaEnabled);
-        modelFields.addField(unlockAccountLimitEnabled);
         modelFields.addField(maxGameTaskSubmitPerDay);
         modelFields.addField(miniGameTaskBlackList);
         modelFields.addField(checkInterval);
@@ -107,6 +101,21 @@ public class BaseModel extends Model {
         return modelFields;
     }
     
+    /** 该「任务名称 + 任务列表」是否被当前账号设为不允许执行。 */
+    public static boolean isMiniGameTaskDisallowed(String taskTitle, String listTitle) {
+        return isMiniGameTaskDisallowed(taskTitle, "", listTitle);
+    }
+
+    /** 带描述的判定：同时兼容只存任务名的旧键。 */
+    public static boolean isMiniGameTaskDisallowed(String taskTitle, String desc, String listTitle) {
+        java.util.Set<String> value = miniGameTaskBlackList.getValue();
+        if (value == null) {
+            return false;
+        }
+        return value.contains(MiniGameTaskListMap.key(MiniGameTaskListMap.name(taskTitle, desc), listTitle))
+                || value.contains(MiniGameTaskListMap.key(taskTitle, listTitle));
+    }
+
     public static void initData() {
         new Thread(() -> {
             try {
@@ -125,8 +134,6 @@ public class BaseModel extends Model {
         try {
             io.github.aw1y2z.sesame.data.AccountSwitchConfig.setAutoSlideCaptchaEnabled(
                     Boolean.TRUE.equals(autoSlideCaptchaEnabled.getValue()));
-            io.github.aw1y2z.sesame.data.AccountSwitchConfig.setUnlockAccountLimitEnabled(
-                    Boolean.TRUE.equals(unlockAccountLimitEnabled.getValue()));
         } catch (Throwable ignored) {
         }
     }

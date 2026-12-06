@@ -1,6 +1,6 @@
 param(
-    [string]$Version = "1.5.34",
-    [int]$VersionCode = 2026120603,
+    [string]$Version = "1.5.35",
+    [int]$VersionCode = 2026120604,
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$AndroidHome = $env:ANDROID_HOME,
     [string]$GradleBin = "",
@@ -116,3 +116,4 @@ Write-Host ""
 Write-Host "APK    : $out"
 Write-Host "Size   : $size"
 Write-Host "SHA256 : $hash"
+

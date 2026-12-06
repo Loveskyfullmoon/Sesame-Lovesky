@@ -304,6 +304,27 @@ public final class GoldenBeansTasks {
                 }
 
                 if (STATUS_TODO.equals(taskStatus)) {
+                    if (goldenbeansRpcCall.TASK_TYPE_CHANGYONG.equals(taskId)) {
+                        if (!Status.hasFlagToday("GoldenBean::changYongFangWen")) {
+                            Status.flagToday("GoldenBean::changYongFangWen");
+                            GoldenBeansSupport.pause(interval);
+                            JSONObject homeJo = GoldenBeansSupport.parse(
+                                    goldenbeansRpcCall.indexFromHome(entry.bizType));
+                            if (GoldenBeansSupport.ok(homeJo)) {
+                                int awardCount = homeJo.optInt("receptionAwardCount", 0);
+                                if (awardCount > 0) {
+                                    Log.goldenBeans("金豆[" + entry.alias + "]常用来访🏠["
+                                            + taskName + "]#获得[" + awardCount + "金豆]");
+                                }
+                                changed = true;
+                            } else {
+                                Log.goldenBeans("金豆[" + entry.alias + "]常用来访⚠️["
+                                        + taskName + "][" + GoldenBeansSupport.describe(homeJo) + "]");
+                                unresolved = true;
+                            }
+                        }
+                        continue;
+                    }
                     // 交易/支付类不再拦截，按普通任务尝试申报
                     if (goldenbeansRpcCall.TASK_TYPE_EXCHANGE.equals(taskId)) {
                         Log.record("金豆[" + entry.alias + "]任务⏭️[" + taskName + "]"

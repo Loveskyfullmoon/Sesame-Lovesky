@@ -61,6 +61,16 @@ public class AppConfig {
     private Integer toastOffsetY = 0;
     private Boolean enableOnGoing = false;
     private Boolean closeCaptchaDialog = true;
+    /** 全局保持唤醒：原按账号配置，1.5.35 起迁到扩展功能，模块级生效 */
+    private Boolean stayAwake = true;
+
+    public Boolean getStayAwake() {
+        return stayAwake == null || stayAwake;
+    }
+
+    public void setStayAwake(Boolean value) {
+        stayAwake = value;
+    }
 
     public Boolean getNewRpc() {
         return newRpc;

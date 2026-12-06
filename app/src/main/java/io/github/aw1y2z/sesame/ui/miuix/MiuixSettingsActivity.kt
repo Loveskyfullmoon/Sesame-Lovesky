@@ -424,16 +424,37 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
         field.type == "BOOLEAN" -> {
             // 以字段编码为 key：行被复用/重排时不要沿用上一个字段的勾选状态
             var checked by remember(field.code) { mutableStateOf(field.value as? Boolean ?: false) }
+            var farmThresholdWarning by remember(field.code) { mutableStateOf(false) }
             SwitchPreference(
                 title = field.name ?: "",
                 summary = field.description,
                 checked = checked,
                 onCheckedChange = {
-                    checked = it
-                    field.setObjectValue(it)
-                    onFieldChanged?.invoke()
+                    if (it && field.code == "farmFoodFullCustomEnabled") {
+                        // 先不落库，等用户看完整警告并二次确认
+                        farmThresholdWarning = true
+                    } else {
+                        checked = it
+                        field.setObjectValue(it)
+                        onFieldChanged?.invoke()
+                    }
                 }
             )
+            if (farmThresholdWarning) {
+                ConfirmDialog(
+                    title = "开启自定义满饲料阈值？",
+                    text = "开启后，当饲料即将满仓时，领取大于剩余仓位的饲料会损失超出部分。\n\n" +
+                            "例如：饲料仓上限 1800g，当前 1750g，领取 90g 只会到账 50g，损失 40g。\n\n" +
+                            "关闭时使用默认余量 90g；余量填 0 表示不限制领取，直到服务端拒绝。确认开启？",
+                    onConfirm = {
+                        farmThresholdWarning = false
+                        checked = true
+                        field.setObjectValue(true)
+                        onFieldChanged?.invoke()
+                    },
+                    onDismiss = { farmThresholdWarning = false }
+                )
+            }
         }
 
         field.type in listOf("INTEGER", "MULTIPLY_INTEGER") -> {

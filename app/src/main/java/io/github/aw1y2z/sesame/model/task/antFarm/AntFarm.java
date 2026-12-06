@@ -30,6 +30,7 @@ import io.github.aw1y2z.sesame.entity.CustomOption;
 import io.github.aw1y2z.sesame.entity.FarmOrnaments;
 import io.github.aw1y2z.sesame.model.base.GameTaskCompleter;
 import io.github.aw1y2z.sesame.model.base.TaskAlternative;
+import io.github.aw1y2z.sesame.model.task.antGame.LinkTaskAlternative;
 import io.github.aw1y2z.sesame.model.base.TaskCommon;
 import io.github.aw1y2z.sesame.model.extensions.ExtensionsHandle;
 import io.github.aw1y2z.sesame.model.normal.answerAI.AnswerAI;
@@ -182,6 +183,9 @@ public class AntFarm extends ModelTask {
     private ChoiceModelField donationType;
     private IntegerModelField donationAmount;
     private BooleanModelField receiveFarmTaskAward;
+    private BooleanModelField farmFoodFullCustomEnabled;       // 满饲料判定 | 自定义阈值
+    private IntegerModelField farmFoodFullMargin;               // 满饲料判定 | 余量(g)
+    private BooleanModelField enableLinkGameTask;               // 小鸡乐园 | 三毛/跳转任务增强
     private BooleanModelField useAccelerateTool;
     private SelectModelField useAccelerateToolOptions;
     private BooleanModelField feedFriendAnimal;
@@ -221,6 +225,11 @@ public class AntFarm extends ModelTask {
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
         modelFields.addField(receiveFarmTaskAward = new BooleanModelField("receiveFarmTaskAward", "饲料任务及奖励", false));
+        modelFields.addField(farmFoodFullCustomEnabled = new BooleanModelField("farmFoodFullCustomEnabled",
+                "满饲料判定 | 自定义阈值", false));
+        modelFields.addField(farmFoodFullMargin = new IntegerModelField("farmFoodFullMargin",
+                "满饲料判定 | 余量(g，0=不限制)", 90, 0, 1800)
+                .setDependsOn("farmFoodFullCustomEnabled"));
         modelFields.addField(AutoAntFarmDoFarmTaskList = new BooleanModelField("AutoAntFarmDoFarmTaskList", "庄园饲料 | 自动黑名单", true).setDependsOn("receiveFarmTaskAward"));
         modelFields.addField(AntFarmDoFarmTaskList = new SelectModelField("AntFarmDoFarmTaskList", "庄园饲料 | 黑名单列表", new LinkedHashSet<>(), AlipayAntFarmDoFarmTaskList::getList).setDependsOn("AutoAntFarmDoFarmTaskList"));
         modelFields.addField(useNewEggTool = new BooleanModelField("useNewEggTool", "新蛋卡 | 使用", false));
@@ -266,6 +275,8 @@ public class AntFarm extends ModelTask {
         modelFields.addField(sleepTime = new StringModelField("sleepTime", "小鸡睡觉 | 时间", "2001").setDependsOn("enableSleep"));
         modelFields.addField(sleepMinutes = new IntegerModelField("sleepMinutes", "小鸡睡觉 | 时长(分钟)", 10 * 59, 1, 10 * 60).setDependsOn("enableSleep"));
         modelFields.addField(recordFarmGame = new BooleanModelField("recordFarmGame", "小鸡乐园 | 游戏改分(星星球、登山赛、飞行赛、揍小鸡)", false));
+        modelFields.addField(enableLinkGameTask = new BooleanModelField("enableLinkGameTask",
+                "小鸡乐园 | 三毛/跳转任务增强(GR)", true));
         List<String> farmGameTimeList = new ArrayList<>();
         farmGameTimeList.add("2200-2400");
         modelFields.addField(farmGameTime = new ListModelField.ListJoinCommaToStringModelField("farmGameTime", "小鸡乐园 " + "| 游戏时间(范围)", farmGameTimeList).setDependsOn("recordFarmGame"));
@@ -1871,7 +1882,16 @@ public class AntFarm extends ModelTask {
         if (foodStockLimit <= 0) {
             return false;
         }
-        int threshold = Math.max(0, foodStockLimit - FARM_FOOD_FULL_MARGIN);
+        int margin = FARM_FOOD_FULL_MARGIN;
+        if (Boolean.TRUE.equals(farmFoodFullCustomEnabled.getValue())) {
+            Integer configured = farmFoodFullMargin.getValue();
+            margin = configured == null ? FARM_FOOD_FULL_MARGIN : configured;
+        }
+        // 0 或负数：不按“仓满”拦截，继续领/喂到服务端拒绝为止
+        if (margin <= 0) {
+            return false;
+        }
+        int threshold = Math.max(0, foodStockLimit - margin);
         return foodStock >= threshold;
     }
 
@@ -2024,6 +2044,26 @@ public class AntFarm extends ModelTask {
                     continue;
                 }
                 if (taskStatus == TaskStatus.RECEIVED || taskStatus != Mode) {
+                    continue;
+                }
+                String targetUrl = jo.optString("targetUrl", jo.optString("taskJumpUrl",
+                        jo.optString("link", "")));
+                String bizKey = jo.optString("bizKey", jo.optString("taskId"));
+                boolean gameLike = bizKey.contains("GAME")
+                        || bizKey.toUpperCase().contains("HEART_DONAT")
+                        || (title + jo.optString("desc", "")).contains("玩游戏得")
+                        || (title + jo.optString("desc", "")).contains("去玩");
+                if (taskStatus == TaskStatus.TODO && gameLike && !targetUrl.isEmpty()
+                        && Boolean.TRUE.equals(enableLinkGameTask.getValue())
+                        && LinkTaskAlternative.handleGameTask(new LinkTaskAlternative.GameTask(
+                        "AntFarmDoFarmTaskList", title, jo.optString("desc", ""), targetUrl,
+                        taskStatus.name())
+                        .bizKey(bizKey)
+                        .rights(jo.optInt("rightsTimes"), jo.optInt("rightsTimesLimit"))
+                        .taskSceneCode(jo.optString("sceneCode", "ANTFARM"))
+                        .scene(jo.optString("sceneCode", "ANTFARM"), "ANTFARM"))) {
+                    receiveFarmTaskAward(jo);
+                    TimeUtil.sleep(1000);
                     continue;
                 }
                 if (taskStatus == TaskStatus.TODO && !doFarmTask(jo)) {
@@ -2316,6 +2356,13 @@ public class AntFarm extends ModelTask {
                 add2FoodStock(awardCount);
                 String title = task.optString("title", "");
                 Log.farm("饲料领取🎖️任务[" + title + "]奖励#获得[" + awardCount + "g]");
+                return true;
+            }
+            String upperAwardType = awardType.toUpperCase();
+            if (upperAwardType.contains("FEED") || upperAwardType.contains("FOOD")
+                    || upperAwardType.contains("ADVANCED")) {
+                Log.farm("饲料领取🎖️任务[" + task.optString("title", "")
+                        + "]奖励#获得[高级饲料]");
                 return true;
             }
         } catch (Throwable t) {
@@ -5492,3 +5539,5 @@ public class AntFarm extends ModelTask {
         }
     }
 }
+
+

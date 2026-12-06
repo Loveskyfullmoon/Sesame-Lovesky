@@ -65,6 +65,8 @@ public class goldenbeansRpcCall {
     public static final String TASK_TYPE_GAME_CENTER = "JINDOULEYUAN_TRIGGER";
     /** 换豆任务类型 */
     public static final String TASK_TYPE_EXCHANGE = "MANURE_EXCHANGE";
+    /** 常用来访任务：访问主页瞬间由服务端自动发奖 */
+    public static final String TASK_TYPE_CHANGYONG = "GOLDEN_BEAN_TASK_CHANGYONGFANGWEN";
     /** 直接触发类动作 */
     public static final String ACTION_TYPE_TRIGGER = "TRIGGER";
     /** 乐园触发类动作 */
@@ -90,6 +92,15 @@ public class goldenbeansRpcCall {
         params.put("bizType", bizType);
         params.put("darwinSceneList", new JSONArray());
         params.put("source", source);
+        params.put("version", VERSION);
+        return request("com.alipay.goldenbean.index", params);
+    }
+
+    /** 用支付宝首页入口 source 重访主页，触发“常用来访”自动发奖 */
+    public static String indexFromHome(String bizType) throws Exception {
+        JSONObject params = new JSONObject();
+        params.put("bizType", bizType);
+        params.put("source", "ch_appcenter__chsub_commonapp");
         params.put("version", VERSION);
         return request("com.alipay.goldenbean.index", params);
     }

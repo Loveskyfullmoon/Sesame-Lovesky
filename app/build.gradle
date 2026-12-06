@@ -5,7 +5,7 @@ android {
     def version = project.getProperties().get("version")
     if (version == null || "unspecified".equalsIgnoreCase(version)) {
         // 默认版本号；正式发布时由 CI 通过 -Pversion=<tag> 覆盖
-        version = "1.5.34"
+        version = "1.5.35"
     }
     project.ext.appVersion = version
     // 取 git 信息：用 providers.exec 而不是 '.execute()'——
@@ -137,3 +137,4 @@ dependencies {
     implementation "top.yukonga.miuix.kmp:miuix-preference:0.9.4"
     implementation "androidx.compose.material:material-icons-extended:1.7.8"
 }
+

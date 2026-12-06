@@ -153,18 +153,18 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.34 更新说明")
+        .setTitle("1.5.35 更新说明")
         .setMessage(
-            "1. 小程序全通道抓包整包移植：OkHttp HTTP/WebSocket、Ariver WebSocket/JSAPI、H5 传输层、HttpURLConnection、Android/UC WebView\n" +
-                    "2. 抓包记录统一写入「抓包记录」，游戏自动抓包不再要求同时打开调试日志\n" +
-                    "3. 庄园执行顺序改为：饲料任务列表 → 满饲料游戏改分 → 做面包等消耗\n" +
-                    "4. 饲料未满时先领饲料；补不满则本轮跳过游戏改分与做面包，不影响其他领饲料任务\n" +
-                    "5. 做面包前强制复核游戏改分；未完成最多重试 3 次，仍失败则本轮停止消耗\n" +
-                    "6. 做面包保留饲料与最早制作时间继续可配，制作放在游戏改分之后\n" +
-                    "7. 公开仓库清理签名密钥与密码痕迹，签名密码改为只从本地环境变量读取\n" +
-                    "8. 恢复 1.4.0–1.5.32 历史文档，文档中的账号昵称已脱敏\n" +
-                    "9. Release 下载页移除 Windows/Linux 校验命令块，下载说明参照 GR/M 排版\n" +
-                    "10. 版本号 1.5.34 / 2026120603"
+            "1. 适配 LSPatch / NPatch 本地模式与内嵌模式：保持 libxposed API 102 单 Java 入口，未 root 环境可用\n" +
+                    "2. 移植 GR 2.0.4 跳转/游戏任务引擎：支持约 0.3 元档游戏中心任务与真实行为上报\n" +
+                    "3. 金豆夺宝新增“常用来访”任务：首页入口重访触发服务端自动发豆，当日去重\n" +
+                    "4. 蚂蚁庄园爱心捐赠任务支持领取高级饲料奖励，不再把 HEART_DONAT 一律跳过\n" +
+                    "5. 满饲料判定改为可开关：关闭时默认余量 90g 并折叠设置；开启可调余量，0=不限制领取\n" +
+                    "6. 开启自定义满饲料阈值时弹窗警告“超仓损失”，需二次确认后才生效\n" +
+                    "7. 新增“小鸡乐园｜三毛/跳转任务增强”开关，可单独关闭 GR 跳转任务引擎\n" +
+                    "8. “解除登录账号数限制”“保持唤醒”从账号配置迁移到扩展功能，改为模块级全局生效\n" +
+                    "9. 新增好友能力探测：只枚举支付宝好友相关类方法，不发起任何好友请求，为后续加好友适配留接口\n" +
+                    "10. 版本号 1.5.35 / 2026120604"
         )
         .setPositiveButton("知道了", null)
         .show()
@@ -175,7 +175,7 @@ private fun showLicenseDialog(activity: MiuixBaseActivity) {
         .setTitle("授权说明")
         .setMessage(
             "本项目基于 yu1989324402 版 Xu、烟尊版芝麻粒、aw1y2z 版 Sesame-M、Dragon813 版 Sesame-GR、TKaxv-7S 版 Sesame、constanline 版 XQuickEnergy 与 pansong291 版 XQuickEnergy 开发。\n\n" +
-                    "本项目基于 libxposed API 102 运行于 LSPosed 框架。\n\n" +
+                    "本项目基于 libxposed API 102，可运行于 LSPosed、LSPatch / NPatch 本地或内嵌模式。\n\n" +
                     "遵循前述所有基于库的协议，并禁止用于任何商业用途、禁止二次修改后闭源发布。\n\n" +
                     "特别感谢芝麻粒生态的维护者与贡献者们（TKaxv-7S、Dragon813、LazyImmortal、Fansirsqi 等）的无私付出。"
         )

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.aw1y2z.sesame.data.AccountSwitchConfig
+import io.github.aw1y2z.sesame.data.AppConfig
 import io.github.aw1y2z.sesame.data.TokenConfig
 import io.github.aw1y2z.sesame.util.idMap.UserIdMap
 import io.github.aw1y2z.sesame.util.FileUtil
@@ -93,6 +94,8 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
     var switchEnabled by remember { mutableStateOf(AccountSwitchConfig.isAccountSwitchEnabled()) }
     var switchMode by remember { mutableStateOf<String?>(null) }
     var switchText by remember { mutableStateOf("") }
+    var stayAwakeEnabled by remember { mutableStateOf(AppConfig.INSTANCE.stayAwake != false) }
+    var unlockAccountLimit by remember { mutableStateOf(AccountSwitchConfig.isUnlockAccountLimitEnabled()) }
 
     Scaffold(
         topBar = {
@@ -173,8 +176,40 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
             }
             Spacer(Modifier.height(12.dp))
 
+            SmallTitle(text = "全局开关")
+            CardColumn {
+                SwitchPreference(
+                    title = "保持唤醒",
+                    summary = "模块级生效：运行期间保持屏幕/CPU 唤醒，不再按账号保存",
+                    checked = stayAwakeEnabled,
+                    onCheckedChange = {
+                        stayAwakeEnabled = it
+                        AppConfig.INSTANCE.stayAwake = it
+                        AppConfig.save()
+                    }
+                )
+                SwitchPreference(
+                    title = "解除登录账号数限制",
+                    summary = "模块级生效：允许支付宝登录更多账号，不再按账号保存",
+                    checked = unlockAccountLimit,
+                    onCheckedChange = {
+                        unlockAccountLimit = it
+                        AccountSwitchConfig.setUnlockAccountLimitEnabled(it)
+                    }
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
             SmallTitle(text = "其他")
             CardColumn {
+                ArrowPreference(
+                    title = "好友能力探测",
+                    summary = "只枚举支付宝加好友相关类的方法，不发起请求；结果写入 sesame/friend_probe.json",
+                    onClick = {
+                        activity.sendItemsBroadcast("friend", "probe", null)
+                        ToastUtil.show(context, "已发送探测请求，请稍后查看日志/文件")
+                    }
+                )
                 ArrowPreference(
                     title = "清空光盘行动图片",
                     onClick = { showDishDialog = true }

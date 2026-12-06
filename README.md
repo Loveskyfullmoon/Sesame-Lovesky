@@ -4,8 +4,8 @@
 
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
-- 当前版本：**芝麻粒-Lovesky 1.5.34**
-- 1.5.34 更新：小程序全通道抓包整包移植、抓包记录不再依赖调试日志、庄园改为「领饲料 → 满料游戏改分 → 厨房/喂食 → 做面包」、改分失败三次本轮停止消耗、公开仓库清理签名材料与口令痕迹、恢复 1.4.0–1.5.32 历史文档、Release 下载页移除校验命令块。详见 [1.5.34 模块功能与实现](docs/1.5.34-模块功能与实现.md) 与 [GR 移植清单](docs/1.5.34-GR移植清单.md)。
+- 当前版本：**芝麻粒-Lovesky 1.5.35**
+- 1.5.35 更新：适配 LSPatch / NPatch 本地与内嵌模式；移植 GR 2.0.4 跳转/游戏任务引擎（约 0.3 元档）；金豆新增“常用来访”；庄园爱心捐赠可领高级饲料；满饲料阈值改为可开关（默认 90g，0=不限制，开启需二次确认）；“保持唤醒”“解除登录账号数限制”迁移到扩展功能全局生效；新增好友能力探测。详见 [1.5.35 模块功能与实现](docs/1.5.35-模块功能与实现.md) 与 [GR 移植清单](docs/1.5.35-GR移植清单.md)。
 - 下载：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
 - applicationId：`io.github.lovesky.sesame`
 - 可与原版 Sesame-M（`io.github.aw1y2z.sesame`）共存安装；配置目录独立为 `sesame-Lovesky`。两个模块可以同时安装，但**不要同时启用**，否则会重复执行任务。
@@ -15,10 +15,10 @@
 ## 下载安装
 
 - 最新版：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
-- 1.5.34 直链：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.34/Sesame-Lovesky-1.5.34.apk>
-- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.34/Sesame-Lovesky-1.5.34.apk.sha256>
+- 1.5.35 直链：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.35/Sesame-Lovesky-1.5.35.apk>
+- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.35/Sesame-Lovesky-1.5.35.apk.sha256>
 - 历史版本：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
-- 本地归档：`releases/archive/1.5.34/`
+- 本地归档：`releases/archive/1.5.35/`
 
 安装后在 LSPosed 中启用「芝麻粒-Lovesky」，作用域勾选支付宝，强制停止并重新打开支付宝即可。升级安装不会清除配置；不要与其他同源模块同时启用。
 
@@ -77,6 +77,10 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [1.5.35 模块功能与实现](docs/1.5.35-模块功能与实现.md) | 1.5.35 全模块代码地图、LSPatch/NPatch 适配、设置与操作说明 |
+| [1.5.35 GR 移植清单](docs/1.5.35-GR移植清单.md) | GR 2.0.4 跳转任务引擎、金豆回访、高级饲料逐项对照 |
+| [1.5.35 真机验证记录](docs/1.5.35-真机验证记录.md) | Mi 10 安装、启动、设置与任务日志验证 |
+| [1.5.35 优化与修复说明](docs/1.5.35-优化与修复说明.md) | 本版改动清单与升级兼容说明 |
 | [1.5.34 模块功能与实现](docs/1.5.34-模块功能与实现.md) | 1.5.34 全通道抓包、庄园编排、模块代码地图、设置与操作说明 |
 | [1.5.34 GR 移植清单](docs/1.5.34-GR移植清单.md) | GR 2.0–2.0.4 逐项对照：本次完成 / 已有 / 部分 / 未移植 / 不适用 |
 | [1.5.34 真机验证记录](docs/1.5.34-真机验证记录.md) | Mi 10 安装、抓包挂载、庄园顺序、日志与未覆盖项 |

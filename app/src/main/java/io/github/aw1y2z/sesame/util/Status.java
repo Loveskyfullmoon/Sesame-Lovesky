@@ -95,7 +95,21 @@ public class Status {
      * 金豆，已领取奖励的任务ID
      */
     private final Set<String> goldenBeansTaskReceivedSet = new HashSet<>();
-    
+
+    /** 游戏/跳转任务当日执行次数（key=task|任务名[描述]||任务列表类）。 */
+    private final Map<String, Integer> gameTaskSubmitLogList = new HashMap<>();
+
+    public static synchronized int getGameTaskSubmitCountToday(String key) {
+        ensureLoadedForCurrentUid();
+        Integer count = INSTANCE.gameTaskSubmitLogList.get(key);
+        return count == null ? 0 : count;
+    }
+
+    public static synchronized void incrGameTaskSubmitToday(String key) {
+        ensureLoadedForCurrentUid();
+        INSTANCE.gameTaskSubmitLogList.put(key, getGameTaskSubmitCountToday(key) + 1);
+        save();
+    }
     public static synchronized Boolean hasFlagToday(String tag) {
         // 读也要先对齐归属，否则会拿「别的账号/空的状态」判断
         ensureLoadedForCurrentUid();

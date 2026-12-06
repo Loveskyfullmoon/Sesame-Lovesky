@@ -7,9 +7,11 @@ import java.util.Iterator;
 import java.util.Objects;
 
 import io.github.aw1y2z.sesame.data.TokenConfig;
+import io.github.aw1y2z.sesame.hook.ApplicationHook;
 import io.github.aw1y2z.sesame.hook.Toast;
 import io.github.aw1y2z.sesame.model.task.antSports.AntSportsRpcCall;
 import io.github.aw1y2z.sesame.model.task.protectEcology.ProtectTreeRpcCall;
+import io.github.aw1y2z.sesame.util.FriendProbe;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.MessageUtil;
 import io.github.aw1y2z.sesame.util.Status;
@@ -50,6 +52,11 @@ public class ExtensionsHandle {
                     addCustomWalkPathIdQueue((String) data);
                 } else if (Objects.equals("clearCustomWalkPathIdQueue", fun)) {
                     clearCustomWalkPathIdQueue();
+                }
+                break;
+            case "friend":
+                if (Objects.equals("probe", fun)) {
+                    FriendProbe.probe(ApplicationHook.getClassLoader());
                 }
                 break;
         }
