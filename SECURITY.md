@@ -42,15 +42,15 @@ git diff --cached --name-only
 
 ## 四、构建产物
 
-- `dist/Sesame-Lovesky-1.5.36-<abi>.apk` 为签名包，只上传到 GitHub Release，不提交源码仓库；
-- `releases/archive/1.5.36/` 为本地归档，包含 APK、SHA256、源码 zip、patch；
+- `dist/Sesame-Lovesky-1.5.37-<abi>.apk` 为签名包，只上传到 GitHub Release，不提交源码仓库；
+- 本机仓库外归档目录保存 APK、SHA256、源码 zip、patch 与发布说明，不进入公开仓库；公开文档不列出本机路径。
 - 发布前核对 `SHA256.txt` 与 GitHub Release 资产一致。
 
 ## 五、日志与抓包
 
 - 抓包记录可能包含 Cookie、Token、账号标识、订单号、好友信息；
 - 对外提供日志前，必须删除或替换上述字段；
-- 真机日志只归档到本地 `history/device-logs/`，不提交公开仓库；
+- 真机日志只归档到本机日志目录（不入库），不提交公开仓库；
 - 如需在 Issue 中附日志，先脱敏，并只保留与问题相关的最小片段。
 
 ## 六、漏洞与安全问题报告

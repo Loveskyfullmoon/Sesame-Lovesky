@@ -1,5 +1,16 @@
 ﻿# 更新记录
 
+## 1.5.37（2026-12-06）
+
+- 版本号升级到 1.5.37 / versionCode 2026120606；关于页更新说明同步为本版 10 条。
+- **修复体育游乐记（乐游记）未注册**：`SesameSports` 加入 `ModelOrder`；修复前源码存在但运行时不实例化，OTHER 分组无任何日志。
+- 三个 ABI 包重新签名：`arm64-v8a`、`armeabi-v7a`、`universal`，同一签名可覆盖升级。
+- 新增 1.5.37 模块功能与实现、FPA/ABI 适配、真机验证、优化与修复说明。
+- 新增“手动加好友抓包”流程说明：只由用户手动添加一次测试好友，模块抓取请求/响应，不自动发起请求；真机被支付宝 `1009` 风控拦截，未发出成功申请。
+- 真机确认体育游乐记授权换 token 成功，`pageroute` 返回 `APPLET_HOME`，按保护逻辑暂停；游戏中心 180 秒试玩任务请求已抓到，未执行真实游玩或伪造进度。
+- README、Release、SECURITY 与公开文档移除本地归档路径；源码、APK、日志只在本机按版本归档。
+- 公开仓库继续排除签名、口令、证书、账号、设备标识、原始抓包与真实日志。
+
 ## 1.5.36（2026-12-06）
 
 - 按 ABI 拆分为 `arm64-v8a`、`armeabi-v7a`、`universal` 三个签名包，统一由 `scripts/build-release.ps1` 构建、zipalign、签名、verify。
@@ -10,7 +21,7 @@
 - 好友能力探测保留：确认 `SocialSdkContactService.addFriend(Bundle)`、`addFriendBatch`、`addFriendDialogBatch`、`acceptFriendRequest` 存在；底层 `MobileRelationManagePBService.addFriendRequest`，`bizType=9`。
 - 好友自动添加仍未接入：没有目标名单、频率限制和风控策略，本版不发起任何好友请求。
 - 新增 1.5.36 模块功能与实现、FPA/ABI 适配、真机验证、优化与修复说明、免责声明与安全边界文档。
-- 归档三个 ABI 包、SHA256、源码 zip、patch、真机截图、好友探测结果与完整设备日志到本地 `releases/`、`history/`、`reference/`。
+- 归档三个 ABI 包、SHA256、源码 zip、patch 与真机日志到本机，不进入公开仓库。
 - 公开仓库排除签名、口令、账号、设备标识、本机路径与真实日志。
 
 ## 1.5.35（2026-12-06）

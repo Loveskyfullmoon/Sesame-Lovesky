@@ -33,8 +33,8 @@ $env:SESAME_KS_PASS = "<本地签名口令>"
 $env:SESAME_KEY_PASS = "<本地密钥口令>"
 cd "D:\path\to\Sesame-Lovesky"
 pwsh -File scripts\build-release.ps1 `
-  -Version 1.5.36 `
-  -VersionCode 2026120605
+  -Version 1.5.37 `
+  -VersionCode 2026120606
 ```
 
 脚本会自动解析：
@@ -105,7 +105,7 @@ android.overridePathCheck=true
 
 ## 产物归档
 
-发版后按 `releases/archive/<版本>/` 归档，至少包含：
+发版后在本机仓库外的归档目录按版本归档，至少包含：
 
 ```text
 Sesame-Lovesky-<版本>.apk

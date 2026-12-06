@@ -153,18 +153,18 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.5.36 更新说明")
+        .setTitle("1.5.37 更新说明")
         .setMessage(
-            "1. 新增按 ABI 拆包：arm64-v8a（64 位主流设备）、armeabi-v7a（32 位旧设备）、universal（全架构兜底）\n" +
-                    "2. 三个包统一使用同一签名，升级安装不会清配置；无法确定架构时优先用 universal\n" +
-                    "3. 最低系统保持 Android 8.0（API 26），targetSdk 34\n" +
-                    "4. 保持 libxposed API 102 单 Java 入口，模块声明兼容 FPA 3.8 的模块读取方式\n" +
-                    "5. FPA 3.8 自身要求 Android 11（API 30）及以上，Android 8.0 设备请使用 LSPatch/NPatch 方案\n" +
-                    "6. 好友能力探测保留：只枚举支付宝加好友相关类方法，不发起任何好友请求\n" +
-                    "7. 保留乐游记静默 RPC 与小游戏抓包链路；重启前任务已完成，重启后复测因 ADB 掉线待补\n" +
-                    "8. 新增 1.5.36 模块功能与实现文档，补充各模块代码块、设置项与操作说明\n" +
-                    "9. 公开仓库继续排除签名、口令、账号与本机路径等敏感信息\n" +
-                    "10. 版本号 1.5.36 / 2026120605"
+            "1. 版本升级到 1.5.37 / 2026120606\n" +
+                    "2. 修复体育游乐记（乐游记）未注册到 ModelOrder 的问题，真机已能加载并按路由保护暂停\n" +
+                    "3. 补充 Mi 10 真机回归记录：好友能力探测、乐游记与小游戏抓包状态\n" +
+                    "4. 好友自动添加继续限定为接口探测，不自动发起请求；需明确测试账号与频率策略\n" +
+                    "5. 保留三 ABI 拆包与同一签名：arm64-v8a、armeabi-v7a、universal\n" +
+                    "6. 最低系统保持 Android 8.0（API 26）；FPA 3.8 自身要求 Android 11（API 30）及以上，8.0 设备请用 LSPatch/NPatch\n" +
+                    "7. 重写 1.5.37 模块功能与实现文档，补充代码块含义、实现方式、模块设置与操作说明\n" +
+                    "8. 从 README、Release 与文档中移除本地归档路径，避免公开本机目录结构\n" +
+                    "9. 公开仓库继续排除签名、口令、账号、设备日志与本机路径等敏感信息\n" +
+                    "10. 同步更新免责声明、安全边界与已知问题，并发布三个 ABI 包、SHA256 校验文件与源码归档"
         )
         .setPositiveButton("知道了", null)
         .show()

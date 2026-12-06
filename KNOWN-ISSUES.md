@@ -1,14 +1,14 @@
 # KNOWN-ISSUES.md
 
-截至 1.5.36，已知限制、未真机确认项和明确暂不做项。
+截至 1.5.37，已知限制、未真机确认项和明确暂不做项。
 
-## 1.5.36 新增未完成项
+## 1.5.37 新增未完成项
 
 ### 好友自动添加
 
 - 已确认 `SocialSdkContactService.addFriend(Bundle)`、`addFriendBatch`、`addFriendDialogBatch` 存在，底层走 `MobileRelationManagePBService.addFriendRequest(AddFriendReqPB)`，`bizType=9`。
 - 当前仍只有 `FriendProbe` 探测，没有自动添加实现；缺少目标名单、频率限制、风控策略与失败重试。
-- 不应在未确认目标账号的情况下直接发请求。
+- Mi 10 手动点击「加好友」被支付宝风控拦截：`RPCException [1009] 您的设备可能存在风险，请检查或切换设备`，未观察到 `342` 或 `306`；不要尝试绕过风控。
 
 ### FPA 3.8 与 Android 8.0
 
@@ -17,11 +17,12 @@
 - Android 8.0 未 root 设备只能走 LSPatch / NPatch。
 - 尚未在真正未 root 设备上执行 FPA 3.8 补丁安装。
 
-### 重启后的乐游记 / 小游戏回归
+### 乐游记 / 小游戏回归
 
-- Mi 10 重启后 ADB 掉线，未能自动拉起支付宝并触发 `SPORTS` 分组。
-- 抓包 hook 已在重启前确认安装，覆盖 20+ 通道；小游戏实际请求/响应未在重启后确认。
-- 运动日志出现 `MAP_BRANCH_STATUS_WRONG`，乐游记未确认执行。
+- 首次 1.5.37 构建发现 `SesameSports` 未注册到 `ModelOrder`，已修复并重新构建；修复后设置页出现「体育游乐记」入口。
+- 真机已执行体育游乐记：授权码换 token 成功，`pageroute` 返回 `APPLET_HOME`，不是 `DOG_HOME`，模块按保护逻辑暂停；未推进节点、未消耗体力。
+- 游戏中心 `queryHomePage` 已抓到 180 秒试玩任务（`taskId=202610211767952159`、`appId=2021006152605856`、`timeSeconds=180`），但没有执行真实小游戏或伪造进度。
+- OTHER 分组可完整结束；动物竞猜因 `quchongciapi.dongwuyouxi.com` / `qumaoxianapi.dongwuyouxi.com` 超时与 token 失效，未完成。
 
 ## P0：仍需真机观察的功能
 
