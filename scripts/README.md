@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
 
 - `keystore/sesame-friendcleanup.jks`
 - alias `sesame`
-- store/key password `[REDACTED]`
+- store/key password 不写入仓库，只从本地环境变量 `SESAME_KS_PASS` / `SESAME_KEY_PASS` 读取
 
 参数：`-Keystore`、`-KsAlias`、`-KsPass`、`-KeyPass`。
 

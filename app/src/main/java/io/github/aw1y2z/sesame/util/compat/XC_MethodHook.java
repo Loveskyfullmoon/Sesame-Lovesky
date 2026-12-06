@@ -1,5 +1,7 @@
 package io.github.aw1y2z.sesame.util.compat;
 
+import java.lang.reflect.Member;
+
 /**
  * API 102 临时迁移兼容层：模拟旧 Xposed {@code XC_MethodHook} 的 before/after 模型。
  * 由 {@link io.github.aw1y2z.sesame.util.XHelpers} 桥接到 libxposed 的 Hook 链。
@@ -9,6 +11,8 @@ public abstract class XC_MethodHook {
     public static final class MethodHookParam {
         public Object thisObject;
         public Object[] args;
+        /** 被挂载的方法/构造器，兼容旧 Xposed 的 param.method。 */
+        public Member method;
         public Object result = null;
         public boolean hasResult = false;
         public Throwable exception = null;

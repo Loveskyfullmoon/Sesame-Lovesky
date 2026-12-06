@@ -446,9 +446,8 @@ public class ApplicationHook extends XposedModule {
                         AlipayMiniMarkHelper.init(classLoader);
                         AuthCodeHelper.init(classLoader);
                         // 小程序抓包（游戏等小程序数据）：与日志页「抓包记录」共用开关
-                        MiniProgramHook.install(classLoader, processName);
-                        MiniGameWsHook.install(classLoader);
-                        MiniHttpBridgeHook.install(classLoader);
+                        MiniProgramCaptureHook.install(classLoader, processName);
+                        // 全通道抓包已覆盖 OkHttp/WebSocket/H5/HttpURLConnection/WebView，旧的两个补丁不再挂载，避免重复记录
                         // 捕获宿主真实 MtopBuilder，供芝麻粒游乐记/体育游乐记主动发 MTOP 请求
                         installMtopLoaderHook();
                         installMtopCaptureHooks(classLoader);
@@ -738,9 +737,7 @@ public class ApplicationHook extends XposedModule {
                             context = (Context) param.args[0];
                             classLoader = remoteClassLoader;
                             AppConfig.load();
-                            MiniProgramHook.install(remoteClassLoader, processName);
-                            MiniGameWsHook.install(remoteClassLoader);
-                            MiniHttpBridgeHook.install(remoteClassLoader);
+                            MiniProgramCaptureHook.install(remoteClassLoader, processName);
                             RpcDebugHook.hookDiagnostics(remoteClassLoader);
                             // 子进程启动时配置可能还没加载完：复制 GR 的轮询补偿，
                             // 避免「开了抓包但 :nebula 里的小游戏没有记录」。
@@ -749,9 +746,7 @@ public class ApplicationHook extends XposedModule {
                                     try {
                                         Thread.sleep(5000L);
                                         AppConfig.load();
-                                        MiniProgramHook.install(remoteClassLoader, processName);
-                            MiniGameWsHook.install(remoteClassLoader);
-                            MiniHttpBridgeHook.install(remoteClassLoader);
+                                        MiniProgramCaptureHook.install(remoteClassLoader, processName);
                             RpcDebugHook.hookDiagnostics(remoteClassLoader);
                                     } catch (InterruptedException e) {
                                         return;
@@ -1608,11 +1603,10 @@ public class ApplicationHook extends XposedModule {
                             if (AppConfig.INSTANCE.getEnableDebugLog()
                                     || (Boolean.TRUE.equals(AppConfig.INSTANCE.getGameAutoCapture())
                                     && Boolean.TRUE.equals(AppConfig.INSTANCE.getGameCaptureActive()))) {
-                                MiniProgramHook.install(classLoader, processName);
-                        MiniGameWsHook.install(classLoader);
-                        MiniHttpBridgeHook.install(classLoader);
+                                MiniProgramCaptureHook.install(classLoader, processName);
+                        // 全通道抓包已覆盖 OkHttp/WebSocket/H5/HttpURLConnection/WebView，旧的两个补丁不再挂载，避免重复记录
                             } else {
-                                MiniProgramHook.uninstall();
+                                MiniProgramCaptureHook.uninstall();
                             }
                             Log.i(TAG, "reload AppConfig from UI");
                         } catch (Throwable th) {

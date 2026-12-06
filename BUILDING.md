@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
 tools\jdk-17.0.20.1+1
 tools\android-sdk
 tools\gradle-9.4.1\bin\gradle.bat
-keystore\sesame-friendcleanup.jks（alias sesame / [REDACTED]）
+keystore\sesame-friendcleanup.jks（alias sesame，密码只从本地环境变量读取）
 ```
 
 输出：
@@ -62,11 +62,11 @@ $env:GRADLE_USER_HOME = "...\tools\gradle-home"
 ```text
 keystore/sesame-friendcleanup.jks
 alias: sesame
-store password: [REDACTED]
-key password: [REDACTED]
+store password: 仅从本地环境变量 SESAME_KS_PASS 读取
+key password: 仅从本地环境变量 SESAME_KEY_PASS 读取
 ```
 
-这是原项目签名，丢失会导致无法覆盖安装旧版本。
+仓库不保存签名密码；本地构建前设置环境变量，或在命令行传 `-KsPass` / `-KeyPass`。
 
 ## 常见构建错误
 

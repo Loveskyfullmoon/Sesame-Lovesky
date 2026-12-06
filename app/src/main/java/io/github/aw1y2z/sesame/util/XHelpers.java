@@ -206,6 +206,7 @@ public class XHelpers {
                     XC_MethodHook.MethodHookParam param = new XC_MethodHook.MethodHookParam();
                     param.thisObject = chain.getThisObject();
                     param.args = chain.getArgs().toArray();
+                    param.method = member;
                     // 允许 hook 主动调用原方法拿真实结果（见 MethodHookParam.callOriginal）。
                     // 加线程内重入保护：万一 proceed 又回到本 hook，直接给原实现，不再递归。
                     param.originalCall = () -> {

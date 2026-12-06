@@ -6,8 +6,8 @@ param(
     [string]$GradleBin = "",
     [string]$Keystore = "",
     [string]$KsAlias = "sesame",
-    [string]$KsPass = "[REDACTED]",
-    [string]$KeyPass = "[REDACTED]",
+    [string]$KsPass = "",
+    [string]$KeyPass = "",
     [switch]$SkipSign
 )
 
@@ -86,6 +86,11 @@ if ($SkipSign) {
 
 if (-not $Keystore) { $Keystore = Join-Path $repo "keystore\sesame-friendcleanup.jks" }
 if (-not (Test-Path $Keystore)) { throw "Keystore not found: $Keystore" }
+if (-not $KsPass) { $KsPass = $env:SESAME_KS_PASS }
+if (-not $KeyPass) { $KeyPass = $env:SESAME_KEY_PASS }
+if (-not $KsPass -or -not $KeyPass) {
+    throw "签名密码未提供：请传 -KsPass/-KeyPass，或设置环境变量 SESAME_KS_PASS/SESAME_KEY_PASS（不要把密码写入仓库）"
+}
 
 $zipalign = Join-Path $buildToolsDir "zipalign.exe"
 $apksigner = Join-Path $buildToolsDir "apksigner.bat"
