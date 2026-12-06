@@ -13,6 +13,8 @@ jadx：       tools/jadx
 
 版本：Gradle 9.4.1 / JDK 17 / compileSdk 37 / minSdk 26 / targetSdk 34。
 
+公开仓库不再使用 GitHub Actions 自动构建/发布；Release 由本机脚本构建后手工上传，避免 CI 覆盖已整理的 Release 说明与资产。
+
 ## local.properties
 
 工作区根目录已有：

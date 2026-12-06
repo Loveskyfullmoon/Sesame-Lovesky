@@ -1,6 +1,6 @@
 ﻿# 芝麻粒-Lovesky（基于 Sesame-M / 芝麻粒生态）
 
-[![License](https://img.shields.io/github/license/aw1y2z/Sesame-M.svg)](LICENSE)
+[![License](https://img.shields.io/github/license/Loveskyfullmoon/Sesame-Lovesky.svg)](LICENSE)
 
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
