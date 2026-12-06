@@ -19,7 +19,7 @@
   - [arm64-v8a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-arm64-v8a.apk)（64 位主流手机）
   - [armeabi-v7a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-armeabi-v7a.apk)（32 位旧设备）
   - [universal](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-universal.apk)（不确定架构时使用）
-- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/Sesame-Lovesky-1.5.36-SHA256.txt>
+- 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.36/1.5.36-SHA256.txt>
 - 历史版本：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
 - 本地归档：`releases/archive/1.5.36/`
 
