@@ -1306,9 +1306,11 @@ public class AntForestV2 extends ModelTask {
             long start = System.currentTimeMillis();
             userHomeObject = new JSONObject(AntForestRpcCall.queryHomePage());
             long end = System.currentTimeMillis();
-            long serverTime = userHomeObject.getLong("now");
-            int offsetTime = offsetTimeMath.nextInteger((int) ((start + end) / 2 - serverTime));
-            Log.i("服务器时间：" + serverTime + "，本地与服务器时间差：" + offsetTime);
+            long serverTime = userHomeObject.optLong("now", 0);
+            if (serverTime > 0) {
+                int offsetTime = offsetTimeMath.nextInteger((int) ((start + end) / 2 - serverTime));
+                Log.i("服务器时间：" + serverTime + "，本地与服务器时间差：" + offsetTime);
+            }
             //兼容组队模式
             if (isTeam(userHomeObject)) {
                 JSONObject teamHomeResult = userHomeObject.optJSONObject("teamHomeResult");
@@ -1342,9 +1344,11 @@ public class AntForestV2 extends ModelTask {
             long start = System.currentTimeMillis();
             userHomeObject = new JSONObject(AntForestRpcCall.queryFriendHomePage(userId));
             long end = System.currentTimeMillis();
-            long serverTime = userHomeObject.getLong("now");
-            int offsetTime = offsetTimeMath.nextInteger((int) ((start + end) / 2 - serverTime));
-            Log.i("服务器时间：" + serverTime + "，本地与服务器时间差：" + offsetTime);
+            long serverTime = userHomeObject.optLong("now", 0);
+            if (serverTime > 0) {
+                int offsetTime = offsetTimeMath.nextInteger((int) ((start + end) / 2 - serverTime));
+                Log.i("服务器时间：" + serverTime + "，本地与服务器时间差：" + offsetTime);
+            }
         } catch (Throwable t) {
             Log.printStackTrace(t);
         }
@@ -1384,6 +1388,10 @@ public class AntForestV2 extends ModelTask {
         if (hasErrorWait) {
             return null;
         }
+        // 302 非好友当日缓存：跳过逐个请求，避免对已删除好友反复发请求拖慢高峰收取
+        if (Status.hasFlagToday("forest::notFriend::" + userId)) {
+            return null;
+        }
         try {
             JSONObject userHomeObject = queryFriendHome(userId);
             if (userHomeObject != null) {
@@ -1398,10 +1406,25 @@ public class AntForestV2 extends ModelTask {
     private JSONObject collectUserEnergy(String userId, JSONObject userHomeObject, String getType) {
         try {
             if (!MessageUtil.checkResultCode(TAG, userHomeObject)) {
+                // 302/非好友：对方已删除好友，收集请求必然失败且浪费限流配额，
+                // 当日缓存该 userId，后续轮次不再逐个请求
+                String code = userHomeObject.optString("resultCode", "");
+                String memo = userHomeObject.optString("memo", "");
+                if ("302".equals(code) || "NOT_FRIEND".equals(code) || "非好友".equals(memo)) {
+                    if (!Status.hasFlagToday("forest::notFriend::" + userId)) {
+                        Status.flagToday("forest::notFriend::" + userId);
+                        Log.forest("[" + UserIdMap.getMaskName(userId) + "]已不是好友，今日不再尝试收取");
+                    }
+                }
                 return userHomeObject;
             }
 
-            long serverTime = userHomeObject.getLong("now");
+            // 服务端忙/异常响应缺少 now 字段时不再崩溃，直接放弃本轮收集（下一轮会重查）
+            long serverTime = userHomeObject.optLong("now", -1);
+            if (serverTime <= 0) {
+                Log.forest("[" + UserIdMap.getMaskName(userId) + "]好友主页无有效时间戳，本轮跳过");
+                return null;
+            }
             boolean isSelf = Objects.equals(userId, selfId);
             String userName;
             boolean isCollectEnergy;
@@ -1789,13 +1812,22 @@ public class AntForestV2 extends ModelTask {
                     return;
                 }
                 JSONObject jo = new JSONObject(rpcEntity.getResponseString());
-                String resultCode = jo.getString("resultCode");
+                String resultCode = jo.optString("resultCode", "");
                 if (!"SUCCESS".equalsIgnoreCase(resultCode)) {
                     if ("PARAM_ILLEGAL2".equals(resultCode)) {
-                        Log.forest("[" + username + "]" + "能量已被收取,取消重试 错误:" + jo.getString("resultDesc"));
+                        Log.forest("[" + username + "]" + "能量已被收取,取消重试 错误:" + jo.optString("resultDesc", ""));
                         return;
                     }
-                    Log.forest("[" + username + "]" + jo.getString("resultDesc"));
+                    String resultDesc = jo.optString("resultDesc", "");
+                    // 「手速太快/操作太频繁」类限流：立即重试只会再被拒绝，
+                    // 等待 3~5 秒让服务端冷却，高峰期(7:00-7:30)等更久，避免把重试次数白白烧掉造成漏收
+                    if (resultDesc.contains("手速") || resultDesc.contains("太频繁") || resultDesc.contains("稍后再试")) {
+                        boolean peak = TimeUtil.isEnergyPeakTime();
+                        long coolDown = peak ? 4500L + RandomUtil.nextInt(0, 3000) : 2500L + RandomUtil.nextInt(0, 2000);
+                        Log.forest("[" + username + "]限流提示[" + resultDesc + "]#冷却" + (coolDown / 1000) + "秒后重试");
+                        TimeUtil.sleep(coolDown);
+                    }
+                    Log.forest("[" + username + "]" + resultDesc);
                     if (tryCount < tryCountInt) {
                         collectEnergyEntity.setNeedRetry();
                         collectEnergy(collectEnergyEntity, username);
@@ -2679,7 +2711,13 @@ public class AntForestV2 extends ModelTask {
                 TimeUtil.sleep(1500);
                 jo = new JSONObject(s);
 
-                String resultCode = jo.getString("resultCode");
+                // 服务端异常响应可能没有 resultCode（如 {"error":1004}），用 opt 读取避免崩溃
+                String resultCode = jo.optString("resultCode", "");
+                if (resultCode.isEmpty()) {
+                    Log.forest("好友浇水🚿响应异常: " + (jo.optString("error", "无错误码")) + " " + jo.optString("resultDesc", ""));
+                    Log.i(TAG, "好友浇水响应: " + jo);
+                    break label;
+                }
                 switch (resultCode) {
                     case "SUCCESS":
                         //记录浇水次数
@@ -5217,6 +5255,8 @@ public class AntForestV2 extends ModelTask {
                             && "VISIT_FLOAT_BALL".equals(base.optString("taskProdPlayType"))) {
                         // 只自动做"浏览浮球"这类纯等待任务，其余需要真实业务动作的任务不碰
                         acted = true;
+                        // 「去保护/了解XX保护地」类任务先按跳转链接模拟打开保护地兑换页，再走完成流程
+                        monopolyVisitProtectExchange(monopolyBizInfo(base), title);
                         changed |= monopolyFinishTask(base, taskType, taskSceneCode, title);
                     }
                 }
@@ -5248,6 +5288,63 @@ public class AntForestV2 extends ModelTask {
             }
         }
         return taskType;
+    }
+
+    /* 新版保护地任务 bizInfo 解析（字符串 → JSONObject），解析失败返回 null */
+    private JSONObject monopolyBizInfo(JSONObject base) {
+        if (base == null) {
+            return null;
+        }
+        String bizInfo = base.optString("bizInfo");
+        if (bizInfo.isEmpty()) {
+            return null;
+        }
+        try {
+            return new JSONObject(bizInfo);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /* 新版保护地：「去保护/了解XX保护地」类任务的前置页面访问（移植自 GR）。
+     * 判定特征：taskJumpUrl 指向保护地兑换页 180020010001247580/exchange.html 且带 projectId，
+     * 手动操作时页面加载会调 queryTreeForExchange（source/projectId 取自跳转链接），此处复刻该时序。
+     * 覆盖实例：「去保护玉树东仲保护地」(source=monopoly_exchange_mappage)、
+     * 「去了解无斑雨蛙保护」(source=gongminkexuejia)。非这类任务或解析失败时静默跳过，不影响后续兜底。 */
+    private void monopolyVisitProtectExchange(JSONObject bizInfo, String title) {
+        try {
+            if (bizInfo == null) {
+                return;
+            }
+            String jumpUrl = bizInfo.optString("taskJumpUrl");
+            if (!jumpUrl.contains("180020010001247580")) {
+                return;
+            }
+            String decoded;
+            try {
+                decoded = java.net.URLDecoder.decode(jumpUrl, "UTF-8");
+            } catch (Throwable t) {
+                decoded = jumpUrl;
+            }
+            Matcher m = Pattern.compile("[?&]projectId=(\\d+)").matcher(decoded);
+            if (!m.find()) {
+                return;
+            }
+            String projectId = m.group(1);
+            String source = "monopoly_exchange_mappage";
+            Matcher sm = Pattern.compile("[?&]source=([^&]+)").matcher(decoded);
+            if (sm.find()) {
+                source = sm.group(1);
+            }
+            JSONObject jo = monopolyResponse(AntForestRpcCall.queryMonopolyTreeForExchange(projectId, source));
+            if (MessageUtil.checkResultCode(TAG, jo)) {
+                Log.record("新保护地🌲访问保护地页面[" + title + "]#projectId=" + projectId);
+            }
+            TimeUtil.sleep(500);
+        } catch (Throwable t) {
+            Log.i(TAG, "monopolyVisitProtectExchange err:");
+            Log.printStackTrace(TAG, t);
+        }
     }
 
     /* 新版保护地任务是否在配置的黑名单里（键统一剥掉标题末尾的 "(n/N)" 次数后缀） */

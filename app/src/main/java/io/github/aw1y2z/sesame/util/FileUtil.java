@@ -730,6 +730,11 @@ public class FileUtil {
     public static File getFriendAddStateFile() {
         return getFile(MAIN_DIRECTORY_FILE, "friendAddState.json");
     }
+
+    /** 群好友功能抓到的群列表缓存（供设置页勾选）。 */
+    public static File getFriendGroupListFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "friendGroupList.json");
+    }
     
     public static File getWuaFile() {
         if (wuaFile == null) {

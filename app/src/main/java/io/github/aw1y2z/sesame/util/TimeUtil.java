@@ -24,6 +24,20 @@ public class TimeUtil {
         return getWeekKey(System.currentTimeMillis());
     }
 
+    /** 蚂蚁森林收能量高峰：每天 7:00–7:30，此时服务端限流最严、能量竞争最激烈 */
+    public static boolean isEnergyPeakTime() {
+        return isEnergyPeakTime(System.currentTimeMillis());
+    }
+
+    /** 收能量高峰判定：以小时+分钟区间判断，避免依赖用户自定义的「仅收能量时间」配置 */
+    public static boolean isEnergyPeakTime(long timeMillis) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(timeMillis);
+        int hour = calendar.get(Calendar.HOUR_OF_DAY);
+        int minute = calendar.get(Calendar.MINUTE);
+        return hour == 7 && minute < 30;
+    }
+
     public static String getWeekKey(long timeMillis) {
         LocalDate date = Instant.ofEpochMilli(timeMillis).atZone(ZoneId.systemDefault()).toLocalDate();
         int weekYear = date.get(IsoFields.WEEK_BASED_YEAR);
@@ -209,10 +223,23 @@ public class TimeUtil {
 
     public static void sleep(long millis) {
         try {
-            Thread.sleep(millis);
+            // 分段睡：长间隔（如加好友固定 2 分钟）期间要能被「停止/强制执行」及时打断，
+            // 所以每 200ms 醒一次看代际是否作废，而不是一觉睡到底。
+            long deadline = System.currentTimeMillis() + millis;
+            while (true) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) {
+                    break;
+                }
+                Thread.sleep(Math.min(left, 200L));
+                if (RunGeneration.isStale()) {
+                    break;
+                }
+            }
         } catch (InterruptedException e) {
-            // 复位中断并正常返回：抛异常会被上层成片的 catch (Throwable) 吞掉，使停止语义失效
-            Thread.currentThread().interrupt();
+            // 不保留中断位：线程池里的线程会被复用，
+            // 残留的中断标记会让下一个任务的第一次 sleep 立刻抛出，表现为"新任务刚起就结束"
+            Thread.interrupted();
         }
         // 检查点：本代已作废即结束本轮
         if (RunGeneration.isStale()) {

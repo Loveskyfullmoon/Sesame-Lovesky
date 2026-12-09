@@ -184,6 +184,12 @@ public class Status {
             INSTANCE.flagLogList.clear();
             INSTANCE.intFlagLogList.clear();
             save();
+            // 自动加好友有「加完一个人就等间隔」的门槛，强制执行的语义是立刻再跑一遍，必须一起清掉，
+            // 否则用户点红色 ▶ 会看到"本轮无操作"以为坏了。
+            try {
+                io.github.aw1y2z.sesame.model.task.friend.FriendAddRunner.clearIntervalGate();
+            } catch (Throwable ignored) {
+            }
             Log.record("强制执行：已清空当日执行标记（计数与黑名单保留）");
         } catch (Throwable t) {
             Log.err("Status", "clearDailyExecutionState err:", t);

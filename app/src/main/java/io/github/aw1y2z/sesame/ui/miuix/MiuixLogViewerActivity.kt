@@ -558,7 +558,7 @@ fun LogScreen(activity: MiuixLogViewerActivity, logType: LogType) {
                         }
                     ) { index, item ->
                         when (item) {
-                            is LogEntry -> LogEntryCard(item)
+                            is LogEntry -> LogEntryCard(item, compact = logType == LogType.MODULE_FRIEND)
                             is LogRunEntry -> RunEntryCard(
                                 run = item,
                                 selectedTag = selectedTag,
@@ -609,7 +609,33 @@ private fun TagChip(label: String, count: Int, selected: Boolean, onClick: () ->
 
 /** 单条日志卡片:标题(TAG)+ 右上时间戳 + 下方正文 */
 @Composable
-fun LogEntryCard(entry: LogEntry) {
+fun LogEntryCard(entry: LogEntry, compact: Boolean = false) {
+    // 好友记录只关心「谁、从哪来、结果」，按单行紧凑样式渲染：
+    // 一行正文 + 右侧灰色时间，不再占一张带 TAG 标题的大卡片。
+    if (compact) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = entry.body.ifBlank { entry.tag ?: "日志" },
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = entry.time ?: "",
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+        }
+        return
+    }
     Column(
         Modifier
             .fillMaxWidth()

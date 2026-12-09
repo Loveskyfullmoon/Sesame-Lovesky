@@ -125,6 +125,10 @@ public class goldenbeans extends ModelTask {
                         taskResolved = false;
                     }
                 }
+            } else {
+                // 入口三开关全关时，其它玩法开关（乐园/矿工/兑换等）仍需要主页日常：
+                // 浮动金豆与求签夺宝只在农场入口存在，轻量执行一次即可
+                tasks.processDailyEntry(GoldenBeansEntry.FARM, interval);
             }
 
             // 乐园奖励与金猫矿工只存在于农场入口

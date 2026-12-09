@@ -126,6 +126,12 @@ public class FriendCleanupModel extends ModelTask {
             boolean collectEnabled = forest != null && forest.isEnable() && forest.isCollectEnergyEnabled();
             boolean force = forceNextRun;
             forceNextRun = false;
+            // 收能量高峰(7:00-7:30)逐好友查主页会拖慢森林收取、且大概率触发限流：
+            // 非强制执行时直接跳过本轮（不扫描、不写当日标记），高峰过后下一轮再扫
+            if (!force && TimeUtil.isEnergyPeakTime()) {
+                Log.record("好友清理⏭当前为收能量高峰(7:00-7:30)，先让路给森林收取，跳过本轮扫描");
+                return;
+            }
             boolean wasDryRun = Boolean.TRUE.equals(dryRun.getValue());
             FriendCleanup.run(
                     dryRun.getValue(),

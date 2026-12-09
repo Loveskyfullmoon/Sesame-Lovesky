@@ -56,6 +56,7 @@ import io.github.aw1y2z.sesame.model.base.TaskCommon;
 import io.github.aw1y2z.sesame.model.extensions.TestRpc;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
 import io.github.aw1y2z.sesame.model.task.antForest.AntForestV2;
+import io.github.aw1y2z.sesame.model.task.friend.FriendAddRunner;
 import io.github.aw1y2z.sesame.model.task.antMember.AntMemberRpcCall;
 import io.github.aw1y2z.sesame.model.task.manual.ManualTaskRunner;
 import io.github.aw1y2z.sesame.rpc.bridge.NewRpcBridge;
@@ -330,6 +331,45 @@ public class ApplicationHook extends XposedModule {
         installMtopCaptureHooks(cl);
     }
 
+    /**
+     * 采样 mtop 响应里与"实名/资料页"相关的字段，只打印命中项，避免拖慢宿主。
+     * <p>用于定位"真实姓名：未认证 / 已认证"这类资料页字段的真实接口与字段名，
+     * 命中条件极窄（必须出现 realName / realNameStatus / certified 等关键字），
+     * 单条截断 1600 字符，不会像全量 dump 那样把支付宝拖死。
+     */
+    private static void sampleMtopResponse(Object resp) {
+        if (resp == null) {
+            return;
+        }
+        Object body = null;
+        try {
+            java.lang.reflect.Method m = resp.getClass().getMethod("getDataJsonObject");
+            m.setAccessible(true);
+            body = m.invoke(resp);
+        } catch (Throwable ignored) {
+        }
+        if (body == null) {
+            return;
+        }
+        String s = String.valueOf(body);
+        boolean hit = s.contains("realName") || s.contains("realNameStatus")
+                || s.contains("realNameVisable") || s.contains("certified")
+                || s.contains("realname") || s.contains("realNameAuth");
+        if (!hit) {
+            return;
+        }
+        String api = "";
+        try {
+            java.lang.reflect.Method g = resp.getClass().getMethod("getApi");
+            g.setAccessible(true);
+            Object a = g.invoke(resp);
+            api = a == null ? "" : String.valueOf(a);
+        } catch (Throwable ignored) {
+        }
+        String text = s.length() > 1600 ? s.substring(0, 1600) + "...(len=" + s.length() + ")" : s;
+        Log.debug("[MTOP-PROFILE] api=" + api + " body=" + text);
+    }
+
     private static void installMtopCaptureHooks(ClassLoader cl) {
         if (cl == null || Boolean.TRUE.equals(mtopHookGuard.get())) {
             return;
@@ -369,6 +409,10 @@ public class ApplicationHook extends XposedModule {
                             protected void afterHookedMethod(MethodHookParam param) {
                                 try {
                                     MtopSender.captureBuilder(param.thisObject, param.args);
+                                } catch (Throwable ignored) {
+                                }
+                                try {
+                                    sampleMtopResponse(param.getResult());
                                 } catch (Throwable ignored) {
                                 }
                             }
@@ -452,6 +496,11 @@ public class ApplicationHook extends XposedModule {
                         installMtopLoaderHook();
                         installMtopCaptureHooks(classLoader);
                         RpcDebugHook.ensureMainDiagnostics(classLoader);
+                        // 加好友参数捕获：延迟挂载，确保 RpcInvoker 已加载（手动加好友也能抓到）
+                        new Handler(Looper.getMainLooper()).postDelayed(
+                                () -> FriendAddRunner.installCaptureHook(), 6000L);
+                        new Handler(Looper.getMainLooper()).postDelayed(
+                                () -> FriendAddRunner.installCaptureHook(), 20000L);
                         new Handler(Looper.getMainLooper()).postDelayed(
                                 () -> installMtopCaptureHooks(classLoader), 4000L);
                         // 启动时不再调用 getAuthCode：返回值本就被丢弃，而它在当前支付宝版本上必然失败

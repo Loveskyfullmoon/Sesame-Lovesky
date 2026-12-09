@@ -4,7 +4,8 @@
 
 > 芝麻粒系列的又一个分支版本，基于芝麻粒生态做个人向维护与改造。
 
-- 当前稳定版：**芝麻粒-Lovesky 1.5.38**（2026-12-07）
+- 当前稳定版：**芝麻粒-Lovesky 1.5.39**（2026-12-10）
+- 1.5.39 更新：自动加好友整体重做，来源扩到 AI 摸鱼、1v1、PK 榜、群好友、其他功能好友（推荐/庄园/海洋/摆摊/甜品合并）、手机号搜索、通讯录七路；固定间隔 0~1440 分钟；打招呼文案可自定义多条；发送前按头像、实名、保护罩、性别、森林能量逐项判定；新增通讯录导入 / 前缀生成 / 只搜索不加好友 / 只加常用与备用池。修复「强制执行没反应」「关掉群好友仍在加群好友」「收能量被限流导致漏收」「好友清理抢占 7:00–7:30 高峰」「游乐记假运行」以及多处服务端缺字段崩溃。详见 [1.5.39 优化与修复说明](docs/1.5.39-优化与修复说明.md)、[1.5.39 模块功能与设置手册](docs/1.5.39-模块功能与设置手册.md) 与 [1.5.39 真机验证记录](docs/1.5.39-真机验证记录.md)。
 - 1.5.38 更新：芝麻粒游乐记会解析前进返回的 `taskPopupInfo`，自动完成「浏览商品5秒」等通行证任务后继续前进；体育游乐记会按 `browseTime` 自动完成 `BROWSE_PAGE`/`LINK_CLICK` 任务，刷新任务中心并领取新完成的体力；新增 `autoDoTask`、`autoDoTasks`、`maxTaskPerRun` 控制。外部跳转/首页访问/下单/多日游玩类任务不做假上报，日志会提示手动完成。Mi 10 真机已确认芝麻粒任务 `38973` 完成、体育 5 个任务完成并领取 16,000 体力。详见 [1.5.38 模块功能与实现](docs/1.5.38-模块功能与实现.md)、[1.5.38 模块功能与设置手册](docs/1.5.38-模块功能与设置手册.md) 与 [1.5.38 真机验证记录](docs/1.5.38-真机验证记录.md)。
 - 1.5.37 更新：修复「体育游乐记（乐游记）」未注册到 `ModelOrder` 导致任务从不加载的问题；补全模块功能、代码块、设置、操作、FPA/ABI 与真机验证文档。详见 [1.5.37 模块功能与实现](docs/1.5.37-模块功能与实现.md)。
 - 下载：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
@@ -16,11 +17,11 @@
 ## 下载安装
 
 - 最新稳定版：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/latest>
-- 1.5.38 正式版直链：
-  - [arm64-v8a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38/Sesame-Lovesky-1.5.38-arm64-v8a.apk)（64 位设备，绝大多数现代手机）
-  - [armeabi-v7a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38/Sesame-Lovesky-1.5.38-armeabi-v7a.apk)（32 位旧设备）
-  - [universal](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38/Sesame-Lovesky-1.5.38-universal.apk)（无法确定架构时使用）
-- 1.5.38 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.38/Sesame-Lovesky-1.5.38-SHA256.txt>
+- 1.5.39 正式版直链：
+  - [arm64-v8a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.39/Sesame-Lovesky-1.5.39-arm64-v8a.apk)（64 位设备，绝大多数现代手机）
+  - [armeabi-v7a](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.39/Sesame-Lovesky-1.5.39-armeabi-v7a.apk)（32 位旧设备）
+  - [universal](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.39/Sesame-Lovesky-1.5.39-universal.apk)（无法确定架构时使用）
+- 1.5.39 校验文件：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.5.39/Sesame-Lovesky-1.5.39-SHA256.txt>
 - 历史版本：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
 
 三个包使用同一签名，可互相覆盖安装；升级不会清配置。安装后在 LSPosed 中启用「芝麻粒-Lovesky」，作用域勾选支付宝，强制停止并重新打开支付宝即可。不要与其他同源模块同时启用。
@@ -52,7 +53,7 @@
 | 基础 | 基础 | 执行间隔、定时执行与定时唤醒、只收能量时段、超时重启、新接口开关、RPC 请求列表、气泡提示 |
 | 森林 | 森林 | 收取自己与好友能量、一键收取、不收取名单、Pk 榜与 1V1 能量挑战、金球、浇水与返水、复活能量、能量雨、道具收集与赠送、自动续用保护罩、合种浇水、森林乐园、寻宝与抽抽乐助力、保护地巡护、各类每日任务与礼盒 |
 | 好友 | 好友清理 | **独立分组**：按保护罩剩余时间 / 周偷取能量 / 好友总能量删除好友，支持白名单、仅预演、待删除名单、每日上限与最少保留人数 |
-| 好友 | 自动加好友 | **1.5.38 正式版**：从 PK 榜、1v1、AI 摸鱼抓取 userId，逐个发起好友申请；开始时间 0–23 点、失败暂停 1–5 分钟、当日失败 1–10 次停止，三个阈值均用滑杆调节；受支付宝 `1009` 设备风控时按控制阀停止 |
+| 好友 | 自动加好友 | **1.5.39 正式版**：七路来源（AI 摸鱼 / 1v1 / PK 榜 / 群好友 / 其他功能好友 / 手机号搜索 / 通讯录）；固定间隔 0~1440 分钟；打招呼文案多条随机；发送前按头像、实名、保护罩、性别、森林能量逐项判定；通讯录支持导入 TXT、前缀生成、只搜索不加好友、只加常用账号，命中进备用池兜底；受支付宝 `1009` 设备风控时按阈值停止，不绕过 |
 | 保护 | 保护 | 合种、碳中和、保护森林、保护动物、保护地、保护海洋 |
 | 保护 | 古树 | 保护古树（按区划代码列表逐区保护，可限定仅星期一、三、五运行） |
 | 物种 | 物种 | 物种任务、道具（抽卡 / 万能卡片 / 图鉴勋章）、帮抽卡片、赠送卡片 |

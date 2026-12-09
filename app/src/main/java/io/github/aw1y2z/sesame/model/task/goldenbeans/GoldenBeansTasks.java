@@ -93,12 +93,134 @@ public final class GoldenBeansTasks {
                 resolved = false;
             }
 
+            // 浮动金豆与求签夺宝只属于农场入口（与 GR 行为一致，炼金入口无此玩法）
+            if (entry == GoldenBeansEntry.FARM) {
+                collectFloatingBeans(interval);
+                if (!fortuneDraw(indexJo, interval)) {
+                    resolved = false;
+                }
+            }
+
             if (taskEnabled) {
                 return runTaskList(entry, interval) && resolved;
             }
             return resolved;
         } catch (Throwable th) {
             Log.i(GoldenBeansSupport.TAG, "processEntry err:");
+            Log.printStackTrace(GoldenBeansSupport.TAG, th);
+            return false;
+        }
+    }
+
+    /**
+     * 轻量入口日常：只查农场入口主页并处理浮动金豆与求签夺宝。
+     * <p>用户未开签到/弹窗/任务开关但开了乐园/矿工等玩法时，由编排层调用，
+     * 保证浮动豆与求签这类"主页日常"不被漏掉。失败静默（下一轮再试）。
+     */
+    public void processDailyEntry(GoldenBeansEntry entry, int interval) {
+        try {
+            JSONObject indexJo = GoldenBeansSupport.parse(
+                    goldenbeansRpcCall.homeOf(entry.bizType, entry.source));
+            if (!GoldenBeansSupport.ok(indexJo)) {
+                return;
+            }
+            if (entry == GoldenBeansEntry.FARM) {
+                collectFloatingBeans(interval);
+                fortuneDraw(indexJo, interval);
+            }
+        } catch (Throwable th) {
+            Log.i(GoldenBeansSupport.TAG, "processDailyEntry err:");
+            Log.printStackTrace(GoldenBeansSupport.TAG, th);
+        }
+    }
+
+    /** 收取浮动金豆：sync 拉 FLOATING_BEANS，逐个 collect；限时豆过期作废 */
+    private void collectFloatingBeans(int interval) {
+        if (Status.hasFlagToday("goldenBeans::floatingBeans")) {
+            return;
+        }
+        try {
+            JSONObject syncJo = GoldenBeansSupport.parse(
+                    goldenbeansRpcCall.pullOf(GoldenBeansEntry.FARM.bizType, GoldenBeansEntry.FARM.source,
+                            "FLOATING_BEANS"));
+            if (!GoldenBeansSupport.ok(syncJo)) {
+                return;
+            }
+            JSONArray beans = syncJo.optJSONArray("floatingBeans");
+            JSONObject data = syncJo.optJSONObject("data");
+            if (beans == null && data != null) {
+                beans = data.optJSONArray("floatingBeans");
+            }
+            if (beans == null || beans.length() == 0) {
+                return;
+            }
+            int collected = 0;
+            long totalBeans = 0;
+            for (int i = 0; i < beans.length(); i++) {
+                JSONObject bean = beans.optJSONObject(i);
+                if (bean == null) {
+                    continue;
+                }
+                String assetId = bean.optString("assetId", "");
+                if (assetId.isEmpty()) {
+                    continue;
+                }
+                String source = bean.optString("outBizTypeDesc", "浮动金豆");
+                int beanCount = bean.optInt("beanCount", 0);
+                GoldenBeansSupport.pause(interval);
+                JSONObject collectJo = GoldenBeansSupport.parse(
+                        goldenbeansRpcCall.collectFloatingBean(assetId));
+                if (GoldenBeansSupport.ok(collectJo)) {
+                    collected++;
+                    totalBeans += beanCount;
+                    Log.goldenBeans("金豆[农场]浮动金豆🫘[" + source + "]#获得[" + beanCount + "金豆]");
+                }
+            }
+            if (collected > 0) {
+                Log.goldenBeans("金豆[农场]浮动金豆🫘本轮收取[" + collected + "]笔共[" + totalBeans + "金豆]");
+            }
+            // 列表出现即视为已处理（服务端状态不可逆），当日不再重复拉取
+            Status.flagToday("goldenBeans::floatingBeans");
+        } catch (Throwable th) {
+            Log.i(GoldenBeansSupport.TAG, "collectFloatingBeans err:");
+            Log.printStackTrace(GoldenBeansSupport.TAG, th);
+        }
+    }
+
+    /** 每日求签夺宝：主页 fortuneDrawInfo 未抽过时调用；服务端确认或报"已抽"才打当日标记 */
+    private boolean fortuneDraw(JSONObject indexJo, int interval) {
+        if (Status.hasFlagToday("goldenBeans::fortuneDraw")) {
+            return true;
+        }
+        try {
+            JSONObject fortuneInfo = indexJo.optJSONObject("fortuneDrawInfo");
+            if (fortuneInfo != null && fortuneInfo.optBoolean("todayDrawn", false)) {
+                Status.flagToday("goldenBeans::fortuneDraw");
+                return true;
+            }
+            GoldenBeansSupport.pause(interval);
+            JSONObject jo = GoldenBeansSupport.parse(goldenbeansRpcCall.fortuneDraw());
+            if (!GoldenBeansSupport.ok(jo)) {
+                String desc = GoldenBeansSupport.describe(jo);
+                if (desc.contains("已抽") || desc.contains("已完成") || desc.contains("已领")) {
+                    Status.flagToday("goldenBeans::fortuneDraw");
+                    return true;
+                }
+                Log.goldenBeans("金豆[农场]求签夺宝⚠️失败[" + desc + "]");
+                return false;
+            }
+            Status.flagToday("goldenBeans::fortuneDraw");
+            int beanDelta = jo.optInt("beanDelta", 0);
+            String typeName = "";
+            JSONObject fortuneType = jo.optJSONObject("fortuneType");
+            if (fortuneType != null) {
+                typeName = fortuneType.optString("typeName", "");
+            }
+            Log.goldenBeans("金豆[农场]求签夺宝🔮" + (typeName.isEmpty() ? "" : "[" + typeName + "]")
+                    + "#获得[" + beanDelta + "金豆]");
+            return true;
+        } catch (Throwable th) {
+            Log.i(GoldenBeansSupport.TAG, "fortuneDraw err:");
             Log.printStackTrace(GoldenBeansSupport.TAG, th);
             return false;
         }

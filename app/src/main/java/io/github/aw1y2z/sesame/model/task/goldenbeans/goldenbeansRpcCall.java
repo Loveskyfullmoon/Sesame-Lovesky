@@ -105,6 +105,28 @@ public class goldenbeansRpcCall {
         return request("com.alipay.goldenbean.index", params);
     }
 
+    /** 收取浮动金豆（限时豆，过期作废；assetId 来自 sync FLOATING_BEANS 列表） */
+    public static String collectFloatingBean(String assetId) throws Exception {
+        JSONArray assetIds = new JSONArray();
+        assetIds.put(assetId);
+        JSONObject params = new JSONObject();
+        params.put("assetIds", assetIds);
+        params.put("bizType", FARM_BIZ_TYPE);
+        params.put("source", FARM_SOURCE);
+        params.put("version", VERSION);
+        return request("com.alipay.goldenbean.collect", params);
+    }
+
+    /** 每日求签夺宝（得金豆），taskId 固定 FORTUNE_DRAW */
+    public static String fortuneDraw() throws Exception {
+        JSONObject params = new JSONObject();
+        params.put("bizType", FARM_BIZ_TYPE);
+        params.put("source", FARM_SOURCE);
+        params.put("taskId", "FORTUNE_DRAW");
+        params.put("version", VERSION);
+        return request("com.alipay.goldenbean.fortuneDraw", params);
+    }
+
     /** 数据同步（默认农场入口） */
     public static String pull(String... syncTypes) throws Exception {
         return pullOf(FARM_BIZ_TYPE, FARM_SOURCE, syncTypes);
@@ -196,9 +218,7 @@ public class goldenbeansRpcCall {
     /** 触发任务动作（默认农场入口） */
     public static String fire(String taskId, String triggerType) throws Exception {
         return fireOf(FARM_BIZ_TYPE, FARM_SOURCE, taskId, triggerType);
-    }
-
-    /** 触发任务动作（指定入口） */
+    }    /** 触发任务动作（指定入口） */
     public static String fireOf(String bizType, String source, String taskId, String triggerType)
             throws Exception {
         JSONObject params = new JSONObject();

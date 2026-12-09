@@ -84,6 +84,11 @@ public class OtherTask extends ModelTask {
             }
             if (jSONArrayOptJSONArray != null) {
                 for (int i = 0; i < jSONArrayOptJSONArray.length(); i++) {
+                    // 服务端对任务提交有频率限制（1 秒 1 个会触发"操作太频繁"），
+                    // 逐个之间留 1.5~2.5 秒随机间隔，宁可慢一点也不要被限流整轮失败
+                    if (i > 0) {
+                        sleep(1500 + (long) (Math.random() * 1000));
+                    }
                     JSONObject jSONObjectOptJSONObject5 = jSONArrayOptJSONArray.optJSONObject(i);
                     if (jSONObjectOptJSONObject5 != null && "init".equals(jSONObjectOptJSONObject5.optString("taskStatus")) && !"eventPush".equals(jSONObjectOptJSONObject5.optString("advanceType"))) {
                         JSONObject jSONObjectOptJSONObject6 = jSONObjectOptJSONObject5.optJSONObject("displayInfo");

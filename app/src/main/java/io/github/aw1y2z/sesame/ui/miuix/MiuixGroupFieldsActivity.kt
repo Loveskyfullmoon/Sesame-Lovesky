@@ -91,6 +91,16 @@ class MiuixGroupFieldsActivity : MiuixBaseActivity() {
         userId = intent.getStringExtra(EXTRA_USER_ID)
         groupCode = intent.getStringExtra(EXTRA_GROUP_CODE)
         initialQuery = intent.getStringExtra(EXTRA_SEARCH_QUERY)
+        // 进入分组页时确保配置已从磁盘加载：
+        // 不加载会出现「页面显示的是代码默认值、点了开关 hasFieldChanges() 也判成没改动」的情况，
+        // 结果就是用户在界面上关了某个开关，磁盘没写入，任务照旧按旧值执行。
+        userId?.takeIf { it.isNotEmpty() }?.let { uid ->
+            try {
+                ConfigV2.load(uid)
+            } catch (th: Throwable) {
+                Log.printStackTrace(th)
+            }
+        }
         setAppContent {
             groupCode?.let { code ->
                 val group = ModelGroup.entries.find { it.name == code }

@@ -72,6 +72,8 @@ public class AntOrchard extends ModelTask {
     private SelectModelField assistFriendList;
     private BooleanModelField orchardChouChouLe;
     private BooleanModelField AutoOrchardChouChouLeTaskList;
+    private BooleanModelField orchardAutoHarvest;
+    private BooleanModelField orchardAutoPlant;
     private SelectModelField OrchardChouChouLeTaskList;
     private static int fertilizerProgress = 0;
 
@@ -128,6 +130,11 @@ public class AntOrchard extends ModelTask {
         modelFields.addField(orchardChouChouLe = new BooleanModelField("orchardChouChouLe", "抽抽乐(阿肥寻宝记)", false));
         modelFields.addField(AutoOrchardChouChouLeTaskList = new BooleanModelField("AutoOrchardChouChouLeTaskList", "抽抽乐任务 | 自动黑名单", true).setDependsOn("orchardChouChouLe"));
         modelFields.addField(OrchardChouChouLeTaskList = new SelectModelField("OrchardChouChouLeTaskList", "抽抽乐任务 | 黑名单列表", new LinkedHashSet<>(), AlipayOrchardChouChouLeTaskList::getList).setDependsOn("AutoOrchardChouChouLeTaskList"));
+        modelFields.addField(orchardAutoHarvest = new BooleanModelField("orchardAutoHarvest", "自动收果树 | 开启", false)
+                .setDescription("果树种成可兑换时自动打开兑换列表完成收获，静默失败会跳转前台兑换页兜底"));
+        modelFields.addField(orchardAutoPlant = new BooleanModelField("orchardAutoPlant", "自动种果树 | 开启", false)
+                .setDependsOn("orchardAutoHarvest")
+                .setDescription("收获后读取种子列表，自动种下第一个有库存的种子"));
         return modelFields;
     }
 
@@ -250,6 +257,10 @@ public class AntOrchard extends ModelTask {
             // 完成游戏时长任务: 极速模拟游玩悬浮球游戏领肥料
             if (receiveOrchardGameStay.getValue()) {
                 AntOrchardGameStayTask.execute();
+            }
+            // 自动收果树/种果树
+            if (Boolean.TRUE.equals(orchardAutoHarvest.getValue())) {
+                AntOrchardAutoHarvest.harvest(Boolean.TRUE.equals(orchardAutoPlant.getValue()));
             }
             // 首页仪表盘：芭芭农场信息（复用一次首页数据，供 HomeDashboard 解析）
             logOrchardDashboard();

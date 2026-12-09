@@ -429,8 +429,10 @@ public class AntDodo extends ModelTask {
                     String propGroup = prop.getJSONObject("propConfig").getString("propGroup");
                     JSONArray propIdList = prop.getJSONArray("propIdList");
                     String propId = propIdList.getString(0);
-                    long recentExpireTime = prop.getLong("recentExpireTime");
-                    boolean willExpireSoon = recentExpireTime - TimeUnit.DAYS.toMillis(1) < System.currentTimeMillis();
+                    // 部分道具无 recentExpireTime（如不可用道具），缺省按"不会很快过期"处理，避免 getLong 抛异常
+                    long recentExpireTime = prop.optLong("recentExpireTime", Long.MAX_VALUE);
+                    boolean willExpireSoon = recentExpireTime != Long.MAX_VALUE
+                            && recentExpireTime - TimeUnit.DAYS.toMillis(1) < System.currentTimeMillis();
                     boolean isUseProp = usePropList.getValue().contains(propType);
                     if (!isUseProp && !willExpireSoon) {
                         continue;

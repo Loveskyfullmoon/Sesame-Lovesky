@@ -163,7 +163,12 @@ public class SesameSports extends ModelTask {
                 return;
             }
             if (!"PLAYING".equals(playState)) {
-                Log.record("体育游乐记⏸️ 活动状态=" + playState + "(非 PLAYING), 本次不前进");
+                if ("INITIALIZE".equals(playState)) {
+                    Log.record("体育游乐记⏸️ 活动状态=" + playState + "：该账号还没有开始玩，"
+                            + "请先在支付宝打开体育游乐记玩一次(走到第一站)再执行本任务");
+                } else {
+                    Log.record("体育游乐记⏸️ 活动状态=" + playState + "(非 PLAYING), 本次不前进");
+                }
                 flushDebug(0, 0, -1);
                 return;
             }

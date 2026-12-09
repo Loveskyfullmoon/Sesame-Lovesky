@@ -219,6 +219,23 @@ public abstract class ModelTask extends Model {
         return running.get();
     }
 
+    /** 轮询等执行槽空出来；超时返回是否已空闲。 */
+    private boolean waitForIdle(long timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            if (!running.get()) {
+                return true;
+            }
+            try {
+                Thread.sleep(50L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return !running.get();
+    }
+
     /**
      * 启动一轮。不加 {@code synchronized}：互斥由 {@code running} 执行槽（CAS）保证，被挡住的只是执行
      * 线程自己，不像实例锁那样把整轮时间压给 {@link #stopTask()} 的调用方（宿主 onDestroy 在主线程）。
@@ -227,6 +244,13 @@ public abstract class ModelTask extends Model {
     public Boolean startTask(Boolean force) {
         if (force) {
             stopTask();
+            // 强制执行的语义是「现在就再来一轮」，所以这里要等旧代让出执行槽。
+            // 旧线程在 TimeUtil.sleep 里收到中断后会走到检查点抛 TaskCancelledException 退出，
+            // 但从 interrupt 到 finally 归还槽之间有几毫秒到几百毫秒的空档，
+            // 不等就 CAS 一定失败，用户点了红色 ▶ 却什么也没发生（表现为"强制执行没反应"）。
+            if (!waitForIdle(3000L)) {
+                Log.record(getName() + "⏭上一代仍在收尾，强制执行没能接管");
+            }
         }
         try {
             if (!isEnable() || !check()) {
@@ -277,6 +301,13 @@ public abstract class ModelTask extends Model {
         // 身份化移除：只删自己登记的那条线程，避免误删新一代条目
         Thread running = MAIN_TASK_MAP.get(this);
         if (running != null) {
+            // 只递增代际不够：任务可能正卡在 TimeUtil.sleep（比如加好友的固定间隔）里，
+            // 不打断就要睡满整段时间才走到检查点，用户点「强制执行」要干等几分钟。
+            // 这里补一个中断信号，sleep 会立刻醒来并在检查点抛 TaskCancelledException 退出。
+            try {
+                running.interrupt();
+            } catch (Throwable ignored) {
+            }
             MAIN_TASK_MAP.remove(this, running);
         }
     }

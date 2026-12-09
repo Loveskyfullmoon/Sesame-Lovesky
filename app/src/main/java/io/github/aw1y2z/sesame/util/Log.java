@@ -395,6 +395,23 @@ public class Log {
     }
 
     /**
+     * 详细日志：只写运行日志（runtime），不进模块分类文件、也不进总记录。
+     *
+     * <p>用于抓包原文、请求参数、响应体这类排障信息。模块分类页（好友记录、森林记录…）
+     * 面向日常使用，只该出现「谁、做了什么、结果如何」这种一句话摘要；
+     * 详细内容放到运行日志里，需要时再看，避免把分类页刷成几百行长文本。
+     */
+    public static void detail(String s) {
+        try {
+            if (!io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableViewRuntimeLog()) {
+                return;
+            }
+            runtimeLogger.i(withUser(s));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
      * system 记录(配置加载/保存/重置等)：统一并入运行日志，不再单独写 system.&lt;date&gt;.log。
      * <p>这些调用点旁边本就有一条内容相同的 Log.i，单独建文件只是重复副本，
      * 而且查看器里也没有对应的日志类目。仍受「查看运行日志」开关控制。

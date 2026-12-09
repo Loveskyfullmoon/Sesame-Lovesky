@@ -172,7 +172,12 @@ public class SesameDog extends ModelTask {
                     + " 活动积分=" + (points < 0 ? "?" : String.valueOf(points))
                     + " 单次消耗=" + unit);
             if (!"PLAYING".equals(nodeState)) {
-                Log.record("芝麻粒游乐记⏸️ 当前节点状态=" + nodeState + ", 本次不前进");
+                if ("INITIALIZE".equals(nodeState)) {
+                    Log.record("芝麻粒游乐记⏸️ 当前节点状态=" + nodeState + "：该账号还没有开始玩，"
+                            + "请先在支付宝打开芝麻粒游乐记玩一次(走到第一站)再执行本任务");
+                } else {
+                    Log.record("芝麻粒游乐记⏸️ 当前节点状态=" + nodeState + ", 本次不前进");
+                }
                 flushDebug(0, 0);
                 return;
             }
