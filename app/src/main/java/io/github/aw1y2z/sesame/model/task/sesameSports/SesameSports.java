@@ -1066,7 +1066,7 @@ public class SesameSports extends ModelTask {
     /**
      * 自动打开任务页完成「必须真实跳转」的任务。
      *
-     * <p>抓包实证(2026-12-10, 小米10): 任务中心每条 task 自带 notFinishLink/finishLink,
+     * <p>抓包实证(2026-12-10, 真机): 任务中心每条 task 自带 notFinishLink/finishLink,
      * 就是活动页「去完成」按钮的真实跳转地址。BROWSE_EXTERNAL_PAGE(外部页面浏览3秒)、
      * MINI_APP_INDEX_VISIT(从支付宝首页回来)、LINK_CLICK(点击类) 这三类不认 preDone/done
      * 上报, 必须真机把目标页打开并停留, 页面自己上报后 status 才变。

@@ -271,7 +271,7 @@ public class SesameSportsRpcCall {
     }
 
     /**
-     * 每日签到领体力(2026-12-13 小米10 抓包实测: 活动页「签到领体力」按钮打的就是这个接口)。
+     * 每日签到领体力(2026-12-13 真机抓包实测: 活动页「签到领体力」按钮打的就是这个接口)。
      *
      * <p>请求体固定 {@code {"extendData":"{\"chn\":\"\"}"}}; 体质 800 → 10800(+10000 基础),
      * 次日还有「每多前进1次 +400」的叠加奖励。一天只能签一次, 重复调用由服务端兜住。
@@ -739,7 +739,12 @@ public class SesameSportsRpcCall {
     }
 
     private static String alipayUa() {
-        return "Mozilla/5.0 (Linux; Android 16; 22127RK46C Build/BP2A.250605.031.A3; wv) "
+        // 现值取自运行设备，避免把某一台机器的型号/构建号写死在源码里
+        final String rel = android.os.Build.VERSION.RELEASE;
+        final String model = android.os.Build.MODEL == null ? "" : android.os.Build.MODEL;
+        final String buildId = android.os.Build.ID == null ? "" : android.os.Build.ID;
+        final String device = buildId.length() == 0 ? model : model + " Build/" + buildId;
+        return "Mozilla/5.0 (Linux; Android " + rel + "; " + device + "; wv) "
                 + "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0.6478.122 "
                 + "Mobile Safari/537.36 AliApp(AP/12.12.50.8000) AlipayClient/12.12.50.8000 "
                 + "Language/zh-Hans Region/CN";

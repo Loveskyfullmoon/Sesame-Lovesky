@@ -145,7 +145,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
 
         /**
          * 设备显示名:优先读市场名(如 Xiaomi 13)。
-         * 小米/红米及多数云手机、模拟器的 ro.product.model 只是内部型号编号(如 2211133C),
+         * 部分厂商机型及多数云手机、模拟器的 ro.product.model 只是内部型号编号(如 2211133C),
          * 多设备会显示相同,须用 ro.product.marketname 才有人类可读名称。
          */
         fun getDeviceDisplayName(): String {
@@ -157,7 +157,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
                     return market
                 }
             } catch (e: Throwable) {
-                // 取不到市场名就退回内部型号：显示会退化（小米/红米尤其明显），异常要留痕
+                // 取不到市场名就退回内部型号：显示会退化（部分厂商机型尤其明显），异常要留痕
                 Log.debug("getDeviceDisplayName: " + e)
             }
             return Build.MODEL ?: Build.DEVICE ?: ""
