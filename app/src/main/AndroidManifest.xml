@@ -11,6 +11,17 @@
         tools:ignore="ScopedStorage" />
 
     <!--
+      Android 11+ 包可见性：不声明 queries 时 getLaunchIntentForPackage / getPackageInfo
+      对未查询的包一律返回 null，首页「重启支付宝」因此误报「未安装支付宝」。
+    -->
+    <queries>
+        <package android:name="com.eg.android.AlipayGphone" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
+    </queries>
+
+    <!--
       usesCleartextTraffic 保留为 true：配置页的「自定义AI | 测试响应」按钮在模块 App 进程里
       请求用户自填的接口地址，该地址可能是 http 的局域网/自建端点，禁明文会让测试直接失败。
     -->

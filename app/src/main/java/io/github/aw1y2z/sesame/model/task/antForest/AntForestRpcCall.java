@@ -763,10 +763,10 @@ public class AntForestRpcCall {
         
     }
     
-    //[{"beSharedBizExtInfo":{"drawActivityId":"20251024","inviterUid":"2088942477411601"},"requestType":"RPC",
+    //[{"beSharedBizExtInfo":{"drawActivityId":"20251024","inviterUid":"2000000000000000"},"requestType":"RPC",
     // "sceneCode":"FOREST_NORMAL_20251024_SHARE",
     // "shareId":"hhJxgLczlae8wY4uIrOdutR4O7FEYDgn0xx0OehP5jt9bxgpIW643h4FnWRjs9uZzng77VUJcjlcZsjGio6MsAtmwxkxkx",
-    // "source":"chouchoule","userId":"2088942477411601"}]}
+    // "source":"chouchoule","userId":"2000000000000000"}]}
     public static String confirmShareRecall(String activityId, String p2pSceneCode, String shareId, String userId) {
         String requestData = "[{\"beSharedBizExtInfo\":{\"drawActivityId\":\"" + StringUtil.escapeJson(activityId) + "\",\"inviterUid\":\"" + StringUtil.escapeJson(userId) + "\"},\"requestType\":\"RPC\",\"sceneCode\":\"" + StringUtil.escapeJson(p2pSceneCode) + "\",\"shareId\":\"" + StringUtil.escapeJson(shareId) + "\",\"source\":\"chouchoule\",\"userId\":\"" + StringUtil.escapeJson(userId) + "\"}]";
         return ApplicationHook.requestString("com.alipay.antiep.confirmShareRecall", requestData);

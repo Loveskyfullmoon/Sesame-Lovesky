@@ -180,12 +180,85 @@ public class Log {
         }
     }
 
+    /**
+     * 记录页（总记录 / 森林记录 / 庄园记录 … 共 13 类）的噪音判定。
+     *
+     * <p>记录页只该出现「谁、做了什么、结果如何」这种一句话结果；报文原文、请求链接、
+     * 埋点/探测过程、耗时与服务器时间、堆栈这类内容属于运行日志 / 抓包记录 / 异常日志。
+     * 写记录页时与查看器显示时都按这里过滤，历史日志里的旧噪音在页面上也不会再显示。
+     */
+    /**
+     * 「技术 tag + 分隔」形式的消息：如 {@code mk1, CaptchaDialogUtil …}、
+     * {@code CaptchaHook验证码Hook系统初始化完成}、{@code HttpTrace: 已挂载 …}。
+     * 这类前缀是类名/缩写，说明是 Hook 或接口层的过程播报，不该出现在记录页
+     * （历史日志里遗留的这类行也按此隐藏）。
+     */
+    private static final java.util.regex.Pattern TECH_TAG_PREFIX =
+            java.util.regex.Pattern.compile(
+                    "^(\\[[^\\]]{0,16}\\])?[A-Za-z][A-Za-z0-9_$.]{1,32}(, |: |:|：| |[\\u4e00-\\u9fa5])");
+
+    public static boolean isRecordNoise(String s) {
+        if (s == null || s.isEmpty()) {
+            return true;
+        }
+        if (s.length() > 400 || s.indexOf('\n') >= 0) {
+            // 大段报文、多行 JSON、堆栈
+            return true;
+        }
+        if (TECH_TAG_PREFIX.matcher(s).find()) {
+            return true;
+        }
+        return s.contains("http://") || s.contains("https://") || s.contains("alipays://")
+                || s.contains("-> {") || s.contains("响应=") || s.contains("返回 code=")
+                || s.contains("error:") || s.contains("Error:")
+                || s.contains("MtopUtil") || s.contains("MtopService")
+                || s.contains("MtopTrace") || s.contains("HttpTrace") || s.contains("观察点")
+                || s.contains("已挂载") || s.contains("dry-run") || s.contains("dry‑run")
+                || s.contains("mk1") || s.contains("CaptchaDialogUtil") || s.contains("rdsCaptchaHandle")
+                || s.contains("Hook") || s.contains("BinderProxy") || s.contains("间隔限制")
+                || s.contains("设置定时唤醒") || s.contains("capture hooks")
+                || s.contains("loadClass") || s.contains("ClassLoader") || s.contains("Registering handler")
+                || s.contains("过滑块")
+                || s.contains("{\"") || s.contains("| method:") || s.contains("rpc response")
+                || s.contains("服务器时间") || s.contains("能量成熟时间") || s.contains("收取耗时")
+                || s.contains("🔍探测") || s.contains("subjectAltNames")
+                || s.contains("Content-Type:") || s.contains("Set-Cookie")
+                // 进度播报类：只留最终结果，逐条进度进运行日志
+                || s.contains("查询进度") || s.contains("抽奖[第") || s.contains("保护罩查询")
+                || s.contains("刷新进度[")
+                // 广播 / 生命周期 / 验活这类框架层细节：属于运行日志
+                || s.contains("广播") || s.contains("broadcast") || s.contains("Broadcast")
+                || s.contains("intent:Intent") || s.contains("Intent {") || s.contains("Activity 显示")
+                || s.contains("send active status")
+                // 取证 / 隐形容器 / 后台加载：仅排障期使用，不进记录页
+                || s.contains("🔬") || s.contains("🕶️") || s.contains("🫥")
+                || s.contains("注入脚本") || s.contains("注入页面")
+                || s.contains("探针") || s.contains("点击回执") || s.contains("页面自检")
+                || s.contains("🎯 上报任务") || s.contains("🎯 打开任务页") || s.contains("已开始计时")
+                || s.contains("\tat ") || s.contains("at io.github.");
+    }
+
+    /** 只写运行日志：过程细节、请求报文等详细内容都走这里，不进记录页与总记录。 */
+    private static void runtimeOnly(String s) {
+        try {
+            if (!io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableViewRuntimeLog()) {
+                return;
+            }
+            runtimeLoggerOf(MODULE_TAG.get()).i(withUser(s));
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 写运行日志：受「查看运行日志」开关控制，tag 取当前模块（无则 RUNTIME） */
     private static void runtimeWrite(String s) {
         if (!io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableViewRuntimeLog()) {
             return;
         }
         runtimeLoggerOf(MODULE_TAG.get()).i(withUser(s));
+        // 记录页（总记录 + 模块分类）只收结果型短句，技术过程一律不进
+        if (isRecordNoise(s)) {
+            return;
+        }
         writeExtraFiles(s);
     }
 
@@ -270,12 +343,21 @@ public class Log {
         if (!toFile) {
             return;
         }
+        if (isRecordNoise(s)) {
+            // 技术性内容不进记录页，只留在运行日志里备查
+            runtimeOnly(s);
+            return;
+        }
         fileTarget.i(withUser(s));
         writeExtraFiles(s);
     }
 
     /** 分类结果按当前模块 tag 分流：森林只留 FOREST，物种/海洋等写各自 module-* 文件。 */
     private static void writeTaggedLog(String s, String categoryTag, boolean categoryEnabled, Logger categoryLogger) {
+        if (isRecordNoise(s)) {
+            runtimeOnly(s);
+            return;
+        }
         try {
             String msg = withUser(s);
             String tag = MODULE_TAG.get();
@@ -348,7 +430,7 @@ public class Log {
         if (toRuntime) {
             runtimeLoggerOf(MODULE_TAG.get()).i(msg);
         }
-        writeExtraFiles(s);
+        // 异常只进异常日志与运行日志，不写记录页
     }
 
     public static void i(String s) {
@@ -356,7 +438,9 @@ public class Log {
     }
 
     public static void i(String tag, String s) {
-        i(tag + ", " + s);
+        // 两参写法是「类名/技术 tag + 技术描述」：Hook 探测、验活、接口细节一律只进运行日志。
+        // 记录页只收各模块通过 Log.forest/farm/other/goldenBeans 写的业务结果。
+        runtimeOnly(tag + ", " + s);
     }
 
     /**
@@ -417,7 +501,7 @@ public class Log {
      * 而且查看器里也没有对应的日志类目。仍受「查看运行日志」开关控制。
      */
     public static void system(String tag, String s) {
-        runtimeWrite(tag + ", " + s);
+        runtimeOnly(tag + ", " + s);
     }
 
     public static void forest(String s) {

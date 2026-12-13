@@ -1,6 +1,5 @@
 package io.github.aw1y2z.sesame.ui.miuix
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -448,30 +447,17 @@ fun HomeTab(activity: MiuixMainActivity) {
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.onBackground
         )
-        // 首页右上角：图标按钮，确认后强停并拉起支付宝，避免误触打断正在执行的任务
+        // 首页右上角：图标按钮，确认后强制结束支付宝并重新启动，避免误触打断正在执行的任务
         IconButton(onClick = {
             android.app.AlertDialog.Builder(context)
                 .setTitle("重启支付宝")
                 .setMessage(
-                    "功能：强制停止支付宝进程并重新打开，用于模块更新、配置重载或界面/任务异常时恢复。\n\n" +
+                    "功能：强制结束支付宝（连同后台任务栈一起清掉），再重新打开，让模块重新初始化。\n\n" +
                         "风险：正在执行的任务会被中断，未领取的奖励可能需要下一轮重新执行；" +
                         "频繁重启可能触发支付宝风控或导致登录态异常。请确认当前没有重要操作后再继续。"
                 )
                 .setPositiveButton("确认重启") { _, _ ->
-                    try {
-                        context.sendBroadcast(
-                            Intent("com.eg.android.AlipayGphone.lovesky.restart").putExtra("exec", true)
-                        )
-                        val launch = context.packageManager.getLaunchIntentForPackage("com.eg.android.AlipayGphone")
-                        if (launch != null) {
-                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(launch)
-                        } else {
-                            ToastUtil.show(context, "未安装支付宝")
-                        }
-                    } catch (t: Throwable) {
-                        ToastUtil.show(context, "重启失败：" + t.message)
-                    }
+                    restartAlipay(context)
                 }
                 .setNegativeButton("取消", null)
                 .show()
@@ -1265,3 +1251,116 @@ fun CardColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
         content()
     }
 }
+
+private const val ALIPAY_PACKAGE = "com.eg.android.AlipayGphone"
+
+/**
+ * 重启支付宝（参考 Xradiant）。
+ *
+ * 旧实现是「发 restart 广播让模块重载 + 拉起界面」，广播重载不彻底，且内嵌运行时用
+ * AlarmManager 自己拉起，本质是「杀当前进程」而非「清空支付宝后台」。
+ *
+ * 现在改为：直接用 root 强制结束支付宝（am force-stop，连同后台任务栈一起清掉），
+ * 稍等杀干净后再重新启动。整条「force-stop → sleep → start」链路放在 root shell 里
+ * 独立执行，模块内嵌在支付宝进程里时，本进程被 force-stop 杀掉也不影响后续拉起。
+ */
+private fun restartAlipay(context: Context) {
+    val app = context.applicationContext
+    if (!isAlipayInstalled(app.packageManager)) {
+        ToastUtil.show(context, "未安装支付宝")
+        return
+    }
+    val launch = resolveAlipayLaunchIntent(app)
+    val component = launch?.component?.flattenToString()
+        ?: "$ALIPAY_PACKAGE/com.eg.android.AlipayGphone.AlipayLogin"
+    // 诊断：记录当前 root 是否可用，便于判断是「没 root」还是「命令失败」
+    val hasRoot = isRootAvailable()
+    if (!hasRoot) {
+        Log.i("重启支付宝", "未获得 root（KernelSU 授权列表未包含本 App），将尝试普通 shell 兜底")
+    }
+    if (forceStopAndStart(component)) {
+        ToastUtil.show(context, if (hasRoot) "正在强制重启支付宝…" else "已尝试重启支付宝（未 root）")
+    } else {
+        ToastUtil.show(context, "强制重启失败，请手动打开支付宝")
+    }
+}
+
+/**
+ * 通过 root 强制结束支付宝并在 1.5 秒后重新拉起。
+ *
+ * 命令整条在 root shell 里执行：root shell 不属于支付宝 UID，force-stop 支付宝时不会被杀，
+ * 因此模块与 UI 内嵌在支付宝进程里运行时，也能完成「杀掉后台后重新拉起」。
+ */
+private fun forceStopAndStart(component: String): Boolean {
+    val cmd = "am force-stop $ALIPAY_PACKAGE >/dev/null 2>&1; " +
+            "sleep 1.5; " +
+            "am start -n $component >/dev/null 2>&1"
+    val candidates = listOf(
+        arrayOf("/system/bin/su", "-c", cmd),
+        arrayOf("su", "-c", cmd),
+        arrayOf("sh", "-c", cmd)
+    )
+    for (c in candidates) {
+        try {
+            val p = Runtime.getRuntime().exec(c)
+            // fire-and-forget：不 waitFor。父进程可能被 force-stop 一并杀掉，
+            // 阻塞等待只会让命令在进程死后被打断。命令交给 root shell 独立跑完。
+            try {
+                p.outputStream.close()
+            } catch (_: Throwable) {
+            }
+            Log.i("重启支付宝", "已下发 ${c[0]} -c force-stop+start（$component）")
+            return true
+        } catch (t: Throwable) {
+            Log.i("重启支付宝", "${c[0]} 执行失败：${t.message}")
+        }
+    }
+    return false
+}
+
+/** 同步探测 root 是否可用（带 2 秒超时），用于诊断和提示。 */
+private fun isRootAvailable(): Boolean {
+    return try {
+        val p = Runtime.getRuntime().exec(arrayOf("/system/bin/su", "-c", "id"))
+        val ok = p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+        val text = if (ok) p.inputStream.bufferedReader().use { it.readText() } else ""
+        Log.i("重启支付宝", "root 探测 ok=$ok out=$text")
+        ok && p.exitValue() == 0 && text.contains("uid=0")
+    } catch (t: Throwable) {
+        Log.i("重启支付宝", "root 探测异常 ${t.message}")
+        false
+    }
+}
+
+/** 取启动入口：launcher intent → MAIN/LAUNCHER 查询 → 直接指定登录 Activity。 */
+private fun resolveAlipayLaunchIntent(context: Context): Intent? {
+    val pm = context.packageManager
+    pm.getLaunchIntentForPackage(ALIPAY_PACKAGE)?.let {
+        return it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val probe = Intent(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .setPackage(ALIPAY_PACKAGE)
+    val resolved = pm.queryIntentActivities(probe, 0)
+    if (resolved.isNotEmpty()) {
+        val info = resolved[0].activityInfo
+        return Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(ComponentName(info.packageName, info.name))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val login = Intent()
+        .setComponent(ComponentName(ALIPAY_PACKAGE, "com.eg.android.AlipayGphone.AlipayLogin"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return if (pm.resolveActivity(login, 0) != null) login else null
+}
+
+private fun isAlipayInstalled(pm: PackageManager): Boolean {
+    return try {
+        pm.getPackageInfo(ALIPAY_PACKAGE, 0)
+        true
+    } catch (_: Throwable) {
+        false
+    }
+}
+

@@ -57,7 +57,12 @@ public final class MtopUtil {
                 Object body = ((Pair<?, ?>) result).second;
                 if (body != null) {
                     Log.i(TAG, "MtopService " + api + " -> " + body);
-                    return new JSONObject(String.valueOf(body));
+                    String respText = String.valueOf(body);
+                    if (api != null && api.startsWith("mtop.alisports.")) {
+                        // 体育游乐记: 明文请求体 + 明文响应整包留存, 便于离线核对任务/领奖返回
+                        SportsTrace.record("alisports", api, dataText, respText);
+                    }
+                    return new JSONObject(respText);
                 }
             }
             Log.i(TAG, "MtopService " + api + " 响应为空");

@@ -244,6 +244,9 @@ public class ApplicationHook extends XposedModule {
     }
 
     private static volatile boolean mtopLoaderHookInstalled = false;
+    /** 已挂过 MTOP 捕获 hook 的 ClassLoader（弱引用）：重复调用不再叠第二层 hook */
+    private static final java.util.Set<ClassLoader> mtopCaptureHookedLoaders =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<ClassLoader, Boolean>());
     private static final ThreadLocal<Boolean> mtopHookGuard = new ThreadLocal<>();
 
     /** 支付宝的 mtopsdk 可能由插件 ClassLoader 加载，必须等真实类加载后再 hook。 */
@@ -299,6 +302,70 @@ public class ApplicationHook extends XposedModule {
             Log.i("MTOP loader hook installed");
         } catch (Throwable t) {
             Log.err(TAG, "installMtopLoaderHook err:", t);
+        }
+    }
+
+    /** MtopBuilder 是否已能用宿主 ClassLoader 主动加载（主动加载成功就永不挂 loadClass） */
+    private static volatile boolean mtopBuilderLocated = false;
+
+    /**
+     * 启动期定位 MtopBuilder：先用宿主 ClassLoader 主动 {@code Class.forName}，绕开
+     * {@code ClassLoader.loadClass} hook——那是全进程最热的方法，在 FPA/LSPatch 的 Vector
+     * 引擎下挂上去会把支付宝启动拖死（黑屏 + 进程被 SIGKILL）。
+     * <p>只有主动加载确实拿不到类来自（类由独立插件 ClassLoader 加载）时，才延迟 8 秒补挂
+     * loadClass 监听；补挂前再主动试一次，宿主起来后类往往已经可加载，能省掉这次 hot hook。
+     */
+    private static void ensureMtopBuilderLocated(ClassLoader cl) {
+        if (tryLocateMtopBuilder(cl)) {
+            Log.i("MTOP 类已由主 ClassLoader 加载，跳过 loadClass hook");
+            return;
+        }
+        Log.i("MTOP 类未在主 ClassLoader，延迟 8s 补检查（仍失败才挂 loadClass 监听）");
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                if (tryLocateMtopBuilder(cl)) {
+                    Log.i("MTOP 类在 8s 补检查时可主动加载，仍然跳过 loadClass hook");
+                    installMtopCaptureHooks(cl);
+                    return;
+                }
+                installMtopLoaderHook();
+            } catch (Throwable ignored) {
+            }
+        }, 8000L);
+    }
+
+    /** 主动加载 Mtop 相关类（不挂 hook，只判定类是否已可由该 ClassLoader 加载）。 */
+    private static boolean tryLocateMtopBuilder(ClassLoader cl) {
+        if (cl == null) {
+            return false;
+        }
+        boolean located = false;
+        try {
+            located = Class.forName("mtopsdk.mtop.intf.MtopBuilder", false, cl) != null;
+        } catch (Throwable ignored) {
+        }
+        if (!located) {
+            try {
+                located = Class.forName("mtopsdk.mtop.intf.Mtop", false, cl) != null;
+            } catch (Throwable ignored) {
+            }
+        }
+        mtopBuilderLocated = located;
+        return located;
+    }
+
+    /**
+     * 抓包相关的类加载监听统一入口：只有「抓包记录」开关打开时才挂。
+     * <p>启动后 10 秒补检查一次、以及 UI 中途把开关打开时（reloadConfig 广播）都调这里，
+     * 保证关状态启动不挂 hot hook，开了也能补挂上。
+     */
+    public static void ensureCaptureClassLoadHooks() {
+        try {
+            if (!Boolean.TRUE.equals(AppConfig.INSTANCE.getEnableDebugLog())) {
+                return;
+            }
+            MiniProgramCaptureHook.ensureDeferredHookIfEnabled();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -374,6 +441,11 @@ public class ApplicationHook extends XposedModule {
         if (cl == null || Boolean.TRUE.equals(mtopHookGuard.get())) {
             return;
         }
+        // 启动路径(attach)、4s 重试、8s 补检查、MtopSender 回调都会走到这里，
+        // 同一个 ClassLoader 只挂一次，避免请求被重复捕获两层
+        if (mtopCaptureHookedLoaders.contains(cl)) {
+            return;
+        }
         mtopHookGuard.set(Boolean.TRUE);
         try {
             Class<?> builderClass = XHelpers.findClassIfExists("mtopsdk.mtop.intf.MtopBuilder", cl);
@@ -422,6 +494,7 @@ public class ApplicationHook extends XposedModule {
                     }
                 }
                 if (hooked > 0) {
+                    mtopCaptureHookedLoaders.add(cl);
                     Log.i("MTOP capture hooks=" + hooked + " proc=" + processName);
                 }
             }
@@ -493,8 +566,35 @@ public class ApplicationHook extends XposedModule {
                         MiniProgramCaptureHook.install(classLoader, processName);
                         // 全通道抓包已覆盖 OkHttp/WebSocket/H5/HttpURLConnection/WebView，旧的两个补丁不再挂载，避免重复记录
                         // 捕获宿主真实 MtopBuilder，供芝麻粒游乐记/体育游乐记主动发 MTOP 请求
-                        installMtopLoaderHook();
+                        // 不在启动期直接 hook ClassLoader.loadClass：这是全进程最热的方法，
+                        // 挂上去后每一万次类加载都要多走一遍 hook 回调，在 FPA/LSPatch 的
+                        // Vector 引擎下足以把支付宝启动拖死（表现为黑屏 + 进程被 SIGKILL）。
+                        ensureMtopBuilderLocated(classLoader);
                         installMtopCaptureHooks(classLoader);
+                        // 宿主 MTOP 服务观察点(只记录 alisports 明文报文, 供体育游乐记排障)。
+                        // 延后 + 带重试: MtopService 是抽象接口, 要等真实实现类注册后才能挂。
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            try {
+                                MtopTraceHook.schedule(classLoader, new Handler(Looper.getMainLooper()));
+                            } catch (Throwable ignored) {
+                            }
+                        }, 1000L);
+                        // 页面埋点(dis-point/spm/aplus)的 HTTP 上报探针: 只观察不改行为。
+                        // 体育游乐记浏览类任务能否静默完成, 取决于这条通道有没有可复用的明文参数。
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            try {
+                                HttpTraceHook.schedule(classLoader, new Handler(Looper.getMainLooper()));
+                            } catch (Throwable ignored) {
+                            }
+                        }, 2000L);
+                        // 抓包类加载监听从启动路径移出：启动 10 秒补检查一次，开关打开才挂。
+                        // 中途在 UI 打开开关由 reloadConfig 广播再补一次（见 ensureCaptureClassLoadHooks）。
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            try {
+                                ensureCaptureClassLoadHooks();
+                            } catch (Throwable ignored) {
+                            }
+                        }, 10000L);
                         RpcDebugHook.ensureMainDiagnostics(classLoader);
                         // 加好友参数捕获：延迟挂载，确保 RpcInvoker 已加载（手动加好友也能抓到）
                         new Handler(Looper.getMainLooper()).postDelayed(
@@ -518,6 +618,41 @@ public class ApplicationHook extends XposedModule {
                 Log.i(TAG, "hook matchVersion successfully");
             } catch (Throwable t) {
                 Log.err(TAG, "hook matchVersion err:", t);
+            }
+            // 体育游乐记: 模块自己打开的 Nebula H5 容器 → 全屏透明 + 不挡触摸 + 不抢焦点。
+            // 页面仍在真容器里跑, native 层「页面已打开」事件正常上报, 但用户看不见也点不到。
+            // 只对模块刚发起的那一次打开生效(SesameSportsWindow.arm), 不会误伤用户自己划出的 H5。
+            try {
+                // 用 Instrumentation.callActivityOnResume 而不是 Activity.onResume:
+                // XRiverActivity 这类容器会重写自己的 onResume, 未必回调 super, 那样 Activity.onResume
+                // 的 hook 就漏了。callActivityOnResume 是 framework 统一入口, 任何 Activity 都必经。
+                XHelpers.findAndHookMethod("android.app.Instrumentation", classLoader,
+                        "callActivityOnResume", Activity.class, new XC_MethodHook() {
+                            @Override
+                            protected void beforeHookedMethod(MethodHookParam param) {
+                                io.github.aw1y2z.sesame.model.task.sesameSports.SesameSportsWindow
+                                        .applyIfArmed((Activity) param.args[0]);
+                            }
+
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                Activity act = (Activity) param.args[0];
+                                io.github.aw1y2z.sesame.model.task.sesameSports.SesameSportsWindow
+                                        .reinforce(act);
+                                io.github.aw1y2z.sesame.model.task.sesameSports.SesameSportsWindow
+                                        .reinforceDelayed(act);
+                            }
+                        });
+                Log.i(TAG, "hook Instrumentation.callActivityOnResume(invisible h5) successfully");
+            } catch (Throwable t) {
+                Log.err(TAG, "hook invisible h5 err:", t);
+            }
+            // 体育游乐记取证: 真容器打开页面后 dump window 全局变量 + AlipayJSBridge 完整结构。
+            // 取证完成后(拿到一份快照)即可删除下面这行, 勿留在正式版。
+            try {
+                io.github.aw1y2z.sesame.model.task.sesameSports.SesameSportsProbe.install(classLoader);
+            } catch (Throwable t) {
+                Log.err(TAG, "hook sports probe err:", t);
             }
             try {
                 XHelpers.findAndHookMethod("com.alipay.mobile.quinox.LauncherActivity", classLoader, "onResume", new XC_MethodHook() {
@@ -1670,6 +1805,8 @@ public class ApplicationHook extends XposedModule {
                             } else {
                                 MiniProgramCaptureHook.uninstall();
                             }
+                            // install() 对已安装状态会直接返回，中途打开开关时类加载监听要靠这里补挂
+                            ensureCaptureClassLoadHooks();
                             Log.i(TAG, "reload AppConfig from UI");
                         } catch (Throwable th) {
                             Log.err(TAG, "sesame reloadConfig err:", th);

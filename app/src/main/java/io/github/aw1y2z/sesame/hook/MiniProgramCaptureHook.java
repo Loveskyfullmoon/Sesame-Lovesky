@@ -230,7 +230,24 @@ public final class MiniProgramCaptureHook {
         for (String clsName : TARGET_CLASSES) {
             tryFindAndHook(clsName, classLoader);
         }
-        installDeferredClassLoadHook();
+        // 1.1 H5 容器(乐游记活动页需要拿到页面对象注入 JS)
+        try {
+            WebViewBridge.installH5Container(classLoader);
+        } catch (Throwable t) {
+            Log.err("增强抓包hook", "H5 容器安装失败", t);
+        }
+        // 类加载监听只在抓包开关打开时才挂：ClassLoader.loadClass 是全进程最热的方法，
+        // 关闭状态下挂上去等于给宿主每一次类加载都加一层回调，FPA/LSPatch 下会拖到黑屏。
+        if (isDebugOn()) {
+            installDeferredClassLoadHook();
+        }
+    }
+
+    /** 抓包开关由关变开时补挂类加载监听（启动期因开关关闭而未挂的情况）。 */
+    public static synchronized void ensureDeferredHookIfEnabled() {
+        if (!deferredHooked && isDebugOn()) {
+            installDeferredClassLoadHook();
+        }
     }
 
     /** 小程序插件 dex 延迟加载目标类：监听 ClassLoader.loadClass 动态补挂。 */
@@ -289,6 +306,10 @@ public final class MiniProgramCaptureHook {
             return;
         }
         String name = clazz.getName();
+        // H5 容器类可能晚于模块加载: 出现一个补挂一个
+        if (WebViewBridge.isH5ContainerClass(name)) {
+            WebViewBridge.hookH5Class(clazz);
+        }
         if (!TARGET_CLASSES.contains(name)) {
             return;
         }
@@ -1606,6 +1627,8 @@ public final class MiniProgramCaptureHook {
     }
 
     private static void hookWebViewClass(final Class<?> webViewClass, final String className) {
+        // 登记 WebView 实例, 供乐游记任务在页面内注入点击(不依赖调试开关)
+        WebViewBridge.install(webViewClass);
         int vcCount = XposedBridge.hookAllMethods(webViewClass, "setWebViewClient", new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam p) {
@@ -1668,7 +1691,7 @@ public final class MiniProgramCaptureHook {
             XposedBridge.hookAllMethods(chromeClientClass, "onConsoleMessage", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam p) {
-                    if (!isDebugOn() || p.args == null || p.args.length == 0 || p.args[0] == null) {
+                    if (p.args == null || p.args.length == 0 || p.args[0] == null) {
                         return;
                     }
                     try {
@@ -1677,6 +1700,14 @@ public final class MiniProgramCaptureHook {
                             msg = (String) p.args[0];
                         } else {
                             msg = safeToString(callNoArg(p.args[0], "message"));
+                        }
+                        // 乐游记 H5 注入脚本的回执: 与调试开关无关, 始终记录, 便于排查点没点中
+                        if (msg != null && msg.startsWith("__SESAME_TASK__")) {
+                            Log.record("乐游记H5 " + msg.substring("__SESAME_TASK__".length()));
+                            return;
+                        }
+                        if (!isDebugOn()) {
+                            return;
                         }
                         if (msg == null || !msg.startsWith("__SESAME_NET__")) {
                             return;

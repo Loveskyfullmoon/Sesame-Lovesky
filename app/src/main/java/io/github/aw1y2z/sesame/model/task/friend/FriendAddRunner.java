@@ -2108,7 +2108,7 @@ public final class FriendAddRunner {
             // 参数按支付宝官方手动加好友的真实报文对齐（真机抓取，2026-12-08 22:32:35）：
             //   从蚂蚁森林好友页点「加好友」时实际发出的字段是
             //   source=by_antforest_stranger_to_profilepage、reqFrom=null、bizType=9、showRealName=true。
-            //   同一个目标（2088612821570721）用 by_shouyesousuo 时服务端回 201「人气太旺啦」，
+            //   同一个目标（2000000000000000）用 by_shouyesousuo 时服务端回 201「人气太旺啦」，
             //   用 by_antforest_stranger_to_profilepage 时回 342「好友请求已发送」，
             //   说明 source 是服务端判定「这次加好友是否来自真实业务路径」的关键字段。
             String greeting = buildGreeting(o);

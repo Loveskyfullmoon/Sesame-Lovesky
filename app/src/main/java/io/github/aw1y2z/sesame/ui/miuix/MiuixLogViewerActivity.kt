@@ -319,9 +319,15 @@ fun LogScreen(activity: MiuixLogViewerActivity, logType: LogType) {
     // 行的时间戳(升序)。读取全文(不受单页 500 条/尾部字节上限约束),确保全天各轮次的
     // 开始标记都能作为锚点,使森林/庄园/金豆/其他记录也能按统一执行周期正确划分轮次。
     val runtimeAnchors = remember { readRuntimeAnchors() }
+    // 记录页(总记录/森林记录…运动记录等 13 类)只展示一句话结果：报文原文、链接、探测/注入过程、
+    // 服务器时间与堆栈只在运行日志/抓包记录/异常日志里看。历史日志里的旧噪音同样按此隐藏。
+    val isRecordPage = logType != LogType.DEBUG && logType != LogType.ERROR && logType != LogType.RUNTIME
+    val shownEntries = remember(entries, isRecordPage) {
+        if (!isRecordPage) entries else entries.filterNot { Log.isRecordNoise(it.body) }
+    }
     // 按轮聚合;搜索在聚合后的轮次内逐条匹配
-    val runEntries = remember(entries, runtimeAnchors) {
-        aggregateByRun(entries, runtimeAnchors.runStarts, runtimeAnchors.initStarts)
+    val runEntries = remember(shownEntries, runtimeAnchors) {
+        aggregateByRun(shownEntries, runtimeAnchors.runStarts, runtimeAnchors.initStarts)
     }
     val filteredRuns = remember(runEntries, searchQuery) {
         if (searchQuery.isBlank()) runEntries
@@ -390,7 +396,7 @@ fun LogScreen(activity: MiuixLogViewerActivity, logType: LogType) {
     }
 
     // 计算可见条目:根据搜索文本和 tag 过滤
-    val filteredEntries = entries.filter { e ->
+    val filteredEntries = shownEntries.filter { e ->
         val matchSearch = searchQuery.isBlank() ||
                 (e.tag?.contains(searchQuery, ignoreCase = true) == true) ||
                 e.body.contains(searchQuery, ignoreCase = true)
@@ -399,8 +405,8 @@ fun LogScreen(activity: MiuixLogViewerActivity, logType: LogType) {
     }
 
     // Runtime 页面:统计各 tag 出现次数,用于 Chip 显示
-    val tagCounts = remember(entries) {
-        entries.mapNotNull { it.tag }.groupBy { it }.mapValues { it.value.size }
+    val tagCounts = remember(shownEntries) {
+        shownEntries.mapNotNull { it.tag }.groupBy { it }.mapValues { it.value.size }
     }
 
     Scaffold(
@@ -505,7 +511,7 @@ fun LogScreen(activity: MiuixLogViewerActivity, logType: LogType) {
                 ) {
                     TagChip(
                         label = "全部",
-                        count = entries.size,
+                        count = shownEntries.size,
                         selected = selectedTag == null,
                         onClick = { selectedTag = null }
                     )
