@@ -21,6 +21,24 @@ internal fun alipayPageForGroup(group: ModelGroup?): String? {
     }
 }
 
+/**
+ * 单个模块自己的活动首页（用于模块开关左边的「进入」按钮）。
+ *
+ * 只有确实存在对应活动的模块才返回地址，其余返回 null，界面上不显示按钮。
+ *
+ * 芝麻粒游乐记与体育游乐记是同一个 alisports 小程序（appId 2018073060792690）里的两个页面：
+ * 体育是 pages/dog-play-page/index，芝麻粒是 pages/sesame-dog-play-page/index，
+ * 不带 page 参数只会落到默认的体育页，所以这里必须显式指定 page 才能直达芝麻粒。
+ */
+internal fun alipayPageForModel(modelCode: String?): String? {
+    if (modelCode == null) return null
+    return when (modelCode) {
+        "SesameDog" ->
+            "alipays://platformapi/startapp?appId=2018073060792690&page=pages/sesame-dog-play-page/index"
+        else -> null
+    }
+}
+
 internal fun openAlipayPage(context: Context, url: String) {
     try {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))

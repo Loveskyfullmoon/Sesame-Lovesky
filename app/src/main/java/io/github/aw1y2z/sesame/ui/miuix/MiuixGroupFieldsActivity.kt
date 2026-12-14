@@ -441,7 +441,35 @@ private fun GroupFieldRow(
             }
             else -> {
                 // 只写内存，落盘统一在 saveAndFinish() / onBackPressed() 完成
-                FieldItem(field = field, onFieldChanged = onDependencyChanged)
+                val pageUrl = if (field.code == "enable") alipayPageForModel(row.modelCode) else null
+                if (pageUrl == null) {
+                    FieldItem(field = field, onFieldChanged = onDependencyChanged)
+                } else {
+                    // 该模块有对应的支付宝活动页：在开关左侧压一个「进入」小按钮。
+                    // 之所以压在行上层而不是和行并排，是因为行的内外边距、分割线都由库的
+                    // SwitchPreference 自己画，并排会把这套版式拆开；右侧留 76dp 给开关，
+                    // 保证按钮不会挡住拨动区域。
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        FieldItem(field = field, onFieldChanged = onDependencyChanged)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 76.dp)
+                                .width(46.dp)
+                                .height(26.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(MiuixTheme.colorScheme.primaryContainer)
+                                .clickable { openAlipayPage(activity, pageUrl) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "进入",
+                                color = MiuixTheme.colorScheme.onPrimaryContainer,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
             }
         }
     }
