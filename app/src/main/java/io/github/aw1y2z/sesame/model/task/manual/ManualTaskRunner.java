@@ -49,8 +49,7 @@ public final class ManualTaskRunner {
                     break;
                 }
                 case "orchardAdRights": {
-                    // 农场广告权益任务（扩展广告 + 施肥礼包广告 + 农场任务肥料），手动单测入口
-                    AntOrchard.runAdRightsManual();
+                    AntOrchard.runOrchardSilentRound();
                     break;
                 }
                 default:

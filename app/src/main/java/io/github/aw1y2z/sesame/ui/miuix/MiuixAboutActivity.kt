@@ -153,9 +153,9 @@ fun AboutScreen(activity: MiuixAboutActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.6.0 更新说明")
+        .setTitle("1.6.1 更新说明")
         .setMessage(
-            "1. 版本升级到 1.6.0 / 2026121401，正式版\n" +
+            "1. 版本升级到 1.6.1 / 2026121402，测试版\n" +
                     "2. 适配 FPA / LSPatch：MtopBuilder 改为主动加载，能拿到类就不挂 ClassLoader.loadClass；拿不到才延迟 8 秒补挂\n" +
                     "3. 抓包类加载监听改为按「抓包记录」开关挂载，启动 10 秒补检查，运行中打开开关也能补挂\n" +
                     "4. 同一个 ClassLoader 的 MTOP 捕获 hook 只装一次，去掉重复捕获\n" +
@@ -163,10 +163,9 @@ private fun showUpdateLog(activity: MiuixBaseActivity) {
                     "6. 13 类记录页只留结果行：过程进运行日志、报文进抓包记录、堆栈进异常日志\n" +
                     "7. 体育游乐记浏览/点击/外部页任务改为后台静默，天天开蚌与天天挖矿走接口，不再切前台\n" +
                     "8. 体育游乐记开关从 7 项精简到 5 项，删除已证伪的外部页跳转与两个遗留字段\n" +
-                    "9. 芭芭农场新增「广告权益任务」：扩展广告、施肥礼包广告、农场任务肥料\n" +
+                    "9. 应用图标与「关于」页图标更新\n" +
                     "10. 三个 ABI 包：arm64-v8a、armeabi-v7a、universal；同一签名可覆盖升级，保留配置\n" +
-                    "11. 最低系统 Android 8.0（API 26）；FPA 3.8 自身要求 Android 11（API 30）及以上，8.0 设备请用 LSPatch/NPatch\n" +
-                    "12. 同步更新模块功能与实现、设置手册、优化与修复说明；公开仓库不包含签名、口令、账号、设备标识与本机路径"
+                    "11. 最低系统 Android 8.0（API 26）；FPA 3.8 自身要求 Android 11（API 30）及以上，8.0 设备请用 LSPatch/NPatch"
         )
         .setPositiveButton("知道了", null)
         .show()
