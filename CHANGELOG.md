@@ -1,27 +1,5 @@
 # 更新记录
 
-## 1.6.0（2026-12-14）
-
-正式版；替代此前全部测试构建，GitHub 只保留正式 Release。
-
-- 版本号 1.6.0 / versionCode 2026121401，构建 `arm64-v8a`、`armeabi-v7a`、`universal` 三个同签名包，最低 Android 8.0（API 26）。
-- 适配 FPA / LSPatch 等非传统 Xposed 注入环境：启动路径不再 hook `ClassLoader.loadClass` 这类全进程最热的方法。
-  - `MtopBuilder` 改为主动加载：先用宿主 `ClassLoader` 执行 `Class.forName("mtopsdk.mtop.intf.MtopBuilder", false, cl)`（`mtopsdk.mtop.intf.Mtop` 兜底）。能直接拿到类就完全不挂 `loadClass` hook。
-  - 只有类确实不在主 `ClassLoader`（由独立插件 `ClassLoader` 加载）时，才延迟 8 秒补挂；补挂前再主动加载一次，宿主起来后类通常已可加载，这一层 hot hook 直接省掉。
-  - 抓包相关类加载监听改为按开关挂载：仅「抓包记录」开关打开时才挂，另有启动后 10 秒补检查；在 UI 中途打开开关时经 `reloadConfig` 广播补挂，不用重启进程。
-  - 同一 `ClassLoader` 的 MTOP 捕获 hook 只装一次，去掉启动、4 秒重试、8 秒补挂叠加出的多层重复回调。
-- 首页右上角重启改为「强制结束支付宝再启动」：`am force-stop` → 等待 → `am start`，连同后台任务栈一起清掉，不再走「广播重载 + 拉起界面」；无 root 时退回 `sh` 兜底并在运行日志留痕。
-- 记录页降噪：总记录 / 森林 / 庄园 / 运动等 13 类记录只保留结果行，过程、请求报文、异常堆栈分别进运行日志、抓包记录、异常日志。
-- 体育游乐记：
-  - 浏览 / 点击 / 外部页类任务改为后台静默执行（真 Nebula 容器 + 窗口隐形），服务端可计数且不切前台、不打断使用；天天开蚌、天天挖矿走纯接口调用。
-  - 开关整合：7 项精简到 5 项。合并「跑前先领体力」与「自动领取任务奖励」为「自动领体力(跑前结算+任务奖励)」；删除已证伪的「自动完成外部页任务(真打开小程序并停留)」与两个从未上界面的【已停用】遗留字段。
-- 芭芭农场新增「广告权益任务」开关（默认关）：扩展广告 `BABA_FARM_EXPAND_FEEDS`、施肥礼包广告 `SFLBQFDC_FEEDS_20250221144710`（服务端 602 当日上限标记）、以及奖励为肥料 `MANURE` 的农场任务领取。
-  - 广告网关成功判定按 `success == true || errCode == "0"`，不使用 `resultCode` 那套。
-  - 农场任务肥料只领「已完成待领」的任务：`triggerTbTask` 是领取而非完成，未完成会返回 394。
-  - 新增手动入口：广播 `com.eg.android.AlipayGphone.lovesky.manualTask` 传 `task=orchardAdRights`。
-- 应用内更新说明、README、免责声明、已知问题、模块功能与实现文档同步到 1.6.0 正式版。
-- 公开仓库与产物均已脱敏：不包含签名、口令、证书、账号、手机号、设备标识与序列号、原始抓包、真实日志、本机路径与真机测试明细。
-
 ## 1.5.39（2026-12-10）
 
 正式版；替代 1.5.39 测试版，GitHub 只保留正式 Release。
