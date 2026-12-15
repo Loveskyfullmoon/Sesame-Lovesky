@@ -35,6 +35,12 @@ internal fun alipayPageForModel(modelCode: String?): String? {
     return when (modelCode) {
         "SesameDog" ->
             "alipays://platformapi/startapp?appId=2018073060792690&page=pages/sesame-dog-play-page/index"
+        // 天天赚现金（赚现金小程序）：分享口令解析出的真实入口。
+        // appId 2060090000407009 是「赚现金」小程序，H5 首页 180020010001297409，
+        // caprMode=sync 是分享链路带过来的参数，去掉会落到活动页而不是首页。
+        "DailyCash" ->
+            "alipays://platformapi/startapp?appId=2060090000407009&url=" +
+                Uri.encode("https://render.alipay.com/p/yuyan/180020010001297409/index.html?caprMode=sync")
         else -> null
     }
 }

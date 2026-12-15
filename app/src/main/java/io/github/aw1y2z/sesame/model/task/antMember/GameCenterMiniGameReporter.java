@@ -114,7 +114,7 @@ public final class GameCenterMiniGameReporter {
         Matcher matcher = TIMES.matcher(actionDesc);
         if (matcher.find()) {
             try {
-                return Math.max(1, Math.min(20, Integer.parseInt(matcher.group(1))));
+                return Math.max(1, Math.min(60, Integer.parseInt(matcher.group(1))));
             } catch (NumberFormatException ignored) {
             }
         }
@@ -132,7 +132,7 @@ public final class GameCenterMiniGameReporter {
         if (action.isEmpty()) {
             return 0;
         }
-        int count = Math.max(1, Math.min(20, times));
+        int count = Math.max(1, Math.min(60, times));
         try {
             boolean ok = MiniGameVendorReporter.report(
                     spec.appId, spec.title, channelOf(spec), action, count, "GameCenterP2eTaskList");

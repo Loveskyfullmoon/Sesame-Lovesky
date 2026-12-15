@@ -101,7 +101,7 @@ public final class MiniGameVendorReporter {
     private enum Vendor {
         HALIGAME, DIANWANSHIDAI, YYXX, NEBULA, CPCHX, HNYC, DIANLI100, D3GAMES, TOMATO, GAMESAPI2,
         RAYIANTWAY, FLOURISH, DEVOURAD, MICROFUN, QUFANG, QMHD87, LUMOSFUN, MMHYGAME,
-        TRUEPLAY, IGAME58, SOULGAME, QXYGAME, BKGAME, TUYOO, YXMNYS, MIHUANGAME, SHRYOU
+        TRUEPLAY, IGAME58, SOULGAME, QXYGAME, BKGAME, TUYOO, YXMNYS, MIHUANGAME, SHRYOU, FLYSHEEEP
     }
 
     /** d3games 仅在同时具备 appKey 与 gameId 的游戏上启用。 */
@@ -210,6 +210,8 @@ public final class MiniGameVendorReporter {
         // shryou（城主别慌）：登录链为 SDK 私有加密无法构造，uid 从游戏自身流量学习，
         // 再用明文接口 docking/lewan/aliReport 补报 action_code
         SDK_VENDORS.put("shryou", Vendor.SHRYOU);
+        // flysheeep（猪了个猪）：get_ali_token 换 token/openid → ali_submit_v3
+        SDK_VENDORS.put("flysheeep", Vendor.FLYSHEEEP);
     }
 
     private MiniGameVendorReporter() {
@@ -652,6 +654,9 @@ public final class MiniGameVendorReporter {
                         break;
                     case SHRYOU:
                         once = reportShryou(meta, appId, action, headers);
+                        break;
+                    case FLYSHEEEP:
+                        once = reportFlysheeep(meta, appId, action, authCode, headers);
                         break;
                     default:
                         return ok;
@@ -1293,7 +1298,14 @@ public final class MiniGameVendorReporter {
         if (!umid.isEmpty()) {
             query.append("&umid=").append(URLEncoder.encode(umid, "UTF-8"));
         }
-        String loginResp = post(loginUrl + query, "", headers);
+        // 服务端按请求头读取平台/设备标识（缺失时报 Missing request header），且 getOpenId 只接受 GET
+        Map<String, String> loginHeaders = new LinkedHashMap<>(headers);
+        loginHeaders.put("platform", "0");
+        loginHeaders.put("channel", "zhifubao");
+        if (!umid.isEmpty()) {
+            loginHeaders.put("umid", umid);
+        }
+        String loginResp = get(loginUrl + query, loginHeaders);
         String openId = findString(loginResp, "openId", "openid", "open_id", "data");
         if (openId.isEmpty()) {
             Log.i("游戏任务⏭️[" + meta.name + "]#igame58 未取到 openid，响应=" + loginResp);
@@ -1315,7 +1327,56 @@ public final class MiniGameVendorReporter {
             report.put("umid", umid);
         }
         String resp = post(submitUrl, report.toString(), jsonHeaders);
-        boolean ok = resp.contains("\"code\":0") || resp.contains("\"success\":true");
+        boolean ok = resp.contains("\"code\":0") || resp.contains("\"code\":200") || resp.contains("\"success\":true");
+        Log.i("游戏任务🎮厂商上报[" + meta.name + "]#" + action + " 结果=" + (ok ? "成功" : "失败")
+                + (ok ? "" : "，响应=" + resp));
+        Log.record("游戏任务🎮厂商上报[" + meta.name + "]#" + (ok ? "成功" : "失败"));
+        return ok;
+    }
+
+    /**
+     * flysheeep（猪了个猪）：POST get_ali_token（appid/token_type/code 换 token 与 openid）
+     * → POST ali_submit_v3（appid/openid/token/biz_no/action_code/action_finish_channel）。
+     */
+    private static boolean reportFlysheeep(Meta meta, String appId, String action, String authCode,
+                                           Map<String, String> headers) throws Exception {
+        String loginUrl = tableUrl(appId, "login", 0, "");
+        String submitUrl = tableUrl(appId, "submit", 0, "");
+        if (loginUrl.isEmpty() || submitUrl.isEmpty()) {
+            Log.i("游戏任务⏭️[" + meta.name + "]#flysheeep 静态表缺少登录/提交 URL");
+            return false;
+        }
+        Map<String, String> jsonHeaders = new LinkedHashMap<>(headers);
+        jsonHeaders.put("content-type", "application/json; charset=utf-8");
+        JSONObject login = new JSONObject();
+        login.put("appid", appId);
+        login.put("token_type", 1);
+        login.put("code", authCode);
+        String loginResp = post(loginUrl, login.toString(), jsonHeaders);
+        String token = "";
+        String openId = "";
+        try {
+            JSONObject loginJson = new JSONObject(loginResp);
+            JSONObject data = loginJson.optJSONObject("data");
+            if (data != null) {
+                token = data.optString("access_token", "");
+                openId = data.optString("open_id", "");
+            }
+        } catch (Throwable ignored) {
+        }
+        if (token.isEmpty() || openId.isEmpty()) {
+            Log.i("游戏任务⏭️[" + meta.name + "]#flysheeep 未取到 token/openid，响应=" + loginResp);
+            return false;
+        }
+        JSONObject report = new JSONObject();
+        report.put("appid", appId);
+        report.put("openid", openId);
+        report.put("token", token);
+        report.put("biz_no", String.valueOf(System.currentTimeMillis()));
+        report.put("action_code", action);
+        report.put("action_finish_channel", meta.channel);
+        String resp = post(submitUrl, report.toString(), jsonHeaders);
+        boolean ok = resp.contains("\"code\":0") || resp.contains("\"code\":200") || resp.contains("\"success\":true");
         Log.i("游戏任务🎮厂商上报[" + meta.name + "]#" + action + " 结果=" + (ok ? "成功" : "失败")
                 + (ok ? "" : "，响应=" + resp));
         Log.record("游戏任务🎮厂商上报[" + meta.name + "]#" + (ok ? "成功" : "失败"));
@@ -2652,6 +2713,10 @@ public final class MiniGameVendorReporter {
 
     private static String post(String url, String body, Map<String, String> headers) throws Exception {
         return request("POST", url, body, headers);
+    }
+
+    private static String get(String url, Map<String, String> headers) throws Exception {
+        return request("GET", url, "", headers);
     }
 
     private static String request(String method, String url, String body,
