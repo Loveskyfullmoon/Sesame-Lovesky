@@ -5,7 +5,8 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.5.38-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.6.3-arm64-v8a.apk
+adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
 设备建议：
@@ -133,6 +134,17 @@ submitUserPlayDurationAction
 ```
 
 失败时抓 `runtime` + `debug`，保留 `PuzzleCaptchaHook` 日志。
+
+### 7. 1.6.3 重点回归
+
+```text
+庄园领饲料：领奖 102 只跳当前任务，后续任务继续；日志无整列中断
+庄园游戏改分：饲料未满时搜「游戏改分补饲料」与「游戏改分已完成」
+庄园抽抽乐：搜「庄园装扮抽抽乐黑名单移除旧预置项」「抽抽乐🧾完成」
+森林乐园限时任务：搜「森林任务🧾️完成」「森林乐园🎖️领取」「⏳游戏模拟已上报」
+森林活力值：搜「绿植浇水💧已浇水」「森林任务🎖️领取」
+好友保护罩：首轮记录「#今日不再重复扫描」，同日重启后重复日志为 0
+```
 
 ## 发版前
 

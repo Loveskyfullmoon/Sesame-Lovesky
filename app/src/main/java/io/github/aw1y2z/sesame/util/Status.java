@@ -48,6 +48,8 @@ public class Status {
     private final Map<String, Integer> vitality_ExchangeBenefitLogList = new HashMap<>();
     private final Map<Integer, Integer> exchangeReserveLogList = new HashMap<>();
     private final Set<String> ancientTreeCityCodeList = new HashSet<>();
+    /** 好友能量罩到期时间（本地毫秒时间戳）：保护罩期间跳过该好友主页扫描，跨启动生效、跨天清空 */
+    private final Map<String, Long> friendShieldUntilLogList = new HashMap<>();
     
     private int doubleTimes = 0;
     
@@ -110,6 +112,23 @@ public class Status {
         INSTANCE.gameTaskSubmitLogList.put(key, getGameTaskSubmitCountToday(key) + 1);
         save();
     }
+    public static synchronized long getFriendShieldUntil(String userId) {
+        ensureLoadedForCurrentUid();
+        Long until = INSTANCE.friendShieldUntilLogList.get(userId);
+        return until == null ? 0L : until;
+    }
+
+    public static synchronized void setFriendShieldUntil(String userId, long until) {
+        ensureLoadedForCurrentUid();
+        Long old = INSTANCE.friendShieldUntilLogList.get(userId);
+        // 已有更晚的到期时间就不重复落盘
+        if (old != null && old >= until) {
+            return;
+        }
+        INSTANCE.friendShieldUntilLogList.put(userId, until);
+        save();
+    }
+
     public static synchronized Boolean hasFlagToday(String tag) {
         // 读也要先对齐归属，否则会拿「别的账号/空的状态」判断
         ensureLoadedForCurrentUid();

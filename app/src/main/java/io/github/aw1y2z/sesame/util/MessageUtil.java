@@ -379,8 +379,7 @@ public class MessageUtil {
     static {
         // 支付/交易/履约类不再预置永久拉黑：任务会正常出现在列表里，
         // 由 TaskAlternative 判定"不伪造申报"，再按可解禁重试的自动黑名单生命周期处理。
-        PRESET_BLACKLIST.put("AntFarm|AntFarmDrawMachineTaskList", setOf(
-                "消耗饲料换机会"));
+        // 庄园装扮抽抽乐的「消耗饲料换机会」属于可自动完成的资源消耗任务，不再预置拉黑。
         PRESET_BLACKLIST.put("goldenbeans|GoldenBeansTaskList", setOf(
                 "TEST_PUSH_SUBSCRIBE"));
     }
@@ -798,7 +797,9 @@ public class MessageUtil {
         RELEASED_DEFAULTS.put("AntOcean|AntOceanFishBlackList", new String[]{
                 "玩一玩向僵尸开炮"});
         RELEASED_DEFAULTS.put("AntForestV2|AntForestVitalityTaskList", new String[]{
-                "三国大冒险过1关征战", "到店支付得50g能量"});
+                "三国大冒险过1关征战", "到店支付得50g能量",
+                "每日浇水免费拿绿植", "去淘宝签到领红包", "逛一逛今日头条", "去淘宝花花乐领红包",
+                "领专属福利红包", "逛余额宝领红包", "逛一逛趣头条"});
         RELEASED_DEFAULTS.put("AntForestV2|AntForestHuntTaskList", new String[]{
                 "【限时】玩游戏得2次机会", "去乐园开宝箱得机会"});
         RELEASED_DEFAULTS.put("AntFarm|AntFarmDrawMachineTaskList", new String[]{

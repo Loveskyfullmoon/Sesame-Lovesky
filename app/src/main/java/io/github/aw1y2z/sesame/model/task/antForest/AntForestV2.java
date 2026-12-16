@@ -69,6 +69,7 @@ import io.github.aw1y2z.sesame.model.extensions.ExtensionsHandle;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
 import io.github.aw1y2z.sesame.model.task.antFarm.AntFarm.TaskStatus;
 import io.github.aw1y2z.sesame.model.task.antGame.GameTask;
+import io.github.aw1y2z.sesame.model.task.antGame.LinkTaskAlternative;
 import io.github.aw1y2z.sesame.rpc.intervallimit.FixedOrRangeIntervalLimit;
 import io.github.aw1y2z.sesame.rpc.intervallimit.RpcIntervalLimit;
 import io.github.aw1y2z.sesame.ui.ObjReference;
@@ -1400,6 +1401,10 @@ public class AntForestV2 extends ModelTask {
         if (Status.hasFlagToday("forest::notFriend::" + userId)) {
             return null;
         }
+        // 能量罩未过期：当日已看过该好友主页，跳过重复请求/扫描，等保护罩到期后再收
+        if (Status.getFriendShieldUntil(userId) > System.currentTimeMillis()) {
+            return null;
+        }
         try {
             JSONObject userHomeObject = queryFriendHome(userId);
             if (userHomeObject != null) {
@@ -1458,7 +1463,11 @@ public class AntForestV2 extends ModelTask {
                         JSONObject joProp = jaProps.getJSONObject(i);
                         if (Objects.equals("shield", joProp.getString("propGroup"))) {
                             if (joProp.getLong("endTime") > serverTime) {
-                                Log.record("[" + userName + "]能量罩保护到[" + TimeUtil.getCommonDateS(joProp.getLong("endTime")) + "]");
+                                long shieldRemain = joProp.getLong("endTime") - serverTime;
+                                long localShieldUntil = System.currentTimeMillis() + shieldRemain;
+                                Status.setFriendShieldUntil(userId, localShieldUntil);
+                                Log.record("[" + userName + "]能量罩保护到[" + TimeUtil.getCommonDateS(joProp.getLong("endTime"))
+                                        + "]#今日不再重复扫描");
                                 isCollectEnergy = false;
                                 JSONArray jaBubbles = userHomeObject.optJSONArray("bubbles");
                                 if (jaBubbles == null) {
@@ -1613,6 +1622,10 @@ public class AntForestV2 extends ModelTask {
                     JSONObject friendObject = jaFriendRanking.getJSONObject(i);
                     String userId = friendObject.getString("userId");
                     if (Objects.equals(userId, selfId)) {
+                        continue;
+                    }
+                    // 好友能量罩未过期：整段跳过（含帮收保护/礼盒），避免每次启动重复进主页拖慢收取
+                    if (Status.getFriendShieldUntil(userId) > System.currentTimeMillis()) {
                         continue;
                     }
                     JSONObject userHomeObject = null;
@@ -3110,8 +3123,12 @@ public class AntForestV2 extends ModelTask {
                         doubleCheck = true;
                     }
                 } else if (TaskStatus.TODO.name().equals(taskStatus)) {
+                    // 浏览/看一眼类（EFFECTIVE_TASK / 外跳）即使曾在旧黑名单里，也按「看一眼」上报尝试；
+                    // 真正需要真实交易/履约/组件/邀请的不在此列，仍走黑名单分支
+                    boolean browsableTakeLook = isTakeLookVitalityTask(taskType, taskTitle, bizInfo)
+                            && !isNonAutomatableVitalityTask(taskTitle);
                     //黑名单任务跳过；带跳转链接的交给 GR 游戏/第三方补做
-                    if (AntForestVitalityTaskList.getValue().contains(taskTitle)) {
+                    if (AntForestVitalityTaskList.getValue().contains(taskTitle) && !browsableTakeLook) {
                         String gameDesc = taskBaseInfo.optString("taskDesc",
                                 taskBaseInfo.optString("taskSubTitle",
                                         bizInfo.optString("taskDesc", bizInfo.optString("desc"))));
@@ -3129,7 +3146,7 @@ public class AntForestV2 extends ModelTask {
                         continue;
                     }
                     // 周期/持续型任务：由真实行为推进、常驻列表且无 RPC 可完成，跳过（不尝试、不拉黑）
-                    if (TaskAttemptPolicy.isCyclicTask(taskBaseInfo)) {
+                    if (!browsableTakeLook && TaskAttemptPolicy.isCyclicTask(taskBaseInfo)) {
                         // 周期任务常驻列表、由真实行为推进，每轮结果相同；静默跳过
                         continue;
                     }
@@ -3166,22 +3183,37 @@ public class AntForestV2 extends ModelTask {
      */
     private TaskAttemptPolicy.Forge forestVitalityForge(String taskType, String sceneCode, String taskTitle,
                                                         JSONObject bizInfo) {
-        // 「进页面看一眼」类（EFFECTIVE_TASK）：完成条件就是这个上报动作本身，
-        // 不消耗能量也不依赖好友列表，故优先且无条件尝试
-        if (isTakeLookVitalityTask(taskType, taskTitle, bizInfo)) {
+        // 绿植浇水（「每日浇水免费拿绿植」30g 能量）：taskType 同以 zhrw_ 开头、
+        // bizInfo 同为 EFFECTIVE_TASK，但完成条件是绿植页 plantAward(WATER)，不是看好友主页，
+        // 也不是「看一眼」上报；必须排在 takeLook 之前走真实绿植浇水。
+        if (isPlantWateringTask(taskType, taskTitle, bizInfo)) {
             return () -> {
-                if (bizInfo != null && !bizInfo.optString("taskJumpUrl").isEmpty()) {
-                    Log.forest("森林任务🧭[" + taskTitle + "]#外跳类，按'看一眼'上报");
-                }
-                AntForestRpcCall.takeLookEnd();
+                GreenPlantBrowse.waterOnce();
                 return probeVitalityDone(sceneCode, taskType);
             };
         }
-        // 真需要浇水的才走浇水，且要有可浇的对象：配置为"不浇水"或没选好友时浇不动，
-        // 此时不伪造（否则等于谎报做过），留给下一轮
+        // 普通好友浇水类任务：配置为"不浇水"或没选好友时浇不动，不伪造，留给下一轮
         if (isWaterVitalityTask(taskType, taskTitle) && canWaterFriend()) {
             return () -> {
                 waterFriendEnergy();
+                return probeVitalityDone(sceneCode, taskType);
+            };
+        }
+        // 「进页面看一眼」类（EFFECTIVE_TASK）：完成条件就是这个上报动作本身；
+        // 外跳链接类（去淘宝签到/花花乐、逛今日头条）先尝试第三方任务上报，再兜底 look。
+        if (isTakeLookVitalityTask(taskType, taskTitle, bizInfo)) {
+            return () -> {
+                String jumpUrl = bizInfo == null ? "" : bizInfo.optString("taskJumpUrl", "");
+                if (!jumpUrl.isEmpty()) {
+                    Log.forest("森林任务🧭[" + taskTitle + "]#外跳类，尝试第三方任务上报");
+                    boolean sent = LinkTaskAlternative.completeThirdPartyJump(
+                            new LinkTaskAlternative.GameTask("AntForestVitalityTaskList", taskTitle,
+                                    bizInfo.optString("taskDesc"), jumpUrl, "TODO"));
+                    if (sent && probeVitalityDone(sceneCode, taskType)) {
+                        return true;
+                    }
+                }
+                AntForestRpcCall.takeLookEnd();
                 return probeVitalityDone(sceneCode, taskType);
             };
         }
@@ -3192,6 +3224,22 @@ public class AntForestV2 extends ModelTask {
             };
         }
         return null;
+    }
+
+    /**
+     * 绿植浇水任务（「每日浇水免费拿绿植」）：与「给好友浇水」不是一回事——完成动作是绿植页的
+     * {@code plantAward(WATER)}。判据：类型含 jiaoshui 且跳转指向绿植页（forestWater）
+     * 或标题带「绿植」，避免误伤其他浇水类任务。
+     */
+    private static boolean isPlantWateringTask(String taskType, String taskTitle, JSONObject bizInfo) {
+        String type = taskType == null ? "" : taskType.toLowerCase();
+        if (!type.contains("jiaoshui")) {
+            return false;
+        }
+        if (taskTitle != null && taskTitle.contains("绿植")) {
+            return true;
+        }
+        return bizInfo != null && bizInfo.optString("taskJumpUrl").contains("forestWater");
     }
 
     /** 是否浇得动水：动作非"不浇水"且选了好友 */
@@ -3243,6 +3291,19 @@ public class AntForestV2 extends ModelTask {
         }
         Log.forest("森林任务⏳[" + taskType + "]#行为已发但列表未确认，下次运行重试");
         return false;
+    }
+
+    /** 真实交易/履约/组件/邀请类：即便带“看一眼”标记，也不能靠 takeLookEnd 完成 */
+    private static boolean isNonAutomatableVitalityTask(String taskTitle) {
+        if (taskTitle == null) {
+            return false;
+        }
+        return taskTitle.contains("下单") || taskTitle.contains("回收") || taskTitle.contains("保障")
+                || taskTitle.contains("组件") || taskTitle.contains("邀请") || taskTitle.contains("助力")
+                || taskTitle.contains("支付") || taskTitle.contains("缴费") || taskTitle.contains("购买")
+                || taskTitle.contains("充值") || taskTitle.contains("捐款") || taskTitle.contains("筹款")
+                || taskTitle.contains("打车") || taskTitle.contains("出行") || taskTitle.contains("租赁")
+                || taskTitle.contains("挂号") || taskTitle.contains("买药") || taskTitle.contains("订酒店");
     }
 
     /** 浇水类：{@code ZHRW_HUIYUANjiaoshui_202608}、一键浇水等 */
@@ -3901,7 +3962,8 @@ public class AntForestV2 extends ModelTask {
         if (Status.hasFlagToday(key)) {
             return;
         }
-        String source = benefit.optString("source", "ch_appcenter__chsub_9patch");
+        String source = LinkTaskAlternative.firstNonEmpty(
+                benefit.optString("source"), "ch_appcenter__chsub_9patch");
         JSONObject r;
         try {
             r = new JSONObject(AntForestRpcCall.receiveTaskAwardopengreen(
@@ -3941,7 +4003,12 @@ public class AntForestV2 extends ModelTask {
             // 每个任务的每个阶段（taskType#rightsTimes）本轮最多动作一次：同一阶段重复动作会白跑，
             // 但阶段推进（领取后 rightsTimes 递增）要允许再做，故去重键带序号。
             Set<String> attempted = new HashSet<>();
+            // 走游戏链接模拟的任务：厂商上报后服务端异步落账，主循环结束后专门回查领奖
+            Set<String> delegated = new LinkedHashSet<>();
             int round = 0;
+            // 连续几轮没有任何推进才收工：服务端领奖后阶段号可能延迟 1-2 秒才递增，
+            // 若一轮没推进就 break，会把多阶段任务卡在当前档位（如只做到 2/6）。
+            int idleRounds = 0;
             // 首轮按实际任务阶段数算定上限（见 optionalPlayRoundLimit），之后不再变
             int roundLimit = 0;
             while (round++ < roundLimit || roundLimit == 0) {
@@ -3985,13 +4052,20 @@ public class AntForestV2 extends ModelTask {
                         continue;
                     }
                     String title = bizInfo.optString("title");
-                    String source = task.optString("source", "ch_appcenter__chsub_9patch");
+                    // source 在乐园任务里常是空串：optString(key, fallback) 只对缺键生效，空串不会回落
+                    String source = LinkTaskAlternative.firstNonEmpty(
+                            task.optString("source"), "ch_appcenter__chsub_9patch");
                     String sceneCode = task.optString("sceneCode", "");
                     String taskType = task.optString("taskType", "");
                     String groupId = task.optString("groupId", "");
                     // 开箱类任务的完成条件是**服务端的开箱计数**，申报完成不会让计数推进
                     // （申报只会被拒，伪申报被拒后又会被判"兜底未生效"拉黑），只能真去开箱
                     String actionType = bizInfo.optString("actionType", "");
+                    String targetUrl = LinkTaskAlternative.firstNonEmpty(
+                            bizInfo.optString("targetUrl"), bizInfo.optString("taskJumpUrl"),
+                            bizInfo.optString("link"));
+                    String desc = LinkTaskAlternative.firstNonEmpty(
+                            bizInfo.optString("taskDesc"), bizInfo.optString("desc"));
                     // 去重键带轮次与阶段序号：同一轮内同阶段只动作一次（防重复请求），
                     // 但下一轮可再试——服务端状态推进有延迟，跨轮仍可能落到新阶段
                     String attemptKey = taskType + "#" + rightsTimes + "@" + round;
@@ -4001,13 +4075,8 @@ public class AntForestV2 extends ModelTask {
                     String awardKey = "forest::optionalplay::award::" + sceneCode + "/" + taskType
                             + "#" + rightsTimes;
 
-                    // 黑名单任务跳过
-                    if (AntForestVitalityTaskList.getValue().contains(title)) {
-                        continue;
-                    }
-                    // 交易/履约类不再拦截，按普通任务尝试申报
-                    // 已完成待领：领奖。已领满（awardCountForReceive<=0）不再重复请求；
-                    // 当日已领过的同一阶段也不再重复请求（见 awardKey 注释：重复领会造成统计虚高）
+                    // 已完成待领：领奖放在黑名单判断之前，黑名单任务完成后也要能正常领奖。
+                    // 已领满（awardCountForReceive<=0）不再重复请求；当日已领过的同一阶段也不再请求。
                     if (TaskStatus.FINISHED.name().equals(taskStatus)) {
                         if (awardCountForReceive > 0 && !Status.hasFlagToday(awardKey)) {
                             progressed = true;
@@ -4020,7 +4089,7 @@ public class AntForestV2 extends ModelTask {
                                     awardType = taskConfigResultVO.optString("awardType", awardType);
                                 }
                                 // 能量统计
-                                if ("能量".equals(awardType) || "ENERGY".equals(awardType)) {
+                                if ("能量".equals(awardType) || "ENERGY".equalsIgnoreCase(awardType)) {
                                     Log.forest("森林乐园🎖️领取[" + title + "]奖励[" + incAwardCount + "g能量]");
                                     Statistics.addData(Statistics.DataType.COLLECTED, incAwardCount);
                                 } else {
@@ -4033,6 +4102,39 @@ public class AntForestV2 extends ModelTask {
 
                     // 待完成 / 多阶段未满：上报完成
                     if (TaskStatus.TODO.name().equals(taskStatus) || rightsTimes < rightsTimesLimit) {
+                        final boolean unwrapTask = isUnwrapAction(actionType);
+                        // 黑名单里的乐园游戏任务（如"玩浪漫餐厅做3个订单"、"花园世界完成30个订单"）：
+                        // 之前走 finishTask/doFarmTask 会失败/风控并被拉黑，之后一直被跳过。
+                        // 这类任务改走无 UI 游戏链接模拟 + 厂商行为上报，执行后回查列表领奖。
+                        if (AntForestVitalityTaskList.getValue().contains(title)) {
+                            boolean leyuanGameTask = !unwrapTask && targetUrl.contains("appId=")
+                                    && !TaskAlternative.isTransactionTask(taskType)
+                                    && (title.contains("玩") || title.contains("游戏")
+                                    || targetUrl.contains("lianyun_senlin_leyuan"));
+                            if (leyuanGameTask && !delegated.contains(taskType)
+                                    && attempted.add("game#" + taskType)) {
+                                String label = rightsTimesLimit > 1
+                                        ? title + "(" + (rightsTimes + 1) + "/" + rightsTimesLimit + ")" : title;
+                                if (LinkTaskAlternative.handleGameTask(new LinkTaskAlternative.GameTask(
+                                        "AntForestVitalityTaskList", title, desc, targetUrl, taskStatus)
+                                        .bizKey(taskType)
+                                        .rights(rightsTimes, rightsTimesLimit)
+                                        .taskRemain(task.optInt("taskRemain", 0))
+                                        .taskPlayType(task.optString("taskPlayType",
+                                                task.optString("taskProdPlayType", "")))
+                                        .taskMode(task.optString("taskMode", ""))
+                                        .taskSceneCode(sceneCode)
+                                        .scene("ANTFOREST", "H5"))) {
+                                    delegated.add(taskType);
+                                    progressed = true;
+                                    Log.forest("森林乐园🎮转交游戏模拟[" + label + "]#待回查领奖");
+                                }
+                            }
+                            continue;
+                        }
+                        if (delegated.contains(taskType)) {
+                            continue;
+                        }
                         if (!attempted.add(attemptKey)) {
                             continue;
                         }
@@ -4045,7 +4147,6 @@ public class AntForestV2 extends ModelTask {
                         // 走统一策略：400000040 时由 TaskAttemptPolicy 代为 doFarmTask 伪申报，
                         // 开箱类任务的尝试动作 = 真去开箱（申报完成对它是无效动作）；
                         // 其余任务仍走 finishTask 上报
-                        final boolean unwrapTask = isUnwrapAction(actionType);
                         if (unwrapTask) {
                             // 开箱类任务（如"开10个乐园宝箱"）的完成条件是服务端累计开箱计数，由 doforestgame()
                             // 统一开箱（本方法之前已跑、用尽当天额度）；这里若再开必然读到 0 箱子、每轮重拉都刷
@@ -4069,12 +4170,87 @@ public class AntForestV2 extends ModelTask {
                     }
                 }
 
-                // 一整轮里既无可领也无可做：可重复任务已打满次数，收工
-                if (!progressed) {
+                if (progressed) {
+                    idleRounds = 0;
+                } else if (++idleRounds >= 3) {
+                    // 连续 3 轮既无可领也无可做：可重复任务已打满次数/服务端确实没推进，收工
                     break;
                 }
                 // 服务端状态推进有延迟，留出落态时间再重拉
                 TimeUtil.sleep(1500);
+            }
+
+            // 游戏模拟任务由厂商上报后服务端异步落账：专门回查列表并补领奖励
+            for (int poll = 0; poll < 5 && !delegated.isEmpty(); poll++) {
+                TimeUtil.sleep(1500);
+                JSONObject joPoll = new JSONObject(AntForestRpcCall.queryOptionalPlay());
+                if (!MessageUtil.checkSuccess(TAG, joPoll) || !joPoll.has("taskTriggerPlayInfo")) {
+                    continue;
+                }
+                JSONObject pollPlayInfo = joPoll.optJSONObject("taskTriggerPlayInfo");
+                JSONArray pollList = pollPlayInfo == null ? null : pollPlayInfo.optJSONArray("taskList");
+                if (pollList == null) {
+                    continue;
+                }
+                for (int i = 0; i < pollList.length(); i++) {
+                    JSONObject t = pollList.optJSONObject(i);
+                    if (t == null) {
+                        continue;
+                    }
+                    String type = t.optString("taskType");
+                    if (!delegated.contains(type)) {
+                        continue;
+                    }
+                    String st = t.optString("taskStatus");
+                    if (TaskStatus.RECEIVED.name().equals(st)) {
+                        delegated.remove(type);
+                        continue;
+                    }
+                    if (!TaskStatus.FINISHED.name().equals(st)) {
+                        continue;
+                    }
+                    int need = t.optInt("awardCount") - t.optInt("alreadyReceiveAwardCount");
+                    if (need <= 0) {
+                        delegated.remove(type);
+                        continue;
+                    }
+                    String sCode = LinkTaskAlternative.firstNonEmpty(
+                            t.optString("sceneCode"), "ANTFOREST_LEYUAN_DAILY_TASK");
+                    int rights = t.optInt("rightsTimes");
+                    String pollAwardKey = "forest::optionalplay::award::" + sCode + "/" + type + "#" + rights;
+                    if (Status.hasFlagToday(pollAwardKey)) {
+                        delegated.remove(type);
+                        continue;
+                    }
+                    String src = LinkTaskAlternative.firstNonEmpty(
+                            t.optString("source"), "ch_appcenter__chsub_9patch");
+                    JSONObject biz = t.optJSONObject("bizInfo");
+                    String tTitle = biz == null ? type : biz.optString("title", type);
+                    try {
+                        JSONObject r = new JSONObject(AntForestRpcCall.receiveTaskAwardopengreen(src, sCode, type));
+                        if (MessageUtil.checkSuccess(TAG, r)) {
+                            Status.flagToday(pollAwardKey);
+                            int inc = r.optInt("incAwardCount");
+                            String awardType = t.optString("awardType", "能量");
+                            JSONObject cfg = r.optJSONObject("taskConfigResultVO");
+                            if (cfg != null) {
+                                awardType = cfg.optString("awardType", awardType);
+                            }
+                            if ("能量".equals(awardType) || "ENERGY".equalsIgnoreCase(awardType)) {
+                                Log.forest("森林乐园🎖️领取[" + tTitle + "]奖励[" + inc + "g能量]");
+                                Statistics.addData(Statistics.DataType.COLLECTED, inc);
+                            } else {
+                                Log.forest("森林乐园🎖️领取[" + tTitle + "]奖励[" + awardType + "*" + inc + "]");
+                            }
+                            delegated.remove(type);
+                        }
+                    } catch (Throwable t2) {
+                        Log.err(TAG, "poll leyuan award err:", t2);
+                    }
+                }
+            }
+            if (!delegated.isEmpty()) {
+                Log.forest("森林乐园⏳游戏模拟已上报待复核[" + String.join(",", delegated) + "]");
             }
         } catch (Throwable th) {
             Log.err(TAG, "queryOptionalPlay err:", th);
@@ -4102,8 +4278,8 @@ public class AntForestV2 extends ModelTask {
             int limit = task.optInt("rightsTimesLimit", 1);
             total += Math.max(limit, 1);
         }
-        // 至少 12，最多 60：给足阶段数，也防任务列表异常时长时间空转
-        return Math.min(Math.max(total + 6, 12), 60);
+        // 每档需要「完成 + 领奖」两轮，且乐园可能分波次下发新任务；给足余量，也防异常时长时间空转
+        return Math.min(Math.max(total * 2 + 12, 24), 180);
     }
 
     private void continuousUseCardOptions() {
