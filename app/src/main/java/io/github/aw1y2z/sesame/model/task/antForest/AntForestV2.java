@@ -147,6 +147,22 @@ public class AntForestV2 extends ModelTask {
     private static final int SLJYD_PROBE_ROUNDS = 2;
     private static final AverageMath offsetTimeMath = new AverageMath(5);
 
+    /** 好友被判定为「收不了」后的本地跳过时长：一次运行内不再重复请求，跨轮也不会立刻重试 */
+    private static final long COLLECT_BLOCK_TTL_MS = TimeUnit.MINUTES.toMillis(30);
+
+    /** 好友短时不可收取标记：userId → 到期时间戳 */
+    private static final Map<String, Long> collectBlockedUntil = new ConcurrentHashMap<>();
+
+    /** 上面这份缓存归属的账号：好友关系与限制状态按账号算，换号必须清空 */
+    private static String collectBlockedOwner;
+
+    /**
+     * 限流/网络类临时失败的最小重试次数。
+     * <p>「尝试收取(次数)」是给普通失败的额度（默认 1）；限流只是当次被拒，按 1 次就放弃会直接漏收，
+     * 所以这类失败至少重试 3 次（配置成 0 时仍然不重试）。
+     */
+    private static final int TRANSIENT_RETRY_LIMIT = 3;
+
     private static final Map<String, Long> usingProps = new ConcurrentHashMap<>();
 
     private static final Map<String, String> dressMap;
@@ -480,6 +496,7 @@ public class AntForestV2 extends ModelTask {
             taskCount.set(0);
             selfId = UserIdMap.getCurrentUid();
             hasErrorWait = false;
+            resetCollectBlockedIfAccountChanged();
 
             // 组队合种浇水异常中断后，把账号从组队模式恢复回个人模式
             fixTeamModeIfNeeded();
@@ -515,6 +532,15 @@ public class AntForestV2 extends ModelTask {
                 waterFriendEnergy();
             }
 
+            //连续兑换使用道具卡片：双击卡/翻倍卡必须在收取之前生效，否则这一轮收不到加成
+            continuousUseCardOptions();
+
+            // 好友能量先收：能量球成熟后会被别人抢走，而能量雨、绿色行动、森林任务都很耗时。
+            // 先把自家与好友收上来，再去做这些可选任务，避免轮到收能量时成熟气泡已经被偷完。
+            JSONObject selfHomeObject = collectSelfEnergy();
+            collectFriendsEnergyFromRanking();
+            // 好友收取是异步的：重新查一次首页，金球回赠、动物能量等要基于最新数据判断
+            selfHomeObject = collectSelfEnergy();
 
             if (useEnergyRainLimit.getValue()) {
                 useEnergyRainCard();
@@ -533,39 +559,9 @@ public class AntForestV2 extends ModelTask {
                 // 由 queryTaskList 内部按 vitalityTask::<firstTaskType> 逐任务标记
                 queryVitalityYouthTaskList();
             }
-            //连续兑换使用道具卡片
-            continuousUseCardOptions();
 
             if (receiveForestTaskAward.getValue()) {
                 vantiepSign();
-            }
-
-            JSONObject selfHomeObject = collectSelfEnergy();
-            try {
-                JSONObject friendsObject = new JSONObject(AntForestRpcCall.queryEnergyRanking());
-                if (MessageUtil.checkResultCode(TAG, friendsObject)) {
-                    // 能量榜带每个好友的 energySummation（好友总能量），清理功能据此判断
-                    FriendWatch.updateEnergySummation(friendsObject);
-                    collectFriendsEnergy(friendsObject, "ordinary");
-                    int pos = 20;
-                    List<String> idList = new ArrayList<>();
-                    JSONArray totalDatas = friendsObject.getJSONArray("totalDatas");
-                    while (pos < totalDatas.length()) {
-                        JSONObject friend = totalDatas.getJSONObject(pos);
-                        idList.add(friend.getString("userId"));
-                        pos++;
-                        if (pos % 20 == 0) {
-                            collectFriendsEnergy(idList, "ordinary");
-                            idList.clear();
-                        }
-                    }
-                    if (!idList.isEmpty()) {
-                        collectFriendsEnergy(idList, "ordinary");
-                    }
-                }
-                selfHomeObject = collectSelfEnergy();
-            } catch (Throwable t) {
-                Log.err(TAG, "queryEnergyRanking err:", t);
             }
 
             if (!TaskCommon.IS_ENERGY_TIME && selfHomeObject != null) {
@@ -839,6 +835,9 @@ public class AntForestV2 extends ModelTask {
                 // 乐园日常游戏任务：只领游戏服务端已上报 FINISHED 的奖励
                 if (autoClaimLeyuanGameAward.getValue()) {
                     claimLeyuanGameAwards();
+                    // 乐园限定任务（"玩龙迹之城杀30只怪"这类）不在 queryGameList 里，
+                    // 必须单独拉 queryOptionalPlay 才能查到状态并领奖
+                    claimOptionalPlayAwards();
                 }
 
                 //1V1能量挑战
@@ -1405,6 +1404,10 @@ public class AntForestV2 extends ModelTask {
         if (Status.getFriendShieldUntil(userId) > System.currentTimeMillis()) {
             return null;
         }
+        // 刚被服务端判定收不了（未开通/被限制/已不是好友）：短期内直接跳过，不再进主页
+        if (isCollectBlocked(userId)) {
+            return null;
+        }
         try {
             JSONObject userHomeObject = queryFriendHome(userId);
             if (userHomeObject != null) {
@@ -1458,15 +1461,28 @@ public class AntForestV2 extends ModelTask {
                 updateUsingPropsEndTime(userHomeObject);
             } else {
                 if (isCollectEnergy) {
-                    JSONArray jaProps = userHomeObject.getJSONArray("usingUserPropsNew");
+                    // 组队版好友主页没有 usingUserPropsNew，缺字段时不能直接抛异常：
+                    // 那会把整位好友的能量收取一起中断，变成漏收
+                    JSONArray jaProps = userHomeObject.optJSONArray("usingUserPropsNew");
+                    if (jaProps == null) {
+                        jaProps = userHomeObject.optJSONArray("usingUserProps");
+                    }
+                    if (jaProps == null) {
+                        jaProps = new JSONArray();
+                    }
                     for (int i = 0; i < jaProps.length(); i++) {
-                        JSONObject joProp = jaProps.getJSONObject(i);
-                        if (Objects.equals("shield", joProp.getString("propGroup"))) {
-                            if (joProp.getLong("endTime") > serverTime) {
-                                long shieldRemain = joProp.getLong("endTime") - serverTime;
+                        JSONObject joProp = jaProps.optJSONObject(i);
+                        if (joProp == null) {
+                            continue;
+                        }
+                        String propGroup = joProp.optString("propGroup");
+                        long propEndTime = joProp.optLong("endTime", 0);
+                        if (Objects.equals("shield", propGroup)) {
+                            if (propEndTime > serverTime) {
+                                long shieldRemain = propEndTime - serverTime;
                                 long localShieldUntil = System.currentTimeMillis() + shieldRemain;
                                 Status.setFriendShieldUntil(userId, localShieldUntil);
-                                Log.record("[" + userName + "]能量罩保护到[" + TimeUtil.getCommonDateS(joProp.getLong("endTime"))
+                                Log.record("[" + userName + "]能量罩保护到[" + TimeUtil.getCommonDateS(propEndTime)
                                         + "]#今日不再重复扫描");
                                 isCollectEnergy = false;
                                 JSONArray jaBubbles = userHomeObject.optJSONArray("bubbles");
@@ -1474,15 +1490,22 @@ public class AntForestV2 extends ModelTask {
                                     jaBubbles = new JSONArray();
                                 }
                                 for (int ii = 0; ii < jaBubbles.length(); ii++) {
-                                    JSONObject canbubble = jaBubbles.getJSONObject(ii);
-                                    long bubbleId = canbubble.getLong("id");
-                                    switch (CollectStatus.valueOf(canbubble.getString("collectStatus"))) {
+                                    JSONObject canbubble = jaBubbles.optJSONObject(ii);
+                                    if (canbubble == null) {
+                                        continue;
+                                    }
+                                    long bubbleId = canbubble.optLong("id", 0);
+                                    CollectStatus collectStatus = parseCollectStatus(canbubble.optString("collectStatus"));
+                                    if (collectStatus == null || bubbleId <= 0) {
+                                        continue;
+                                    }
+                                    switch (collectStatus) {
                                         case AVAILABLE:
                                             break;
                                         case WAITING:
-                                            long produceTime = canbubble.getLong("produceTime");
+                                            long produceTime = canbubble.optLong("produceTime", 0);
                                             //如果保护罩不能覆盖能量成熟时间
-                                            if (produceTime < joProp.getLong("endTime")) {
+                                            if (produceTime < propEndTime) {
                                                 break;
                                             }
                                             if (checkIntervalInt + checkIntervalInt / 2 > produceTime - serverTime) {
@@ -1490,7 +1513,7 @@ public class AntForestV2 extends ModelTask {
                                                     break;
                                                 }
                                                 addChildTask(new BubbleTimerTask(userId, bubbleId, produceTime, userName));
-                                                Log.record("[" + userName + "]能量保护罩时间[" + TimeUtil.getCommonDate(joProp.getLong("endTime")) + "]#未覆盖能量球成熟时间[" + TimeUtil.getCommonDate(produceTime) + "]");
+                                                Log.record("[" + userName + "]能量保护罩时间[" + TimeUtil.getCommonDate(propEndTime) + "]#未覆盖能量球成熟时间[" + TimeUtil.getCommonDate(produceTime) + "]");
                                                 Log.record("添加蹲点收取🪂[" + userName + "]在[" + TimeUtil.getCommonDate(produceTime) + "]执行");
                                             } else {
                                                 Log.i("用户[" + userName + "]能量成熟时间: " + TimeUtil.getCommonDate(produceTime));
@@ -1501,8 +1524,8 @@ public class AntForestV2 extends ModelTask {
                                 break;
                             }
                         }
-                        if (Objects.equals("energyBombCard", joProp.getString("propGroup"))) {
-                            if (joProp.getLong("endTime") > serverTime) {
+                        if (Objects.equals("energyBombCard", propGroup)) {
+                            if (propEndTime > serverTime) {
                                 hasBombCard = true;
                                 Log.record("[" + userName + "]使用了炸弹卡#阈值=" + bombLimit
                                         + (bombLimit == 0 ? "（忽略有炸弹卡的能量）"
@@ -1524,13 +1547,21 @@ public class AntForestV2 extends ModelTask {
                 }
                 List<Long> bubbleIdList = new ArrayList<>();
                 for (int i = 0; i < jaBubbles.length(); i++) {
-                    JSONObject bubble = jaBubbles.getJSONObject(i);
+                    JSONObject bubble = jaBubbles.optJSONObject(i);
+                    if (bubble == null) {
+                        continue;
+                    }
                     int remainEnergy = bubble.optInt("remainEnergy");
                     if (hasBombCard && bombLimit > 0 && remainEnergy < bombLimit) {
                         continue;
                     }
-                    long bubbleId = bubble.getLong("id");
-                    switch (CollectStatus.valueOf(bubble.getString("collectStatus"))) {
+                    long bubbleId = bubble.optLong("id", 0);
+                    // 单个气泡字段异常（新状态/缺 id）只跳过这个气泡，不能让整位好友的收取中断
+                    CollectStatus collectStatus = parseCollectStatus(bubble.optString("collectStatus"));
+                    if (collectStatus == null || bubbleId <= 0) {
+                        continue;
+                    }
+                    switch (collectStatus) {
                         case AVAILABLE:
                             //用阈值判断单个能量球需收取情况
                             if (CollectSelfEnergyType.getValue() == CollectSelfType.ALL) {
@@ -1542,7 +1573,7 @@ public class AntForestV2 extends ModelTask {
                             }
                             break;
                         case WAITING:
-                            long produceTime = bubble.getLong("produceTime");
+                            long produceTime = bubble.optLong("produceTime", 0);
                             if (checkIntervalInt + checkIntervalInt / 2 > produceTime - serverTime) {
                                 if (hasChildTask(AntForestV2.getBubbleTimerTid(userId, bubbleId))) {
                                     break;
@@ -1608,7 +1639,60 @@ public class AntForestV2 extends ModelTask {
         }
     }
 
+    /**
+     * 从能量榜收取全部好友。
+     * <p>前 20 位直接用榜单自带的 friendRanking，其余按每 20 个一批走 fillUserRobFlag；
+     * 用已处理集合去重，不再按「总量列表第 20 位之后」硬偏移——两个列表的顺序或长度
+     * 只要不一致，就会漏掉好友或重复访问同一好友。
+     */
+    private void collectFriendsEnergyFromRanking() {
+        try {
+            JSONObject friendsObject = new JSONObject(AntForestRpcCall.queryEnergyRanking());
+            if (!MessageUtil.checkResultCode(TAG, friendsObject)) {
+                return;
+            }
+            // 能量榜带每个好友的 energySummation（好友总能量），清理功能据此判断
+            FriendWatch.updateEnergySummation(friendsObject);
+            Set<String> processed = new HashSet<>();
+            collectFriendsEnergy(friendsObject, "ordinary", processed);
+            JSONArray totalDatas = friendsObject.optJSONArray("totalDatas");
+            if (totalDatas == null) {
+                return;
+            }
+            List<String> idList = new ArrayList<>();
+            for (int pos = 0; pos < totalDatas.length(); pos++) {
+                JSONObject friend = totalDatas.optJSONObject(pos);
+                if (friend == null) {
+                    continue;
+                }
+                String userId = friend.optString("userId");
+                if (userId.isEmpty() || Objects.equals(userId, selfId) || processed.contains(userId)) {
+                    continue;
+                }
+                processed.add(userId);
+                idList.add(userId);
+                if (idList.size() >= 20) {
+                    collectFriendsEnergy(idList, "ordinary");
+                    idList.clear();
+                }
+            }
+            if (!idList.isEmpty()) {
+                collectFriendsEnergy(idList, "ordinary");
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "collectFriendsEnergyFromRanking err:", t);
+        }
+    }
+
     private void collectFriendsEnergy(JSONObject friendsObject, String getType) {
+        collectFriendsEnergy(friendsObject, getType, null);
+    }
+
+    /**
+     * @param processed 已处理好友集合（可为 null）：同一轮里每个好友只进一次主页，
+     *                  避免榜单分页之间重复收取同一个人
+     */
+    private void collectFriendsEnergy(JSONObject friendsObject, String getType, Set<String> processed) {
         if (hasErrorWait) {
             return;
         }
@@ -1617,71 +1701,87 @@ public class AntForestV2 extends ModelTask {
             if (jaFriendRanking == null) {
                 return;
             }
+            // 已有成熟能量的好友先收：能量球成熟后会被别人抢，先处理「确定有得收」的
+            List<JSONObject> rankingList = new ArrayList<>();
             for (int i = 0, len = jaFriendRanking.length(); i < len; i++) {
+                JSONObject friendObject = jaFriendRanking.optJSONObject(i);
+                if (friendObject != null) {
+                    rankingList.add(friendObject);
+                }
+            }
+            Collections.sort(rankingList, (a, b) -> Boolean.compare(b.optBoolean("canCollectEnergy"), a.optBoolean("canCollectEnergy")));
+            for (JSONObject friendObject : rankingList) {
                 try {
-                    JSONObject friendObject = jaFriendRanking.getJSONObject(i);
-                    String userId = friendObject.getString("userId");
-                    if (Objects.equals(userId, selfId)) {
+                    String userId = friendObject.optString("userId");
+                    if (userId.isEmpty() || Objects.equals(userId, selfId)) {
                         continue;
                     }
-                    // 好友能量罩未过期：整段跳过（含帮收保护/礼盒），避免每次启动重复进主页拖慢收取
-                    if (Status.getFriendShieldUntil(userId) > System.currentTimeMillis()) {
+                    if (processed != null && !processed.add(userId)) {
                         continue;
                     }
+                    // 保护罩未过期 / 被判定收不了：只跳过「收能量 + 帮收」，礼盒不跟着跳过——
+                    // 保护罩只护能量球，礼盒照样能领，跟着跳过就是礼盒漏收
+                    boolean skipCollect = Status.getFriendShieldUntil(userId) > System.currentTimeMillis()
+                            || isCollectBlocked(userId);
                     JSONObject userHomeObject = null;
-                    if (getType.equals("PK")) {
-                        boolean collectEnergy = true;
-                        if (!friendObject.optBoolean("canCollectEnergy")) {
-                            long canCollectLaterTime = friendObject.getLong("canCollectLaterTime");
-                            // 只有「明确还没到可收取时间」才跳过；canCollectLaterTime<=0 时服务端
-                            // 的 canCollectEnergy 经常是旧值（好友已有成熟能量却标 false），
-                            // 这里仍然进主页检查一次，避免漏收。
-                            if (canCollectLaterTime > 0 && (canCollectLaterTime - System.currentTimeMillis() > checkIntervalInt)) {
-                                collectEnergy = false;
-                            }
-                        }
-                        if (collectEnergy) {
-                            userHomeObject = collectFriendEnergy(userId, getType);
-                        }
-                    } else {
-                        if (collectEnergy.getValue() && !dontCollectMap.contains(userId)) {
+                    if (!skipCollect) {
+                        if (getType.equals("PK")) {
                             boolean collectEnergy = true;
                             if (!friendObject.optBoolean("canCollectEnergy")) {
-                                long canCollectLaterTime = friendObject.getLong("canCollectLaterTime");
-                                // 同 PK 分支：没有明确未来解锁时间的，不要仅凭服务端旧标记跳过，
-                                // 否则会出现「好友已有成熟能量但模块不收」的漏收。
+                                long canCollectLaterTime = friendObject.optLong("canCollectLaterTime", 0);
+                                // 只有「明确还没到可收取时间」才跳过；canCollectLaterTime<=0 时服务端
+                                // 的 canCollectEnergy 经常是旧值（好友已有成熟能量却标 false），
+                                // 这里仍然进主页检查一次，避免漏收。
                                 if (canCollectLaterTime > 0 && (canCollectLaterTime - System.currentTimeMillis() > checkIntervalInt)) {
                                     collectEnergy = false;
                                 }
                             }
                             if (collectEnergy) {
                                 userHomeObject = collectFriendEnergy(userId, getType);
-                            } /* else {
+                            }
+                        } else {
+                            if (collectEnergy.getValue() && !dontCollectMap.contains(userId)) {
+                                boolean collectEnergy = true;
+                                if (!friendObject.optBoolean("canCollectEnergy")) {
+                                    long canCollectLaterTime = friendObject.optLong("canCollectLaterTime", 0);
+                                    // 同 PK 分支：没有明确未来解锁时间的，不要仅凭服务端旧标记跳过，
+                                    // 否则会出现「好友已有成熟能量但模块不收」的漏收。
+                                    if (canCollectLaterTime > 0 && (canCollectLaterTime - System.currentTimeMillis() > checkIntervalInt)) {
+                                        collectEnergy = false;
+                                    }
+                                }
+                                if (collectEnergy) {
+                                    userHomeObject = collectFriendEnergy(userId, getType);
+                                } /* else {
                   Log.i("不收取[" + UserIdMap.getNameById(userId) + "], userId=" + userId);
               }*/
-                        }
+                            }
 
-                        if (helpFriendCollectType.getValue() != HelpFriendCollectType.NONE && friendObject.optBoolean("canProtectBubble") && !Status.hasFlagToday("forest::protectBubble")) {
-                            boolean isHelpCollect = helpFriendCollectList.getValue().contains(userId);
-                            if (helpFriendCollectType.getValue() != HelpFriendCollectType.HELP) {
-                                isHelpCollect = !isHelpCollect;
-                            }
-                            if (isHelpCollect) {
-                                if (userHomeObject == null) {
-                                    userHomeObject = queryFriendHome(userId);
+                            if (helpFriendCollectType.getValue() != HelpFriendCollectType.NONE && friendObject.optBoolean("canProtectBubble") && !Status.hasFlagToday("forest::protectBubble")) {
+                                boolean isHelpCollect = helpFriendCollectList.getValue().contains(userId);
+                                if (helpFriendCollectType.getValue() != HelpFriendCollectType.HELP) {
+                                    isHelpCollect = !isHelpCollect;
                                 }
-                                if (userHomeObject != null) {
-                                    protectFriendEnergy(userHomeObject);
+                                if (isHelpCollect) {
+                                    if (userHomeObject == null) {
+                                        userHomeObject = queryFriendHome(userId);
+                                    }
+                                    if (userHomeObject != null) {
+                                        protectFriendEnergy(userHomeObject);
+                                    }
                                 }
                             }
                         }
-                        if (collectGiftBox.getValue() && friendObject.getBoolean("canCollectGiftBox")) {
-                            if (userHomeObject == null) {
-                                userHomeObject = queryFriendHome(userId);
-                            }
-                            if (userHomeObject != null) {
-                                collectGiftBox(userHomeObject);
-                            }
+                    }
+                    // 好友种树礼盒：与收能量互不影响。手上已有主页数据时直接看礼盒（不再多发请求），
+                    // 没有主页数据才依赖榜单标记决定是否值得进一次主页
+                    if (getType.equals("ordinary") && collectGiftBox.getValue()
+                            && (friendObject.optBoolean("canCollectGiftBox") || userHomeObject != null)) {
+                        if (userHomeObject == null) {
+                            userHomeObject = queryFriendHome(userId);
+                        }
+                        if (userHomeObject != null) {
+                            collectGiftBox(userHomeObject, userId);
                         }
                     }
                 } catch (Exception t) {
@@ -1693,38 +1793,133 @@ public class AntForestV2 extends ModelTask {
         }
     }
 
-    private void collectGiftBox(JSONObject userHomeObject) {
+    /**
+     * 领取好友的种树礼盒。
+     * <p>userId 必须由调用方传入（好友本人）：原来从主页 userEnergy 里取，字段缺失时回落到当前账号，
+     * 就会拿自己的 ID 去领好友的礼盒，接口必然失败——这也是礼盒漏收的一种。
+     * <p>单个礼盒失败不影响同页其它礼盒；失败只写运行日志，不刷分类日志。
+     */
+    private void collectGiftBox(JSONObject userHomeObject, String userId) {
         try {
             JSONObject giftBoxInfo = userHomeObject.optJSONObject("giftBoxInfo");
-            JSONObject userEnergy = userHomeObject.optJSONObject("userEnergy");
-            String userId = userEnergy == null ? UserIdMap.getCurrentUid() : userEnergy.optString("userId");
-            if (giftBoxInfo != null) {
-                JSONArray giftBoxList = giftBoxInfo.optJSONArray("giftBoxList");
-                if (giftBoxList != null && giftBoxList.length() > 0) {
-                    for (int ii = 0; ii < giftBoxList.length(); ii++) {
-                        try {
-                            JSONObject giftBox = giftBoxList.getJSONObject(ii);
-                            String giftBoxId = giftBox.getString("giftBoxId");
-                            String title = giftBox.getString("title");
-                            JSONObject giftBoxResult = new JSONObject(AntForestRpcCall.collectFriendGiftBox(giftBoxId, userId));
-                            if (!MessageUtil.checkResultCode(TAG, giftBoxResult)) {
-                                continue;
-                            }
-                            int energy = giftBoxResult.optInt("energy", 0);
-                            Log.forest("礼盒能量🎁[" + UserIdMap.getMaskName(userId) + "-" + title + "]#" + energy + "g");
-                            Statistics.addData(Statistics.DataType.COLLECTED, energy);
-                        } catch (Throwable t) {
-                            Log.printStackTrace(t);
-                            break;
-                        } finally {
-                            TimeUtil.sleep(500);
-                        }
+            if (giftBoxInfo == null) {
+                return;
+            }
+            JSONArray giftBoxList = giftBoxInfo.optJSONArray("giftBoxList");
+            if (giftBoxList == null || giftBoxList.length() == 0) {
+                return;
+            }
+            for (int ii = 0; ii < giftBoxList.length(); ii++) {
+                JSONObject giftBox = giftBoxList.optJSONObject(ii);
+                if (giftBox == null) {
+                    continue;
+                }
+                String giftBoxId = giftBox.optString("giftBoxId");
+                String title = giftBox.optString("title");
+                if (giftBoxId.isEmpty()) {
+                    continue;
+                }
+                try {
+                    JSONObject giftBoxResult = new JSONObject(AntForestRpcCall.collectFriendGiftBox(giftBoxId, userId));
+                    String resultCode = giftBoxResult.optString("resultCode");
+                    if (!"SUCCESS".equalsIgnoreCase(resultCode) && !"100".equals(resultCode)) {
+                        Log.i(TAG, "礼盒未领取[" + UserIdMap.getMaskName(userId) + "-" + title + "]"
+                                + giftBoxResult.optString("resultDesc"));
+                        continue;
                     }
+                    int energy = giftBoxResult.optInt("energy", 0);
+                    Log.forest("礼盒能量🎁[" + UserIdMap.getMaskName(userId) + "-" + title + "]#" + energy + "g");
+                    Statistics.addData(Statistics.DataType.COLLECTED, energy);
+                } catch (Throwable t) {
+                    Log.err(TAG, "collectGiftBox err:", t);
+                } finally {
+                    TimeUtil.sleep(500);
                 }
             }
         } catch (Exception e) {
             Log.printStackTrace(e);
         }
+    }
+
+    /** 换号后清空好友不可收取缓存：好友关系与限制状态都是按账号算的 */
+    private static synchronized void resetCollectBlockedIfAccountChanged() {
+        String uid = UserIdMap.getCurrentUid();
+        if (uid == null || uid.isEmpty()) {
+            return;
+        }
+        if (!uid.equals(collectBlockedOwner)) {
+            collectBlockedUntil.clear();
+            collectBlockedOwner = uid;
+        }
+    }
+
+    /** 好友是否在短期内被判定为不可收取（未开通/被限制/已不是好友） */
+    private static boolean isCollectBlocked(String userId) {
+        if (userId == null || userId.isEmpty()) {
+            return false;
+        }
+        Long until = collectBlockedUntil.get(userId);
+        if (until == null) {
+            return false;
+        }
+        if (until > System.currentTimeMillis()) {
+            return true;
+        }
+        collectBlockedUntil.remove(userId);
+        return false;
+    }
+
+    /**
+     * 收取响应说明「这个好友收不了」时记一笔短时跳过。
+     * <p>这类好友在能量榜里照样有成熟气泡，不记住就会每轮都进主页、每次都发收取请求再失败，
+     * 既拖慢整轮，又把限流额度浪费在根本收不到的好友上。
+     *
+     * @return true 表示属于「该好友不可收取」，调用方不要再重试
+     */
+    private static boolean markCollectBlocked(String userId, String resultDesc) {
+        if (userId == null || userId.isEmpty() || resultDesc == null || resultDesc.isEmpty()) {
+            return false;
+        }
+        boolean uncollectable = resultDesc.contains("暂时无法使用蚂蚁森林")
+                || resultDesc.contains("还没有开通蚂蚁森林")
+                || resultDesc.contains("非好友")
+                || resultDesc.contains("不是好友");
+        if (!uncollectable) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        Long old = collectBlockedUntil.get(userId);
+        collectBlockedUntil.put(userId, now + COLLECT_BLOCK_TTL_MS);
+        if (old == null || old <= now) {
+            Log.forest("[" + UserIdMap.getMaskName(userId) + "]" + resultDesc
+                    + "#" + TimeUnit.MILLISECONDS.toMinutes(COLLECT_BLOCK_TTL_MS) + "分钟内不再尝试收取");
+        }
+        return true;
+    }
+
+    /** 兼容服务端新增的收取状态：解析不出来只跳过这个气泡，不抛异常 */
+    private static CollectStatus parseCollectStatus(String status) {
+        if (status == null || status.isEmpty()) {
+            return null;
+        }
+        try {
+            return CollectStatus.valueOf(status);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 限流/网络这类临时失败的重试上限（「尝试收取(次数)」=0 时不重试） */
+    private int transientTryLimit() {
+        if (tryCountInt == null || tryCountInt <= 0) {
+            return 0;
+        }
+        return Math.max(tryCountInt, TRANSIENT_RETRY_LIMIT);
+    }
+
+    /** 普通失败按配置的「尝试收取(次数)」 */
+    private int plainTryLimit() {
+        return tryCountInt == null ? 0 : tryCountInt;
     }
 
     private void protectFriendEnergy(JSONObject userHomeObject) {
@@ -1785,6 +1980,10 @@ public class AntForestV2 extends ModelTask {
         Runnable runnable = () -> {
             try {
                 String userId = collectEnergyEntity.getUserId();
+                // 该好友已被判定收不了：连排队等待都不必，直接收工（避免白白占用收取间隔）
+                if (isCollectBlocked(userId)) {
+                    return;
+                }
                 RpcEntity rpcEntity = collectEnergyEntity.getRpcEntity();
                 boolean needDouble = collectEnergyEntity.getNeedDouble();
                 boolean needRetry = collectEnergyEntity.getNeedRetry();
@@ -1826,7 +2025,8 @@ public class AntForestV2 extends ModelTask {
                         }
                         TimeUtil.sleep(600 + RandomUtil.delay());
                     }
-                    if (tryCount < tryCountInt) {
+                    // 网络/通道层失败：请求根本没到服务端，按普通额度放弃等于漏收，走临时失败额度
+                    if (tryCount < transientTryLimit()) {
                         collectEnergyEntity.setNeedRetry();
                         collectEnergy(collectEnergyEntity, username);
                     }
@@ -1840,16 +2040,23 @@ public class AntForestV2 extends ModelTask {
                         return;
                     }
                     String resultDesc = jo.optString("resultDesc", "");
+                    // 该好友整体收不了（未开通/被限制/已不是好友）：记短时跳过，不再重试也不再进主页
+                    if (markCollectBlocked(userId, resultDesc)) {
+                        return;
+                    }
                     // 「手速太快/操作太频繁」类限流：立即重试只会再被拒绝，
                     // 等待 3~5 秒让服务端冷却，高峰期(7:00-7:30)等更久，避免把重试次数白白烧掉造成漏收
-                    if (resultDesc.contains("手速") || resultDesc.contains("太频繁") || resultDesc.contains("稍后再试")) {
+                    boolean rateLimited = resultDesc.contains("手速") || resultDesc.contains("太频繁") || resultDesc.contains("稍后再试");
+                    if (rateLimited) {
                         boolean peak = TimeUtil.isEnergyPeakTime();
                         long coolDown = peak ? 4500L + RandomUtil.nextInt(0, 3000) : 2500L + RandomUtil.nextInt(0, 2000);
                         Log.forest("[" + username + "]限流提示[" + resultDesc + "]#冷却" + (coolDown / 1000) + "秒后重试");
                         TimeUtil.sleep(coolDown);
                     }
                     Log.forest("[" + username + "]" + resultDesc);
-                    if (tryCount < tryCountInt) {
+                    // 限流只是当次被拒，按「尝试收取(次数)」默认 1 次就放弃会直接漏收，按临时失败额度重试
+                    int tryLimit = rateLimited ? transientTryLimit() : plainTryLimit();
+                    if (tryCount < tryLimit) {
                         collectEnergyEntity.setNeedRetry();
                         collectEnergy(collectEnergyEntity, username);
                     }
@@ -1865,11 +2072,14 @@ public class AntForestV2 extends ModelTask {
                 if (jaBubbleLength > 1) {
                     List<Long> newBubbleIdList = new ArrayList<>();
                     for (int i = 0; i < jaBubbleLength; i++) {
-                        JSONObject bubble = jaBubbles.getJSONObject(i);
-                        if (bubble.getBoolean("canBeRobbedAgain")) {
-                            newBubbleIdList.add(bubble.getLong("id"));
+                        JSONObject bubble = jaBubbles.optJSONObject(i);
+                        if (bubble == null) {
+                            continue;
                         }
-                        collected += bubble.getInt("collectedEnergy");
+                        if (bubble.optBoolean("canBeRobbedAgain")) {
+                            newBubbleIdList.add(bubble.optLong("id", 0));
+                        }
+                        collected += bubble.optInt("collectedEnergy", 0);
                     }
                     if (collected > 0) {
                         FriendWatch.friendWatch(userId, collected);
@@ -1902,8 +2112,11 @@ public class AntForestV2 extends ModelTask {
                         collectEnergy(collectEnergyEntity, username);
                     }
                 } else if (jaBubbleLength == 1) {
-                    JSONObject bubble = jaBubbles.getJSONObject(0);
-                    collected += bubble.getInt("collectedEnergy");
+                    JSONObject bubble = jaBubbles.optJSONObject(0);
+                    if (bubble == null) {
+                        return;
+                    }
+                    collected += bubble.optInt("collectedEnergy", 0);
                     FriendWatch.friendWatch(userId, collected);
                     if (collected > 0) {
                         String str;
@@ -1928,9 +2141,9 @@ public class AntForestV2 extends ModelTask {
                         Statistics.addData(Statistics.DataType.COLLECTED, collected);
                     } else {
                         Log.forest("收取[" + username + "]的能量失败");
-                        Log.i(TAG, "收取失败详情: UserID=" + userId + ", BubbleId=" + bubble.getLong("id"));
+                        Log.i(TAG, "收取失败详情: UserID=" + userId + ", BubbleId=" + bubble.optLong("id", 0));
                     }
-                    if (bubble.getBoolean("canBeRobbedAgain")) {
+                    if (bubble.optBoolean("canBeRobbedAgain")) {
                         collectEnergyEntity.setNeedDouble();
                         collectEnergyEntity.resetTryCount();
                         collectEnergy(collectEnergyEntity, username);
@@ -3895,6 +4108,79 @@ public class AntForestV2 extends ModelTask {
             throw e;
         } catch (Throwable t) {
             Log.printStackTrace("doforestgame 流程异常", t);
+        }
+    }
+
+    /**
+     * 乐园限定任务（如"玩龙迹之城杀30只怪""奇幻果园完成30个居民订单"）的查询+领取。
+     *
+     * <p>这类任务只在 {@code queryOptionalPlay} 的 {@code taskTriggerPlayInfo.taskList} 里，
+     * 不在 {@code queryGameList} 的 deliveryBenefitList 中；完成判定在服务端（厂商回执或时长），
+     * 客户端只需在列表回读到 {@code taskStatus=FINISHED} 时补发一次
+     * {@code antieptask.receiveTaskAwardopengreen} 领奖。
+     *
+     * <p>只查询、只领奖，不触发任何模拟/伪申报：这样「自动领游戏奖励」开关可以独立于
+     * 「游戏宝箱」（{@code drawGameCenterAward}）生效——否则用户关掉宝箱后，
+     * 别人（或真人游玩）做完的任务永远等不到自动领奖。
+     */
+    private void claimOptionalPlayAwards() {
+        try {
+            JSONObject jo = new JSONObject(AntForestRpcCall.queryOptionalPlay());
+            if (!MessageUtil.checkSuccess(TAG, jo)) {
+                return;
+            }
+            JSONObject playInfo = jo.optJSONObject("taskTriggerPlayInfo");
+            JSONArray taskList = playInfo == null ? null : playInfo.optJSONArray("taskList");
+            if (taskList == null) {
+                return;
+            }
+            for (int i = 0; i < taskList.length(); i++) {
+                JSONObject task = taskList.optJSONObject(i);
+                if (task == null || !TaskStatus.FINISHED.name().equals(task.optString("taskStatus"))) {
+                    continue;
+                }
+                if (task.optInt("awardCount") - task.optInt("alreadyReceiveAwardCount") <= 0) {
+                    continue;
+                }
+                String sceneCode = LinkTaskAlternative.firstNonEmpty(
+                        task.optString("sceneCode"), "ANTFOREST_LEYUAN_DAILY_TASK");
+                String taskType = task.optString("taskType");
+                int rightsTimes = task.optInt("rightsTimes");
+                String awardKey = "forest::optionalplay::award::" + sceneCode + "/" + taskType
+                        + "#" + rightsTimes;
+                if (Status.hasFlagToday(awardKey)) {
+                    continue;
+                }
+                String source = LinkTaskAlternative.firstNonEmpty(
+                        task.optString("source"), "ch_appcenter__chsub_9patch");
+                JSONObject biz = task.optJSONObject("bizInfo");
+                String title = biz == null ? taskType : biz.optString("title", taskType);
+                JSONObject r;
+                try {
+                    r = new JSONObject(AntForestRpcCall.receiveTaskAwardopengreen(source, sceneCode, taskType));
+                } catch (Throwable t) {
+                    Log.err(TAG, "claimOptionalPlayAwards err:", t);
+                    continue;
+                }
+                if (!MessageUtil.checkSuccess(TAG, r)) {
+                    continue;
+                }
+                Status.flagToday(awardKey);
+                int inc = r.optInt("incAwardCount");
+                String awardType = task.optString("awardType", "能量");
+                JSONObject cfg = r.optJSONObject("taskConfigResultVO");
+                if (cfg != null) {
+                    awardType = cfg.optString("awardType", awardType);
+                }
+                if ("能量".equals(awardType) || "ENERGY".equalsIgnoreCase(awardType)) {
+                    Log.forest("森林乐园🎖️领取[" + title + "]奖励[" + inc + "g能量]");
+                    Statistics.addData(Statistics.DataType.COLLECTED, inc);
+                } else {
+                    Log.forest("森林乐园🎖️领取[" + title + "]奖励[" + awardType + "*" + inc + "]");
+                }
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "claimOptionalPlayAwards query err:", t);
         }
     }
 

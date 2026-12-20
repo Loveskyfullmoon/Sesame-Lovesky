@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.6.3-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.6.4-arm64-v8a.apk
 adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
@@ -144,6 +144,17 @@ submitUserPlayDurationAction
 森林乐园限时任务：搜「森林任务🧾️完成」「森林乐园🎖️领取」「⏳游戏模拟已上报」
 森林活力值：搜「绿植浇水💧已浇水」「森林任务🎖️领取」
 好友保护罩：首轮记录「#今日不再重复扫描」，同日重启后重复日志为 0
+```
+
+### 8. 1.6.4 重点回归
+
+```text
+好友收取顺序：先出现有成熟能量的「一键收取/收取」结果，再出现能量雨/森林任务
+保护罩好友：同日仍有「能量罩保护到」，但礼盒照常出现「礼盒能量🎁」
+收不了的好友：出现「#30分钟内不再尝试收取」，之后同一好友不再进主页
+限流：出现「限流提示[手速太快/操作太频繁]#冷却N秒后重试」，冷却后继续收
+奇幻果园：搜「厂商上报[奇幻果园]#成功」「#收获」「#播种」「#居民位」，无「材料不足，本轮停止」以外的硬刷
+奇幻果园边界：同一居民位连续两次成功之间至少 22 秒；日志不出现一次扣多单
 ```
 
 ## 发版前
