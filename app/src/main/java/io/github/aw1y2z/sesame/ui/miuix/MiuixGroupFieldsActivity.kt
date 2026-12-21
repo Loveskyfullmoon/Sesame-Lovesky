@@ -96,7 +96,9 @@ class MiuixGroupFieldsActivity : MiuixBaseActivity() {
         // 结果就是用户在界面上关了某个开关，磁盘没写入，任务照旧按旧值执行。
         userId?.takeIf { it.isNotEmpty() }?.let { uid ->
             try {
-                ConfigV2.load(uid)
+                // 走完整预加载：除 ConfigV2 外还要加载各 idMap/动态选项列表（如健康岛自动抓取的礼品列表），
+                // 否则只调用 ConfigV2.load 时下拉列表会显示为空。
+                ConfigPreload.prepare(uid)
             } catch (th: Throwable) {
                 Log.printStackTrace(th)
             }

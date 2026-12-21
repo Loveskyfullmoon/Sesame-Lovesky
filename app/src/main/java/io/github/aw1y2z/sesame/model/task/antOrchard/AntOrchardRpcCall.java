@@ -390,4 +390,35 @@ public class AntOrchardRpcCall {
         return ApplicationHook.requestString("com.alipay.antorchard.receiveOrchardVisitAward", requestData);
     }
 
+    /* ============ 百县百品助农行动（参考 Sesame-Wao 抓包）============ */
+
+    /** 助农查询/领奖接口固定来源标识，两个接口都要求原样回传 */
+    public static final String AGRI_SOURCE = "ch_appcenter__chsub_commonapp";
+    /** 助农活动接口版本号（2026-11 抓包值） */
+    public static final String AGRI_VERSION = "20261022.01";
+
+    /** 查询助农进度与成就档位（periodId 如 ZHAOTONG_APPLE） */
+    public static String querySupportAgriActivity(String periodId) {
+        String requestData = "[{\"periodId\":\"" + periodId + "\",\"requestType\":\"NORMAL\","
+                + "\"sceneCode\":\"ORCHARD\",\"source\":\"" + AGRI_SOURCE + "\","
+                + "\"version\":\"" + AGRI_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antorchard.querySupportAgriActivity", requestData);
+    }
+
+    /** 领取某一档助农成就奖励（肥料直接入农场） */
+    public static String claimSupportAgriReward(String periodId, String stageId) {
+        String requestData = "[{\"periodId\":\"" + periodId + "\",\"requestType\":\"NORMAL\","
+                + "\"sceneCode\":\"ORCHARD\",\"source\":\"" + AGRI_SOURCE + "\","
+                + "\"stageId\":\"" + stageId + "\",\"version\":\"" + AGRI_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antorchard.claimSupportAgriReward", requestData);
+    }
+
+    /** 助农好农货连抽（一次 N 连，实测上限 5） */
+    public static String batchDrawAgriGoods(String activityId, String sceneCode, int times) {
+        String requestData = "[{\"activityId\":\"" + activityId + "\",\"requestType\":\"NORMAL\","
+                + "\"sceneCode\":\"" + sceneCode + "\",\"source\":\"antorchard\","
+                + "\"times\":" + times + ",\"version\":\"" + AGRI_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antiepdrawprod.batchDrawantorchard", requestData);
+    }
+
 }

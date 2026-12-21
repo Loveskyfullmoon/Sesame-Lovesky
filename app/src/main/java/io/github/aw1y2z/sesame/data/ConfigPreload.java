@@ -1,6 +1,7 @@
 package io.github.aw1y2z.sesame.data;
 
 import io.github.aw1y2z.sesame.entity.AlipayGoldenBeansMallItem;
+import io.github.aw1y2z.sesame.entity.HealthIslandGift;
 import io.github.aw1y2z.sesame.entity.AlipayGoldTicketTaskList;
 import io.github.aw1y2z.sesame.entity.AlipayWelfareFundTaskList;
 import io.github.aw1y2z.sesame.util.FileUtil;
@@ -22,6 +23,7 @@ import io.github.aw1y2z.sesame.util.idMap.BeachIdMap;
 import io.github.aw1y2z.sesame.util.idMap.CooperationIdMap;
 import io.github.aw1y2z.sesame.util.idMap.FarmOrnamentsIdMap;
 import io.github.aw1y2z.sesame.util.idMap.GameCenterMallItemMap;
+import io.github.aw1y2z.sesame.util.idMap.HealthIslandGiftMap;
 import io.github.aw1y2z.sesame.util.idMap.GoldenBeansTaskListMap;
 import io.github.aw1y2z.sesame.util.idMap.GoldenBeansMallItemMap;
 import io.github.aw1y2z.sesame.util.idMap.MarathonIdMap;
@@ -91,8 +93,10 @@ public final class ConfigPreload {
         AntMemberTaskListMap.load();
         GoldenBeansTaskListMap.load();
         GoldenBeansMallItemMap.load();
+        HealthIslandGiftMap.load(userId);
         // 候选实体的静态缓存是注入进程写的，App 进程必须清一次才会重建
         AlipayGoldenBeansMallItem.clear();
+        HealthIslandGift.clear();
         WelfareFundTaskListMap.load();
         AlipayWelfareFundTaskList.clear();
         GoldTicketTaskListMap.load();

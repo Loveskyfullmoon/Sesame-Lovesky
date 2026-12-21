@@ -32,11 +32,14 @@ public final class UpdateMigrator {
                 return;
             }
             int cleared = 0;
-            for (Model model : Model.getModelArray()) {
-                if (model == null) {
+            // 必须遍历 ModelConfig 里已注册的字段对象：部分模型（如 AntOrchard）的 getFields()
+            // 每次调用都会重新 new 一批字段并覆盖成员变量，直接调 model.getFields() 会让运行期
+            // 字段与 ConfigV2 管理的对象脱钩，配置加载后的值再也写不到运行期（全部退回默认值）。
+            for (io.github.aw1y2z.sesame.data.ModelConfig modelConfig : Model.getModelConfigMap().values()) {
+                if (modelConfig == null) {
                     continue;
                 }
-                ModelFields fields = model.getFields();
+                ModelFields fields = modelConfig.getFields();
                 if (fields == null) {
                     continue;
                 }

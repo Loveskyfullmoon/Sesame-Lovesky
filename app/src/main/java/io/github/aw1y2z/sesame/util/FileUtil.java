@@ -411,6 +411,11 @@ public class FileUtil {
     public static File getGameCenterMallItemMap(String userId) {
         return getFile(getUserDataDirectoryFile(userId), "gameCenterMallItem.json");
     }
+
+    /** 健康岛红包碎片兑换：自动抓取到的可兑换礼品 ID/名称（按账号保存） */
+    public static File getHealthIslandGiftMap(String userId) {
+        return getFile(getUserDataDirectoryFile(userId), "healthIslandGift.json");
+    }
     
     public static File getFarmOrnamentsIdMapFile(String userId) {
         return getFile(getUserDataDirectoryFile(userId), "farmOrnaments.json");

@@ -595,32 +595,42 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
             val cmf = field as? ChoiceModelField
             val choiceArray = cmf?.expandKey ?: emptyArray()
             val current = field.value as? Int ?: 0
-            if (expandedFieldKey != fieldKey) {
-                expanded = false
-                expandedFieldKey = null
-            }
+            var showChoiceDialog by remember(fieldKey) { mutableStateOf(false) }
             ArrowPreference(
                 title = field.name ?: "",
                 summary = choiceArray.getOrNull(current),
-                onClick = {
-                    expanded = !expanded
-                    expandedFieldKey = fieldKey
-                }
+                onClick = { showChoiceDialog = true }
             )
-            if (expanded) {
-                var sel by remember { mutableStateOf(current) }
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    choiceArray.forEachIndexed { index, opt ->
-                        // 点选即生效（不再需要保存按钮）
-                        RadioButtonPreference(
-                            title = opt,
-                            selected = sel == index,
-                            onClick = {
-                                sel = index
-                                field.setObjectValue(index)
-                                onFieldChanged?.invoke()
+            if (showChoiceDialog) {
+                // 弹窗单选（参考 Wao 的 ChoiceDialog）：点选即生效并关闭
+                Dialog(onDismissRequest = { showChoiceDialog = false }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(field.name ?: "", color = MiuixTheme.colorScheme.onBackground)
                             }
-                        )
+                            choiceArray.forEachIndexed { index, opt ->
+                                RadioButtonPreference(
+                                    title = opt,
+                                    selected = current == index,
+                                    onClick = {
+                                        field.setObjectValue(index)
+                                        onFieldChanged?.invoke()
+                                        showChoiceDialog = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

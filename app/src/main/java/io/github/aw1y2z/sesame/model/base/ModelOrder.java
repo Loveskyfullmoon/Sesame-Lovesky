@@ -32,7 +32,6 @@ import io.github.aw1y2z.sesame.model.task.dayDaySave.DayDaySave;
 import io.github.aw1y2z.sesame.model.task.dailyCash.DailyCash;
 import io.github.aw1y2z.sesame.model.task.luckCard.LuckCardStatus;
 import io.github.aw1y2z.sesame.model.task.promoprodRewards.PromoprodRewards;
-import io.github.aw1y2z.sesame.model.task.healthIslandRewards.HealthIslandRewards;
 import io.github.aw1y2z.sesame.model.task.goldenbeans.goldenbeans;
 import io.github.aw1y2z.sesame.model.task.protectEcology.ProtectEcology;
 import io.github.aw1y2z.sesame.model.task.plantingFlowers.PlantingFlowers;
@@ -73,7 +72,6 @@ public class ModelOrder {
         clazzList.add(DailyCash.class);
         clazzList.add(LuckCardStatus.class);
         clazzList.add(PromoprodRewards.class);
-        clazzList.add(HealthIslandRewards.class);
         clazzList.add(goldenbeans.class);
         clazzList.add(AnswerAI.class);
         clazzList.add(PlantingFlowers.class);
