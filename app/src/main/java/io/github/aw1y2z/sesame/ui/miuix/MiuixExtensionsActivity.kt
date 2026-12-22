@@ -152,7 +152,8 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
             SmallTitle(text = "AI")
             CardColumn {
                 ArrowPreference(
-                    title = "AI 对话",
+                    title = "AI 对话 / AI答",
+                    summary = "答题与对话共用同一套全局参数，进入后右上角可设置",
                     onClick = {
                         context.startActivity(
                             Intent(context, MiuixAIChatActivity::class.java)

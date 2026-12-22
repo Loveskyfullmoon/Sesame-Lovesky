@@ -150,6 +150,11 @@ public class AntForestV2 extends ModelTask {
     /** 好友被判定为「收不了」后的本地跳过时长：一次运行内不再重复请求，跨轮也不会立刻重试 */
     private static final long COLLECT_BLOCK_TTL_MS = TimeUnit.MINUTES.toMillis(30);
 
+    /** 找能量接口异常后的冷却 key 与时长 */
+    private static final String TAKE_LOOK_NEXT_TIME_KEY = "Forest::nextTakeLookTime";
+    private static final long TAKE_LOOK_COOLDOWN_MS = TimeUnit.MINUTES.toMillis(15);
+    private static final int TAKE_LOOK_MAX_ATTEMPTS = 10;
+
     /** 好友短时不可收取标记：userId → 到期时间戳 */
     private static final Map<String, Long> collectBlockedUntil = new ConcurrentHashMap<>();
 
@@ -208,6 +213,7 @@ public class AntForestV2 extends ModelTask {
     private final Object usePropLockObj = new Object();
 
     private BooleanModelField collectEnergy;
+    private BooleanModelField findEnergy;
     private BooleanModelField expiredEnergy;
     private BooleanModelField energyRain;
     private IntegerModelField advanceTime;
@@ -263,8 +269,6 @@ public class AntForestV2 extends ModelTask {
 
     private BooleanModelField waterFriendEnergyFirst;
     private SelectAndCountModelField waterFriendList;
-
-    private SelectAndCountModelField wateredFriendList;
 
     private BooleanModelField doubleWaterFriendEnergy;
     private SelectModelField giveEnergyRainList;
@@ -338,12 +342,19 @@ public class AntForestV2 extends ModelTask {
     private BooleanModelField ACTIVITYForestHuntHelp;
 
     private BooleanModelField energyPvp;
-    private BooleanModelField pvpQuiz;
+    private ChoiceModelField pvpQuizMode;
+
+    /** 1V1 能量补给站竞猜范围：0 都启动，1 仅回收竞猜，2 仅黄金竞猜。 */
+    private static final int PVP_QUIZ_BOTH = 0;
+    private static final int PVP_QUIZ_RECYCLE_ONLY = 1;
+    private static final int PVP_QUIZ_GOLD_ONLY = 2;
 
     @Override
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
         modelFields.addField(collectEnergy = new BooleanModelField("collectEnergy", "收集能量", false));
+        modelFields.addField(findEnergy = new BooleanModelField("findEnergy", "找能量", false)
+                .setDescription("正常收完能量后，从森林主页的找能量入口再次探查好友能量，减少漏收"));
         modelFields.addField(teamPriority = new BooleanModelField("teamPriority", "组队收集能量优先", false));
         modelFields.addField(dontCollectList = new SelectModelField("dontCollectList", "不收取能量列表", new LinkedHashSet<>(), AlipayUser::getList));
         modelFields.addField(batchRobEnergy = new BooleanModelField("batchRobEnergy", "一键收取", false));
@@ -351,11 +362,11 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(CollectSelfEnergyThreshold = new IntegerModelField("CollectSelfEnergyThreshold", "收单个能量球阈值(0不限制)", 0, 0, 10000));
         modelFields.addField(pkEnergy = new BooleanModelField("pkEnergy", "Pk榜收取 | 开关", false));
         modelFields.addField(energyPvp = new BooleanModelField("energyPvp", "1V1能量挑战 | 开关", false));
-        modelFields.addField(pvpQuiz = new BooleanModelField("pvpQuiz", "1V1能量补给站 | 每日竞猜", true)
+        modelFields.addField(pvpQuizMode = new ChoiceModelField("pvpQuizMode", "1V1能量补给站 | 竞猜", PVP_QUIZ_BOTH,
+                new String[]{"都启动", "仅回收竞猜", "仅黄金竞猜"})
                 .setDependsOn("energyPvp")
-                .setDescription("在1V1能量补给站浇水若干克能量答一题换奖品；题目优先由「AI答」自定义AI作答，未配置接口地址/令牌等时自动改用百度搜索答案"));
+                .setDescription("点开选择同时启动回收竞猜和黄金竞猜，或只启动其中一个；两者规则相同：在1V1能量补给站浇水答一题换奖品，题目优先由「AI答」自定义AI作答，未配置接口地址/令牌等时自动改用百度搜索答案"));
         modelFields.addField(collectWateringBubble = new BooleanModelField("collectWateringBubble", "收取金球", false));
-        modelFields.addField(wateredFriendList = new SelectAndCountModelField("wateredFriendList", "统计 | 应被好友浇水", new LinkedHashMap<>(), AlipayUser::getList, "请填写被浇水次数(用于核对金球)", 1, 3));
         modelFields.addField(collectRobExpandEnergyEnable = new BooleanModelField("collectRobExpandEnergyEnable", "倍卡额外能量", false));
         modelFields.addField(collectRobExpandEnergy = new IntegerModelField("collectRobExpandEnergy", "倍卡额外能量(大于该值收取)", 0, 0, 1000000).setDependsOn("collectRobExpandEnergyEnable"));
         modelFields.addField(expiredEnergy = new BooleanModelField("expiredEnergy", "收取过期能量", false));
@@ -391,7 +402,7 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(waterFriendEnergyFirst = new BooleanModelField("waterFriendEnergyFirst", "浇水 | 每次首先执行", false));
         modelFields.addField(doubleWaterFriendEnergy = new BooleanModelField("doubleWaterFriendEnergy", "浇水 | 强制检查重复一次", false));
         modelFields.addField(helpFriendCollectType = new ChoiceModelField("helpFriendCollectType", "复活能量 | 动作", HelpFriendCollectType.NONE, HelpFriendCollectType.nickNames));
-        modelFields.addField(helpFriendCollectList = new SelectModelField("helpFriendCollectList", "复活能量 | 好友列表", new LinkedHashSet<>(), AlipayUser::getList));
+        modelFields.addField(helpFriendCollectList = new SelectModelField("helpFriendCollectList", "复活能量 | 好友列表", new LinkedHashSet<>(), AlipayUser::getList).setDependsOn("helpFriendCollectType"));
         modelFields.addField(helpFriendCollectListLimit = new IntegerModelField("helpFriendCollectListLimit", "复活好友能量下限(大于该值复活,0不限制)", 0, 0, 100000).setDependsOn("helpFriendCollectType"));
         modelFields.addField(vitalityExchangeBenefit = new BooleanModelField("vitalityExchangeBenefit", "活力值 | 兑换权益", false));
         modelFields.addField(vitality_ExchangeBenefitList = new SelectAndCountModelField("vitality_ExchangeBenefitList", "活力值 | 权益列表", new LinkedHashMap<>(), VitalityBenefit::getList, "请填写兑换次数(每日)", 1, 100).setDependsOn("vitalityExchangeBenefit"));
@@ -400,9 +411,9 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(whackModeCount = new IntegerModelField("whackModeCount", "6秒拼手速 | 兼容模式击打数", 15).setDependsOn("whackModeName"));
         modelFields.addField(earliestwhackMoleTime = new IntegerModelField("earliestwhackMoleTime", "6秒拼手速 | 最早执行(24小时制)", 8, 0, 23).setDependsOn("whackModeName"));
         modelFields.addField(collectProp = new BooleanModelField("collectProp", "收集道具", false));
-        modelFields.addField(whoYouWantToGiveTo = new SelectModelField("whoYouWantToGiveTo", "赠送道具好友列表", new LinkedHashSet<>(), AlipayUser::getList, "会赠送所有可送道具都给已选择的好友"));
+        modelFields.addField(whoYouWantToGiveTo = new SelectModelField("whoYouWantToGiveTo", "赠送道具好友列表", new LinkedHashSet<>(), AlipayUser::getList, "会赠送所有可送道具都给已选择的好友").setDependsOn("collectProp"));
         modelFields.addField(energyRain = new BooleanModelField("energyRain", "收集能量雨", false));
-        modelFields.addField(giveEnergyRainList = new SelectModelField("giveEnergyRainList", "赠送能量雨好友列表", new LinkedHashSet<>(), AlipayUser::getList));
+        modelFields.addField(giveEnergyRainList = new SelectModelField("giveEnergyRainList", "赠送能量雨好友列表", new LinkedHashSet<>(), AlipayUser::getList).setDependsOn("energyRain"));
         modelFields.addField(useEnergyRainLimit = new BooleanModelField("useEnergyRainLimit", "兑换使用限时能量雨卡", false));
         modelFields.addField(userPatrol = new BooleanModelField("userPatrol", "旧版保护地巡护", false));
         modelFields.addField(monopolyPatrol = new BooleanModelField("monopolyPatrol", "新版保护地 | 自动前进", false));
@@ -424,8 +435,8 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(greenLife = new BooleanModelField("greenLife", "森林集市", false));
         modelFields.addField(marketBrowseTask = new BooleanModelField("marketBrowseTask", "绿植浏览", false));
         modelFields.addField(greenRent = new BooleanModelField("greenRent", "绿色租赁", false));
-        modelFields.addField(readForest = new BooleanModelField("readForest", "无纸阅读", false));
-        modelFields.addField(youthPrivilege = new BooleanModelField("youthPrivilege", "青春特权 | 森林道具", false));
+        modelFields.addField(readForest = new BooleanModelField("readForest", "无纸阅读 / 读书听书", false));
+        modelFields.addField(youthPrivilege = new BooleanModelField("youthPrivilege", "青春特权 | 森林道具+学生签到", false));
         modelFields.addField(ecoLife = new BooleanModelField("ecoLife", "绿色行动 | 开启", false));
         modelFields.addField(ecoLifeOptions = new SelectModelField("ecoLifeOptions", "绿色行动 | 选项", new LinkedHashSet<>(), CustomOption::getEcoLifeOptions, "光盘行动需要先手动完成一次").setDependsOn("ecoLife"));
         modelFields.addField(partnerteamWater = new BooleanModelField("partnerteamWater", "组队合种浇水", false));
@@ -542,6 +553,11 @@ public class AntForestV2 extends ModelTask {
             // 好友收取是异步的：重新查一次首页，金球回赠、动物能量等要基于最新数据判断
             selfHomeObject = collectSelfEnergy();
 
+            // 找能量：模拟森林主页「找能量」入口，再次探查好友能量，减少榜单状态滞后造成的漏收
+            if (findEnergy.getValue() && collectEnergy.getValue()) {
+                collectEnergyByTakeLook();
+            }
+
             if (useEnergyRainLimit.getValue()) {
                 useEnergyRainCard();
             }
@@ -555,9 +571,9 @@ public class AntForestV2 extends ModelTask {
             }
 
             if (youthPrivilege.getValue()) {
-                // 青春特权道具（大学生双击卡/能量罩/加速器）与「森林任务」共用同一套实现，
-                // 由 queryTaskList 内部按 vitalityTask::<firstTaskType> 逐任务标记
+                // 青春特权：森林道具（大学生双击卡/能量罩/加速器）+ 学生签到红包
                 queryVitalityYouthTaskList();
+                studentSignIn();
             }
 
             if (receiveForestTaskAward.getValue()) {
@@ -846,9 +862,7 @@ public class AntForestV2 extends ModelTask {
                         queryPvpHomeInfo();
                         receivePvpRewards();
                         matchPvpIfIdle();
-                        if (Boolean.TRUE.equals(pvpQuiz.getValue())) {
-                            pvpQuiz();
-                        }
+                        pvpQuiz();
                     }
 
                 }
@@ -1681,6 +1695,110 @@ public class AntForestV2 extends ModelTask {
             }
         } catch (Throwable t) {
             Log.err(TAG, "collectFriendsEnergyFromRanking err:", t);
+        }
+    }
+
+    /**
+     * 从森林主页的「找能量」入口对应接口（takeLook）再次探查好友能量。
+     * <p>正常收完榜单好友后再走这里，服务端按轮询返回可能漏收的好友 id，
+     * 逐个复用正常好友收取流程，遇到无目标/重复即结束，异常时冷却 15 分钟。
+     */
+    private void collectEnergyByTakeLook() {
+        if (hasErrorWait) {
+            return;
+        }
+        try {
+            long now = System.currentTimeMillis();
+            long nextTakeLookTime = RuntimeInfo.getInstance().getLong(TAKE_LOOK_NEXT_TIME_KEY, 0L);
+            if (now < nextTakeLookTime) {
+                long remaining = (nextTakeLookTime - now) / 1000;
+                Log.record("找能量冷却中，等待 " + (remaining / 60) + "分" + (remaining % 60) + "秒");
+                return;
+            }
+            Log.record("开始找能量：从森林找能量入口再次探查好友能量");
+            int foundCount = 0;
+            int consecutiveEmpty = 0;
+            boolean shouldCooldown = false;
+            Set<String> visited = new HashSet<>();
+            JSONObject emptyParam = new JSONObject();
+            for (int attempt = 1; attempt <= TAKE_LOOK_MAX_ATTEMPTS; attempt++) {
+                if (hasErrorWait) {
+                    break;
+                }
+                JSONObject result;
+                try {
+                    String resultStr = AntForestRpcCall.takeLook(emptyParam);
+                    if (StringUtil.isEmpty(resultStr)) {
+                        shouldCooldown = true;
+                        Log.record("找能量接口返回为空，本次结束");
+                        break;
+                    }
+                    result = new JSONObject(resultStr);
+                } catch (Throwable t) {
+                    shouldCooldown = true;
+                    Log.err(TAG, "找能量接口异常:", t);
+                    break;
+                }
+                if ((result.has("resultCode") || result.has("success"))
+                        && !MessageUtil.checkResultCode(TAG, result)) {
+                    shouldCooldown = true;
+                    break;
+                }
+                String friendId = result.optString("friendId");
+                if (StringUtil.isEmpty(friendId)) {
+                    consecutiveEmpty++;
+                    Log.record("找能量第" + attempt + "次未发现可探查好友");
+                    if (consecutiveEmpty >= 2) {
+                        Log.record("找能量结束：无可探查好友");
+                        break;
+                    }
+                    TimeUtil.sleep(500L);
+                    continue;
+                }
+                if (Objects.equals(friendId, selfId)) {
+                    consecutiveEmpty++;
+                    if (consecutiveEmpty >= 3) {
+                        Log.record("找能量连续返回无效结果，结束");
+                        break;
+                    }
+                    continue;
+                }
+                if (!visited.add(friendId)) {
+                    consecutiveEmpty++;
+                    Log.record("找能量第" + attempt + "次返回已探查好友，跳过");
+                    if (consecutiveEmpty >= 3) {
+                        Log.record("找能量连续返回已探查好友，结束");
+                        break;
+                    }
+                    continue;
+                }
+                if (Status.hasFlagToday("forest::notFriend::" + friendId) || isCollectBlocked(friendId)) {
+                    consecutiveEmpty++;
+                    if (consecutiveEmpty >= 3) {
+                        break;
+                    }
+                    continue;
+                }
+                JSONObject userHomeObject = collectFriendEnergy(friendId, "takeLook");
+                if (userHomeObject != null) {
+                    foundCount++;
+                    consecutiveEmpty = 0;
+                    TimeUtil.sleep(1200L);
+                } else {
+                    consecutiveEmpty++;
+                    if (consecutiveEmpty >= 3) {
+                        Log.record("找能量连续无可收取好友，结束");
+                        break;
+                    }
+                }
+            }
+            if (shouldCooldown) {
+                RuntimeInfo.getInstance().put(TAKE_LOOK_NEXT_TIME_KEY,
+                        System.currentTimeMillis() + TAKE_LOOK_COOLDOWN_MS);
+            }
+            Log.record("找能量结束：本次探查 " + foundCount + " 位好友");
+        } catch (Throwable t) {
+            Log.err(TAG, "找能量流程异常:", t);
         }
     }
 
@@ -3231,6 +3349,45 @@ public class AntForestV2 extends ModelTask {
     private void queryVitalityYouthTaskList() {
         for (YouthForestRoute route : YOUTH_FOREST_ROUTES) {
             queryYouthForestTask(route);
+        }
+    }
+
+    /**
+     * 青春特权学生签到（合并自原「其他 → 青春特权签到」）。
+     * 每天只尝试一次；5 点前不执行。
+     */
+    private void studentSignIn() {
+        if (Status.hasFlagToday("Forest::studentSignIn")) {
+            return;
+        }
+        try {
+            int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            if (hour < 5) {
+                return;
+            }
+            JSONObject result = new JSONObject(AntForestRpcCall.queryStudentCheckInModel());
+            if (!"SUCCESS".equals(result.optString("resultCode"))) {
+                Log.record("青春特权签到：查询失败[" + result.optString("resultDesc", result.optString("errorMessage", result.optString("resultCode"))) + "]");
+                return;
+            }
+            JSONObject checkInInfo = result.optJSONObject("studentCheckInInfo");
+            if (checkInInfo == null || "DO_TASK".equals(checkInInfo.optString("action"))) {
+                Status.flagToday("Forest::studentSignIn");
+                Log.record("青春特权签到：当前没有可领取的签到红包");
+                return;
+            }
+            JSONObject sign = new JSONObject(AntForestRpcCall.studentCheckIn());
+            String code = sign.optString("resultCode");
+            if ("SUCCESS".equals(code)) {
+                Status.flagToday("Forest::studentSignIn");
+                String tag = hour < 10 ? "double" : "single";
+                Log.forest("青春特权🧧" + tag + sign.optString("resultDesc"));
+                Log.record("青春特权签到成功" + (sign.optString("resultDesc").isEmpty() ? "" : "：" + sign.optString("resultDesc")));
+            } else {
+                Log.record("青春特权签到失败[" + code + "]" + sign.optString("resultDesc"));
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "studentSignIn err:", t);
         }
     }
 
@@ -7055,11 +7212,15 @@ public class AntForestV2 extends ModelTask {
     }
 
     /**
-     * 1V1 能量补给站·每日竞猜：pvp 首页取广告位 → 取题 → AI答/百度搜索选答案 →
+     * 1V1 能量补给站·竞猜（回收竞猜 / 黄金竞猜）：
+     * pvp 首页取广告位 → 按设置选择两个竞猜或其中一个 → 取题 → AI答/百度搜索选答案 →
      * 提交 answerId → 触发奖品后按业务号回查结果。
      */
-    private static void pvpQuiz() {
-        if (Status.hasFlagToday("forest::pvpQuiz")) {
+    private void pvpQuiz() {
+        int mode = pvpQuizMode.getValue() == null ? PVP_QUIZ_BOTH : pvpQuizMode.getValue();
+        boolean wantRecycle = mode != PVP_QUIZ_GOLD_ONLY;
+        boolean wantGold = mode != PVP_QUIZ_RECYCLE_ONLY;
+        if (!wantRecycle && !wantGold) {
             return;
         }
         try {
@@ -7074,35 +7235,90 @@ public class AntForestV2 extends ModelTask {
                 return;
             }
             String adSlotId = slot.optString("adSlotId", "");
-            String adId = slot.optString("defaultAdId", "");
-            if (adId.isEmpty()) {
-                JSONArray idList = slot.optJSONArray("adIdList");
-                if (idList != null && idList.length() > 0) {
-                    adId = idList.optString(0, "");
-                }
-            }
-            if (adSlotId.isEmpty() || adId.isEmpty()) {
-                Log.record("森林比赛🆚竞猜入口不完整#adSlotId=" + adSlotId + "#adId=" + adId);
+            if (adSlotId.isEmpty()) {
+                Log.record("森林比赛🆚竞猜入口不完整#adSlotId=" + adSlotId);
                 return;
             }
+            JSONArray adIdList = slot.optJSONArray("adIdList");
+            JSONObject displayConfig = slot.optJSONObject("displayConfig");
+            String defaultAdId = slot.optString("defaultAdId", "");
+            if (wantRecycle) {
+                String recycleAdId = findPvpQuizAdId(adIdList, displayConfig, defaultAdId, false);
+                if (recycleAdId.isEmpty()) {
+                    Log.i(TAG, "1V1回收竞猜入口未下发");
+                } else {
+                    runPvpQuiz(home, adSlotId, recycleAdId, "回收竞猜", "forest::pvpQuiz");
+                }
+            }
+            if (wantGold) {
+                String goldAdId = findPvpQuizAdId(adIdList, displayConfig, "", true);
+                if (goldAdId.isEmpty() && home.optBoolean("hitGoldGuess", false)) {
+                    goldAdId = "BANNER#PVP_GOLD_GUESS";
+                }
+                if (goldAdId.isEmpty()) {
+                    Log.i(TAG, "1V1黄金竞猜入口未下发");
+                } else {
+                    runPvpGoldQuiz(home, adSlotId, goldAdId, "forest::pvpGoldQuiz");
+                }
+            }
+        } catch (Throwable th) {
+            Log.err(TAG, "pvpQuiz err:", th);
+        }
+    }
+
+    private static String findPvpQuizAdId(JSONArray adIdList, JSONObject displayConfig, String fallbackAdId, boolean gold) {
+        if (adIdList != null) {
+            for (int i = 0; i < adIdList.length(); i++) {
+                String id = adIdList.optString(i, "");
+                if (id.isEmpty()) {
+                    continue;
+                }
+                String title = "";
+                JSONObject config = displayConfig == null ? null : displayConfig.optJSONObject(id);
+                if (config != null) {
+                    title = config.optString("title", "");
+                }
+                String upper = id.toUpperCase(Locale.ROOT);
+                if (gold) {
+                    if (upper.contains("GOLD") || title.contains("黄金")) {
+                        return id;
+                    }
+                } else if (upper.contains("RECYCLE") || title.contains("回收")) {
+                    return id;
+                }
+            }
+        }
+        if (!gold && fallbackAdId != null && !fallbackAdId.isEmpty() && !fallbackAdId.toUpperCase(Locale.ROOT).contains("GOLD")) {
+            return fallbackAdId;
+        }
+        return "";
+    }
+
+    private static void runPvpQuiz(JSONObject home, String adSlotId, String adId, String label, String flagKey) {
+        if (Status.hasFlagToday(flagKey)) {
+            return;
+        }
+        try {
             JSONObject quizResp = MessageUtil.newJSONObject(AntForestRpcCall.queryPvpQuizContent(adId, adSlotId));
             if (quizResp == null || (!quizResp.has("contentType") && !quizResp.has("content")
                     && !MessageUtil.checkResultCode(TAG, quizResp))) {
                 return;
             }
             JSONObject resp = pvpUnwrap(quizResp);
-            if (!"PVP_RECYCLE_QUIZ".equals(resp.optString("contentType", ""))) {
-                Log.i(TAG, "1V1竞猜题目类型异常：" + resp.optString("contentType"));
+            String contentType = resp.optString("contentType", "");
+            Log.i(TAG, "1V1" + label + " contentType=" + contentType + "#adId=" + adId);
+            if (!"PVP_RECYCLE_QUIZ".equals(contentType)) {
+                Log.i(TAG, "1V1" + label + "题目类型异常：" + contentType);
                 return;
             }
             JSONObject content = resp.optJSONObject("content");
             if (content == null) {
-                Log.record("森林比赛🆚竞猜题目缺失");
+                Log.record("森林比赛🆚" + label + "题目缺失");
                 return;
             }
             if (content.optBoolean("answered")) {
-                Status.flagToday("forest::pvpQuiz");
-                Log.other("森林比赛🆚今日竞猜已答过");
+                Status.flagToday(flagKey);
+                Log.other("森林比赛🆚" + label + "今日已答过");
                 return;
             }
             String question = content.optString("questionText", "");
@@ -7110,7 +7326,7 @@ public class AntForestV2 extends ModelTask {
             long waterEnergy = content.optLong("waterEnergy", -1L);
             JSONArray answerArr = content.optJSONArray("answers");
             if (question.isEmpty() || questionId.isEmpty() || waterEnergy < 0 || answerArr == null || answerArr.length() == 0) {
-                Log.record("森林比赛🆚竞猜题目不完整");
+                Log.record("森林比赛🆚" + label + "题目不完整");
                 return;
             }
             List<JSONObject> options = new ArrayList<>();
@@ -7124,12 +7340,12 @@ public class AntForestV2 extends ModelTask {
                 texts.add(option.optString("text"));
             }
             if (options.isEmpty()) {
-                Log.record("森林比赛🆚竞猜选项缺失");
+                Log.record("森林比赛🆚" + label + "选项缺失");
                 return;
             }
             long userEnergy = home.optLong("userEnergy", -1L);
             if (userEnergy >= 0 && userEnergy < waterEnergy) {
-                Log.record("森林比赛🆚竞猜需浇水" + waterEnergy + "g，当前" + userEnergy + "g 不足，跳过");
+                Log.record("森林比赛🆚" + label + "需浇水" + waterEnergy + "g，当前" + userEnergy + "g 不足，跳过");
                 return;
             }
             JSONObject selected = null;
@@ -7161,15 +7377,15 @@ public class AntForestV2 extends ModelTask {
                 return;
             }
             JSONObject submitted = pvpUnwrap(submitResp);
-            Status.flagToday("forest::pvpQuiz");
-            Log.other("森林比赛🆚竞猜" + (submitted.optBoolean("correct") ? "答对" : "已提交")
+            Status.flagToday(flagKey);
+            Log.other("森林比赛🆚" + label + (submitted.optBoolean("correct") ? "答对" : "已提交")
                     + "#浇水" + waterEnergy + "g");
             if (!submitted.optBoolean("triggered")) {
                 return;
             }
             String outBizNo = submitted.optString("outBizNo", "");
             if (outBizNo.isEmpty()) {
-                Log.record("森林比赛🆚竞猜已触发奖品但无业务号");
+                Log.record("森林比赛🆚" + label + "已触发奖品但无业务号");
                 return;
             }
             TimeUtil.sleep(RandomUtil.nextInt(2000, 5000));
@@ -7179,13 +7395,132 @@ public class AntForestV2 extends ModelTask {
             }
             String prize = pvpQuizPrize(pvpUnwrap(rewardRaw), outBizNo);
             if (!prize.isEmpty()) {
-                Log.other("森林比赛🆚竞猜奖品[" + prize + "]");
+                Log.other("森林比赛🆚" + label + "奖品[" + prize + "]");
             } else {
-                Log.record("森林比赛🆚竞猜奖品回查无结果#业务号" + outBizNo);
+                Log.record("森林比赛🆚" + label + "奖品回查无结果#业务号" + outBizNo);
             }
         } catch (Throwable th) {
-            Log.err(TAG, "pvpQuiz err:", th);
+            Log.err(TAG, "runPvpQuiz(" + label + ") err:", th);
         }
+    }
+
+    /**
+     * 黄金竞猜：猜当日/次日黄金涨跌，浇能量押看涨(UP)或看跌(DOWN)。
+     * pageStatus：GUESSABLE 可押注 / PENDING 已押待公布 / CLAIMABLE 可领奖 / ROUND_ENDED 本轮已截止。
+     */
+    private static void runPvpGoldQuiz(JSONObject home, String adSlotId, String adId, String flagKey) {
+        if (Status.hasFlagToday(flagKey)) {
+            return;
+        }
+        try {
+            JSONObject quizResp = MessageUtil.newJSONObject(AntForestRpcCall.queryPvpQuizContent(adId, adSlotId));
+            if (quizResp == null || (!quizResp.has("contentType") && !quizResp.has("content")
+                    && !MessageUtil.checkResultCode(TAG, quizResp))) {
+                return;
+            }
+            JSONObject resp = pvpUnwrap(quizResp);
+            String contentType = resp.optString("contentType", "");
+            Log.i(TAG, "1V1黄金竞猜 contentType=" + contentType + "#adId=" + adId);
+            if (!contentType.isEmpty() && !"PVP_GOLD_GUESS".equals(contentType)) {
+                Log.i(TAG, "1V1黄金竞猜类型异常：" + contentType);
+                return;
+            }
+            JSONObject content = resp.optJSONObject("content");
+            if (content == null) {
+                Log.record("森林比赛🆚黄金竞猜题目缺失");
+                return;
+            }
+            String status = content.optString("pageStatus", "");
+            String predictDirection = content.optString("predictDirection", "");
+            long waterEnergy = content.optLong("waterEnergy", 10L);
+            if ("GUESSABLE".equals(status)) {
+                long userEnergy = home.optLong("userEnergy", -1L);
+                if (userEnergy >= 0 && userEnergy < waterEnergy) {
+                    Log.record("森林比赛🆚黄金竞猜需浇水" + waterEnergy + "g，当前" + userEnergy + "g 不足，跳过");
+                    return;
+                }
+                String direction = RandomUtil.nextInt(0, 2) == 0 ? "UP" : "DOWN";
+                TimeUtil.sleep(RandomUtil.nextInt(1500, 4000));
+                JSONObject submitResp = MessageUtil.newJSONObject(
+                        AntForestRpcCall.submitPvpGoldQuizAnswer(adId, adSlotId, direction));
+                if (submitResp == null || (!submitResp.has("resData") && !MessageUtil.checkResultCode(TAG, submitResp))) {
+                    return;
+                }
+                JSONObject submitted = pvpUnwrap(submitResp);
+                if (!"SUCCESS".equals(submitted.optString("resultCode", ""))
+                        && !submitted.optBoolean("success", false)) {
+                    Log.record("森林比赛🆚黄金竞猜提交失败#" + submitted.optString("resultDesc", ""));
+                    return;
+                }
+                Status.flagToday(flagKey);
+                Log.other("森林比赛🆚黄金竞猜已提交#" + ("UP".equals(direction) ? "看涨" : "看跌")
+                        + "#浇水" + waterEnergy + "g");
+                String prize = pvpGoldPrize(submitted);
+                if (prize.isEmpty() && submitted.optBoolean("triggered")) {
+                    String outBizNo = submitted.optString("outBizNo", "");
+                    if (!outBizNo.isEmpty()) {
+                        TimeUtil.sleep(RandomUtil.nextInt(2000, 5000));
+                        JSONObject rewardRaw = MessageUtil.newJSONObject(AntForestRpcCall.queryPvpQuizReward(outBizNo));
+                        if (rewardRaw != null) {
+                            prize = pvpQuizPrize(pvpUnwrap(rewardRaw), outBizNo);
+                        }
+                    }
+                }
+                if (!prize.isEmpty()) {
+                    Log.other("森林比赛🆚黄金竞猜奖品[" + prize + "]");
+                }
+            } else if ("CLAIMABLE".equals(status)) {
+                TimeUtil.sleep(RandomUtil.nextInt(1500, 4000));
+                JSONObject claimResp = MessageUtil.newJSONObject(
+                        AntForestRpcCall.claimPvpGoldQuizReward(adId, adSlotId, predictDirection));
+                if (claimResp == null) {
+                    return;
+                }
+                JSONObject claimed = pvpUnwrap(claimResp);
+                if ("SUCCESS".equals(claimed.optString("resultCode", "")) || claimed.optBoolean("success", false)) {
+                    Status.flagToday(flagKey);
+                    String prize = pvpGoldPrize(claimed);
+                    Log.other("森林比赛🆚黄金竞猜领奖成功" + (prize.isEmpty() ? "" : "[" + prize + "]"));
+                } else {
+                    Log.record("森林比赛🆚黄金竞猜领奖未成功#" + claimed.optString("resultDesc",
+                            claimed.optString("errorMessage", "")));
+                }
+            } else if ("PENDING".equals(status)) {
+                if (!Status.hasFlagToday("forest::pvpGoldPendingLogged")) {
+                    Status.flagToday("forest::pvpGoldPendingLogged");
+                    String dirText = "UP".equals(predictDirection) ? "看涨"
+                            : ("DOWN".equals(predictDirection) ? "看跌" : "待公布");
+                    Log.other("森林比赛🆚黄金竞猜已参与#" + dirText + "，等待公布结果");
+                }
+            } else if ("ROUND_ENDED".equals(status)) {
+                if (!Status.hasFlagToday("forest::pvpGoldRoundEnded")) {
+                    Status.flagToday("forest::pvpGoldRoundEnded");
+                    Log.other("森林比赛🆚黄金竞猜本轮已截止，等待新一轮");
+                }
+            } else {
+                Log.i(TAG, "1V1黄金竞猜状态未处理：" + status);
+            }
+        } catch (Throwable th) {
+            Log.err(TAG, "runPvpGoldQuiz err:", th);
+        }
+    }
+
+    private static String pvpGoldPrize(JSONObject submitted) {
+        if (submitted == null) {
+            return "";
+        }
+        JSONObject prizeInfo = submitted.optJSONObject("prizeInfo");
+        if (prizeInfo == null) {
+            return "";
+        }
+        JSONObject showCfg = prizeInfo.optJSONObject("rightsShowDataConfig");
+        JSONObject showData = showCfg == null ? null : showCfg.optJSONObject("rightsShowData");
+        String name = showData == null ? "" : showData.optString("name", "");
+        int num = showData == null ? 0 : showData.optInt("num", 0);
+        if (name.isEmpty()) {
+            name = prizeInfo.optString("prizeDesc", "").trim();
+        }
+        return num > 1 ? name + "×" + num : name;
     }
 
     private static JSONObject pvpUnwrap(JSONObject jo) {

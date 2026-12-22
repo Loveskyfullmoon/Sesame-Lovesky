@@ -5,11 +5,9 @@ import java.util.List;
 
 import io.github.aw1y2z.sesame.data.Model;
 import io.github.aw1y2z.sesame.model.extensions.ExtensionsHandle;
-import io.github.aw1y2z.sesame.model.normal.answerAI.AnswerAI;
 import io.github.aw1y2z.sesame.model.normal.base.BaseModel;
 import io.github.aw1y2z.sesame.model.task.ancientTree.AncientTree;
 import io.github.aw1y2z.sesame.model.task.antAnimalGuess.AntAnimalGuess;
-import io.github.aw1y2z.sesame.model.task.antBookRead.AntBookRead;
 import io.github.aw1y2z.sesame.model.task.antDodo.AntDodo;
 import io.github.aw1y2z.sesame.model.task.antFarm.AntFarm;
 import io.github.aw1y2z.sesame.model.task.antForest.AntForestV2;
@@ -30,12 +28,11 @@ import io.github.aw1y2z.sesame.model.task.manual.ManualTaskModel;
 import io.github.aw1y2z.sesame.model.task.videoRewards.VideoRewards;
 import io.github.aw1y2z.sesame.model.task.dayDaySave.DayDaySave;
 import io.github.aw1y2z.sesame.model.task.dailyCash.DailyCash;
-import io.github.aw1y2z.sesame.model.task.luckCard.LuckCardStatus;
 import io.github.aw1y2z.sesame.model.task.promoprodRewards.PromoprodRewards;
 import io.github.aw1y2z.sesame.model.task.goldenbeans.goldenbeans;
 import io.github.aw1y2z.sesame.model.task.protectEcology.ProtectEcology;
 import io.github.aw1y2z.sesame.model.task.plantingFlowers.PlantingFlowers;
-import io.github.aw1y2z.sesame.model.task.youthPrivilege.YouthPrivilege;
+import io.github.aw1y2z.sesame.model.task.sesameTree.SesameTree;
 import io.github.aw1y2z.sesame.model.task.other.OtherTask;
 import lombok.Getter;
 
@@ -56,7 +53,6 @@ public class ModelOrder {
         clazzList.add(ProtectEcology.class);
         clazzList.add(AncientTree.class);
         clazzList.add(AntAnimalGuess.class);
-        clazzList.add(AntBookRead.class);
         clazzList.add(AntDodo.class);
         clazzList.add(AntOcean.class);
         clazzList.add(AntSports.class);
@@ -66,17 +62,16 @@ public class ModelOrder {
         clazzList.add(ConsumeGold.class);
         clazzList.add(GreenFinance.class);
         clazzList.add(LocalTheme.class);
-        clazzList.add(ManualTaskModel.class);
         clazzList.add(VideoRewards.class);
         clazzList.add(DayDaySave.class);
         clazzList.add(DailyCash.class);
-        clazzList.add(LuckCardStatus.class);
         clazzList.add(PromoprodRewards.class);
         clazzList.add(goldenbeans.class);
-        clazzList.add(AnswerAI.class);
         clazzList.add(PlantingFlowers.class);
-        clazzList.add(YouthPrivilege.class);
+        clazzList.add(SesameTree.class);
         clazzList.add(OtherTask.class);
+        // 手动任务固定放在其他分组最下方（默认关闭时折叠，仅保留模块开关）
+        clazzList.add(ManualTaskModel.class);
 
         ExtensionsHandle.handleAlphaRequest("ModelOrder", "addExtensionsClass", clazzList);
     }

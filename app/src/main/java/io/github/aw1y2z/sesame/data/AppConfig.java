@@ -64,6 +64,53 @@ public class AppConfig {
     /** 全局保持唤醒：原按账号配置，1.5.35 起迁到扩展功能，模块级生效 */
     private Boolean stayAwake = true;
 
+    // 全局 AI 配置：扩展功能 → AI 对话右上角设置，所有账号的答题/对话统一使用，不再按账号保存
+    private Boolean aiEnabled = true;
+    private String aiUrl = "";
+    private String aiModel = "";
+    private String aiKey = "";
+    private Integer aiMaxTokens = 1024;
+
+    public Boolean getAiEnabled() {
+        return aiEnabled == null || aiEnabled;
+    }
+
+    public void setAiEnabled(Boolean value) {
+        aiEnabled = value;
+    }
+
+    public String getAiUrl() {
+        return aiUrl == null ? "" : aiUrl;
+    }
+
+    public void setAiUrl(String value) {
+        aiUrl = value == null ? "" : value;
+    }
+
+    public String getAiModel() {
+        return aiModel == null ? "" : aiModel;
+    }
+
+    public void setAiModel(String value) {
+        aiModel = value == null ? "" : value;
+    }
+
+    public String getAiKey() {
+        return aiKey == null ? "" : aiKey;
+    }
+
+    public void setAiKey(String value) {
+        aiKey = value == null ? "" : value;
+    }
+
+    public Integer getAiMaxTokens() {
+        return aiMaxTokens == null ? 1024 : aiMaxTokens;
+    }
+
+    public void setAiMaxTokens(Integer value) {
+        aiMaxTokens = value == null ? 1024 : value;
+    }
+
     public Boolean getStayAwake() {
         return stayAwake == null || stayAwake;
     }

@@ -21,7 +21,6 @@ public enum ModelGroup {
     , SPORTS("SPORTS", "运动", "svg/group/sports.svg")
     , MEMBER("MEMBER", "会员", "svg/group/member.svg")
     , GREEN_FINANCE("GREEN_FINANCE", "经营", "svg/group/other.svg")
-    , ANSWER_AI("ANSWER_AI", "AI答", "svg/group/other.svg")
     , OTHER("OTHER", "其他", "svg/group/other.svg")
 
     ;

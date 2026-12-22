@@ -23,12 +23,26 @@ public final class DayDaySave extends IsolatedRewardTask {
 
     @Override
     protected void execute(IsolatedRewardTask.Run run) throws Exception {
-        JSONObject jSONObjectOptJSONObject = run.query("com.alipay.ficcscenepromobff.needle.daydaysave.index", "[{\"bizScenario\":\"huangjinpiao\"}]").optJSONObject("result");
-        if (jSONObjectOptJSONObject == null || !(jSONObjectOptJSONObject.opt("hasSignIn") instanceof Boolean)) {
-            Log.record(getName() + "：缺少明确签到状态，停止本轮");
+        JSONObject resp = run.query("com.alipay.ficcscenepromobff.needle.daydaysave.index", "[{\"bizScenario\":\"huangjinpiao\"}]");
+        JSONObject result = resp.optJSONObject("result");
+        if (result == null) {
+            result = resp.optJSONObject("data");
+        }
+        if (result == null) {
+            result = resp;
+        }
+        Boolean signed = signState(result);
+        if (signed == null) {
+            if (result.optBoolean("degradePage", false)) {
+                String reason = result.optString("degradeReason", result.optString("resultDesc", result.optString("resultMsg", "")));
+                Log.record(getName() + "：页面已降级" + (reason.isEmpty() ? "" : "[" + reason + "]") + "，暂时无法签到");
+            } else {
+                Log.i(getName(), "index 响应=" + result);
+                Log.record(getName() + "：缺少明确签到状态，停止本轮");
+            }
             return;
         }
-        if (jSONObjectOptJSONObject.getBoolean("hasSignIn")) {
+        if (signed.booleanValue()) {
             Log.record(getName() + "：已经签到");
             return;
         }
@@ -36,13 +50,36 @@ public final class DayDaySave extends IsolatedRewardTask {
             Log.record(getName() + "：未签到，签到开关未开启");
             return;
         }
-        if (run.onceToday("signIn", "com.alipay.ficcscenepromobff.needle.daydaysave.signIn", "[null]", new IsolatedRewardTask.Allowed() {
+        if (run.onceToday("signIn", "com.alipay.ficcscenepromobff.needle.daydaysave.signIn", "[{\"bizScenario\":\"huangjinpiao\"}]", new IsolatedRewardTask.Allowed() {
             @Override
             public final boolean isAllowed() {
                 return DayDaySave.this.checkIn.getValue().booleanValue();
             }
         }) != null) {
-            Log.record(getName() + "：签到接口返回成功");
+            Log.record(getName() + "：签到成功");
         }
+    }
+
+    /** 兼容 result/根层级以及 boolean/"true"/1 多种签到状态写法；无法判断返回 null。 */
+    private static Boolean signState(JSONObject obj) {
+        for (String key : new String[]{"hasSignIn", "signed", "todaySigned", "hasSigned"}) {
+            Object value = obj.opt(key);
+            if (value instanceof Boolean) {
+                return (Boolean) value;
+            }
+            if (value instanceof String) {
+                String s = ((String) value).trim();
+                if ("true".equalsIgnoreCase(s) || "Y".equalsIgnoreCase(s) || "1".equals(s)) {
+                    return Boolean.TRUE;
+                }
+                if ("false".equalsIgnoreCase(s) || "N".equalsIgnoreCase(s) || "0".equals(s)) {
+                    return Boolean.FALSE;
+                }
+            }
+            if (value instanceof Number) {
+                return Boolean.valueOf(((Number) value).intValue() != 0);
+            }
+        }
+        return null;
     }
 }

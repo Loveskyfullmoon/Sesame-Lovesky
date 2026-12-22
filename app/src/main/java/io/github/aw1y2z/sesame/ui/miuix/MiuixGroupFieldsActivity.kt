@@ -199,10 +199,13 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
     // 只有「被其他字段依赖」的父字段变动才可能改变可见性。其余字段（如普通文本框）
     // 每次输入都重建整份扁平行，77 字段的组里就表现为「输入框打一个字就消失」。
     val dependencyCodes = remember(group) {
-        Model.getGroupModelConfig(group).values
+        val codes = Model.getGroupModelConfig(group).values
             .flatMap { it.fields.values }
             .mapNotNull { it.dependsOn?.takeIf { code -> code.isNotEmpty() } }
-            .toSet()
+            .toMutableSet()
+        // 模型总开关也参与折叠：关闭后其余设置项自动收起，避免每个模块铺开几十行
+        codes.add("enable")
+        codes.toSet()
     }
     // 字段对象由 ConfigV2 单例持有，引用稳定；仅当分组或依赖版本变化时才重建。
     val rows = remember(group, depVersion) {
@@ -308,6 +311,11 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
                 val list = ArrayList<Pair<String?, MutableList<GroupFieldsRow.Field>>>()
                 var title: String? = null
                 var fields = ArrayList<GroupFieldsRow.Field>()
+                // 非搜索状态：模块总开关关闭时只保留开关本身，其余字段折叠起来。
+                // 搜索时不过滤，保证全局搜索仍能直接定位到已关闭模块里的配置项。
+                val modelEnabled = Model.getModelConfigMap().mapValues { (_, mc) ->
+                    mc.getModelField("enable")?.value as? Boolean ?: true
+                }
                 rows.forEach { row ->
                     when (row) {
                         is GroupFieldsRow.Header -> {
@@ -316,7 +324,9 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
                             fields = ArrayList()
                         }
                         is GroupFieldsRow.Field -> {
-                            if (query.isBlank() || fieldMatchesSearch(query, row.field)) {
+                            val enabled = modelEnabled[row.modelCode] ?: true
+                            val folded = query.isBlank() && !enabled && row.field.code != "enable"
+                            if (!folded && (query.isBlank() || fieldMatchesSearch(query, row.field))) {
                                 fields.add(row)
                             }
                         }
@@ -443,7 +453,13 @@ private fun GroupFieldRow(
             }
             else -> {
                 // 只写内存，落盘统一在 saveAndFinish() / onBackPressed() 完成
-                val pageUrl = if (field.code == "enable") alipayPageForModel(row.modelCode) else null
+                // 分组右上角已有总入口时，模块开关不再重复显示「进入」胶囊
+                val group = ModelGroup.entries.find { it.name == groupCode }
+                val pageUrl = if (field.code == "enable" && alipayPageForGroup(group) == null) {
+                    alipayPageForModel(row.modelCode)
+                } else {
+                    null
+                }
                 if (pageUrl == null) {
                     FieldItem(field = field, onFieldChanged = onDependencyChanged)
                 } else {

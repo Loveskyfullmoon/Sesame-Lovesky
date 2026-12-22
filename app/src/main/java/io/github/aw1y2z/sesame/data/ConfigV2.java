@@ -334,6 +334,7 @@ public class ConfigV2 {
             }
             if (configV2File.exists()) {
                 String json = FileUtil.readFromFile(configV2File);
+                migrateLegacyAiConfig(json);
                 JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
                 String formatted = INSTANCE.toSaveStr();
                 if (formatted != null && !formatted.equals(json)) {
@@ -356,6 +357,7 @@ public class ConfigV2 {
                 File defaultConfigV2File = FileUtil.getDefaultConfigV2File();
                 if (defaultConfigV2File.exists()) {
                     String json = FileUtil.readFromFile(defaultConfigV2File);
+                    migrateLegacyAiConfig(json);
                     JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
                     Log.i(TAG, "复制新配置: " + userName);
                     FileUtil.write2File(json, configV2File);
@@ -388,6 +390,72 @@ public class ConfigV2 {
         lastSyncedText = configV2File != null && configV2File.exists() ? FileUtil.readFromFile(configV2File) : null;
         Log.i(TAG, "加载配置结束");
         return INSTANCE;
+    }
+
+    /**
+     * AI答 已合并到扩展功能 → AI 对话（全局参数），旧账号配置里的 AnswerAI 字段一次性迁移到 AppConfig。
+     * 仅在全局 AI 配置尚未填写时迁移，避免覆盖用户已经在扩展功能里设置好的参数。
+     */
+    private static void migrateLegacyAiConfig(String json) {
+        try {
+            if (json == null || !json.contains("AnswerAI")) {
+                return;
+            }
+            AppConfig config = AppConfig.INSTANCE;
+            if (!StringUtil.isEmpty(config.getAiUrl()) && !StringUtil.isEmpty(config.getAiModel())
+                    && !StringUtil.isEmpty(config.getAiKey())) {
+                return;
+            }
+            org.json.JSONObject root = new org.json.JSONObject(json);
+            org.json.JSONObject map = root.optJSONObject("modelFieldsMap");
+            org.json.JSONObject legacy = map == null ? null : map.optJSONObject("AnswerAI");
+            if (legacy == null) {
+                return;
+            }
+            String url = legacyValue(legacy, "customAIUrl");
+            String model = legacyValue(legacy, "customAIModel");
+            String key = legacyValue(legacy, "customAIKey");
+            String maxTokens = legacyValue(legacy, "customAIMaxTokens");
+            String enable = legacyValue(legacy, "enable");
+            if (StringUtil.isEmpty(url) && StringUtil.isEmpty(model) && StringUtil.isEmpty(key)) {
+                return;
+            }
+            if (!StringUtil.isEmpty(url)) {
+                config.setAiUrl(url);
+            }
+            if (!StringUtil.isEmpty(model)) {
+                config.setAiModel(model);
+            }
+            if (!StringUtil.isEmpty(key)) {
+                config.setAiKey(key);
+            }
+            try {
+                if (!StringUtil.isEmpty(maxTokens)) {
+                    config.setAiMaxTokens(Integer.parseInt(maxTokens.trim()));
+                }
+            } catch (Throwable ignored) {
+            }
+            if (!StringUtil.isEmpty(enable)) {
+                config.setAiEnabled(Boolean.parseBoolean(enable.trim()));
+            }
+            AppConfig.save();
+            Log.i(TAG, "已把旧账号的 AI答 配置迁移到全局 AI 参数");
+        } catch (Throwable t) {
+            Log.i(TAG, "迁移旧 AI答 配置失败: " + t.getMessage());
+        }
+    }
+
+    /** 读取 ModelField 序列化值：兼容 {"value": x} 与直接原始值两种结构 */
+    private static String legacyValue(org.json.JSONObject legacy, String code) {
+        Object raw = legacy.opt(code);
+        if (raw == null) {
+            return "";
+        }
+        if (raw instanceof org.json.JSONObject) {
+            Object value = ((org.json.JSONObject) raw).opt("value");
+            return value == null ? "" : String.valueOf(value);
+        }
+        return String.valueOf(raw);
     }
 
     public static synchronized void unload() {

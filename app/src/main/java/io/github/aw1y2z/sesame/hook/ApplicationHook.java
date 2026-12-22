@@ -70,6 +70,7 @@ import io.github.aw1y2z.sesame.util.FileUtil;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.NotificationUtil;
 import io.github.aw1y2z.sesame.util.PermissionUtil;
+import io.github.aw1y2z.sesame.util.RunGeneration;
 import io.github.aw1y2z.sesame.util.Statistics;
 import io.github.aw1y2z.sesame.util.Status;
 import io.github.aw1y2z.sesame.util.StringUtil;
@@ -135,6 +136,10 @@ public class ApplicationHook extends XposedModule {
     private static Handler mainHandler;
 
     private static BaseTask mainTask;
+
+    /** 上一次主任务真正开始执行的时间与账号：跨重载保留，用于防 2 秒内重复执行；换号/重载后必须允许立即执行。 */
+    private static volatile long mainTaskLastExecTime = 0L;
+    private static volatile String mainTaskLastUid = null;
 
     private static RpcBridge rpcBridge;
 
@@ -405,7 +410,8 @@ public class ApplicationHook extends XposedModule {
      * 单条截断 1600 字符，不会像全量 dump 那样把支付宝拖死。
      */
     private static void sampleMtopResponse(Object resp) {
-        if (resp == null) {
+        // 热路径：只在抓包记录打开时做响应字符串扫描，平时直接返回
+        if (resp == null || !Boolean.TRUE.equals(AppConfig.INSTANCE.getEnableDebugLog())) {
             return;
         }
         Object body = null;
@@ -571,19 +577,21 @@ public class ApplicationHook extends XposedModule {
                         // Vector 引擎下足以把支付宝启动拖死（表现为黑屏 + 进程被 SIGKILL）。
                         ensureMtopBuilderLocated(classLoader);
                         installMtopCaptureHooks(classLoader);
-                        // 宿主 MTOP 服务观察点(只记录 alisports 明文报文, 供体育游乐记排障)。
-                        // 延后 + 带重试: MtopService 是抽象接口, 要等真实实现类注册后才能挂。
+                        // 宿主 MTOP / HTTP 埋点观察点只用于抓包排障：默认关闭（抓包记录未开时不挂，
+                        // 避免启动期反射 MTOP 服务与全局 URL.openConnection hook 拖慢宿主）。
                         new Handler(Looper.getMainLooper()).postDelayed(() -> {
                             try {
-                                MtopTraceHook.schedule(classLoader, new Handler(Looper.getMainLooper()));
+                                if (Boolean.TRUE.equals(AppConfig.INSTANCE.getEnableDebugLog())) {
+                                    MtopTraceHook.schedule(classLoader, new Handler(Looper.getMainLooper()));
+                                }
                             } catch (Throwable ignored) {
                             }
                         }, 1000L);
-                        // 页面埋点(dis-point/spm/aplus)的 HTTP 上报探针: 只观察不改行为。
-                        // 体育游乐记浏览类任务能否静默完成, 取决于这条通道有没有可复用的明文参数。
                         new Handler(Looper.getMainLooper()).postDelayed(() -> {
                             try {
-                                HttpTraceHook.schedule(classLoader, new Handler(Looper.getMainLooper()));
+                                if (Boolean.TRUE.equals(AppConfig.INSTANCE.getEnableDebugLog())) {
+                                    HttpTraceHook.schedule(classLoader, new Handler(Looper.getMainLooper()));
+                                }
                             } catch (Throwable ignored) {
                             }
                         }, 2000L);
@@ -647,53 +655,21 @@ public class ApplicationHook extends XposedModule {
             } catch (Throwable t) {
                 Log.err(TAG, "hook invisible h5 err:", t);
             }
-            // 体育游乐记取证: 真容器打开页面后 dump window 全局变量 + AlipayJSBridge 完整结构。
-            // 取证完成后(拿到一份快照)即可删除下面这行, 勿留在正式版。
+            // 登录/启动入口 Activity 的 onResume 统一处理：重载、切号、以及离线后重新登录恢复。
+            // 当前支付宝实际回到前台的是 com.eg.android.AlipayGphone.AlipayLogin（不一定自己声明 onResume），
+            // 只 hook quinox.LauncherActivity 会漏掉它，导致 reLogin 后 offline 永远清不掉；
+            // 改为在 Activity.onResume 上按类名过滤，兼容不同支付宝版本的入口 Activity。
             try {
-                io.github.aw1y2z.sesame.model.task.sesameSports.SesameSportsProbe.install(classLoader);
-            } catch (Throwable t) {
-                Log.err(TAG, "hook sports probe err:", t);
-            }
-            try {
-                XHelpers.findAndHookMethod("com.alipay.mobile.quinox.LauncherActivity", classLoader, "onResume", new XC_MethodHook() {
+                XHelpers.findAndHookMethod(Activity.class, "onResume", new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        // Activity onResume 不再写运行日志，避免刷屏
-                        String targetUid = getUserId();
-                        if (targetUid == null) {
-                            Log.record("用户未登录");
-                            Toast.show("用户未登录");
+                        Object activity = param.thisObject;
+                        if (!(activity instanceof Activity)) {
                             return;
                         }
-                        if (!init) {
-                            // 重载在后台线程执行，加载成功后会自行置 init=true；此处无需依赖返回值
-                            initHandler(true);
-                            return;
-                        }
-                        String currentUid = UserIdMap.getCurrentUid();
-                        if (!targetUid.equals(currentUid)) {
-                            if (currentUid != null) {
-                                Handler handler = ApplicationHook.getMainHandler();
-                                if (handler == null) {
-                                    // Service onCreate hook 尚未跑完（此时 service/context 也未就绪），
-                                    // 丢给下一次 onResume 或加载完成后的流程，不在这里 NPE
-                                    Log.record("跳过用户切换处理：mainHandler 尚未就绪");
-                                    return;
-                                }
-                                handler.postDelayed(() -> {
-                                    Log.record("用户已切换");
-                                    Toast.show("用户已切换");
-                                    initHandler(true);
-                                }, 1000);
-                                return;
-                            }
-                            UserIdMap.initUser(targetUid);
-                        }
-                        if (offline) {
-                            offline = false;
-                            execHandler();
-                            ((Activity) param.thisObject).finish();
-                            Log.i(TAG, "Activity reLogin");
+                        String name = activity.getClass().getName();
+                        if (ClassUtil.CURRENT_USING_ACTIVITY.equals(name) || name.endsWith(".LauncherActivity")) {
+                            handleLoginActivityResume((Activity) activity);
                         }
                     }
                 });
@@ -748,7 +724,9 @@ public class ApplicationHook extends XposedModule {
                                     Log.record("应用版本：" + alipayVersion.getVersionString());
                                     Log.record("模块版本：" + modelVersion);
                                     Log.record("开始执行");
-                                    if (lastExecTime + 2000 > System.currentTimeMillis()) {
+                                    String execUid = UserIdMap.getCurrentUid();
+                                    boolean sameExecUid = execUid != null && execUid.equals(mainTaskLastUid);
+                                    if (sameExecUid && mainTaskLastExecTime + 2000 > System.currentTimeMillis()) {
                                         Log.record("执行间隔较短，跳过执行");
                                         execDelayedHandler(checkInterval);
                                         return;
@@ -767,29 +745,58 @@ public class ApplicationHook extends XposedModule {
                                         reLogin();
                                         return;
                                     }
+                                    if (RunGeneration.isStale()) {
+                                        return;
+                                    }
                                     // 本轮 check 的起点单独留一份：waitTime 只依赖它，不再依赖会被后续重写的 lastExecTime
                                     long checkStartTimestamp = System.currentTimeMillis();
-                                    lastExecTime = checkStartTimestamp;
+                                    mainTaskLastExecTime = checkStartTimestamp;
+                                    mainTaskLastUid = currentUid;
                                     try {
                                         FutureTask<Boolean> checkTask = new FutureTask<>(AntMemberRpcCall::check);
                                         Thread checkThread = new Thread(checkTask);
                                         checkThread.start();
                                         if (!checkTask.get(CHECK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                                            if (RunGeneration.isStale()) {
+                                                return;
+                                            }
                                             long waitTime = CHECK_TIMEOUT_MS - (System.currentTimeMillis() - checkStartTimestamp);
                                             if (waitTime > 0) {
-                                                Thread.sleep(waitTime);
+                                                try {
+                                                    Thread.sleep(waitTime);
+                                                } catch (InterruptedException interrupted) {
+                                                    Thread.currentThread().interrupt();
+                                                    return;
+                                                }
+                                            }
+                                            if (RunGeneration.isStale()) {
+                                                return;
                                             }
                                             Log.record("执行失败：检查超时");
                                             reLogin();
                                             return;
                                         }
                                         reLoginCount.set(0);
-                                    } catch (InterruptedException | ExecutionException |
-                                             TimeoutException e) {
+                                    } catch (InterruptedException e) {
+                                        // 重载/停止会中断本轮主任务线程：属于正常收尾，不能当验证失败去重登录，
+                                        // 否则会把 offline 置 true 并反复拉起登录页，直到下一次重载前都无法恢复任务。
+                                        if (RunGeneration.isStale()) {
+                                            return;
+                                        }
                                         Log.record("执行失败：检查中断");
                                         reLogin();
                                         return;
+                                    } catch (TimeoutException e) {
+                                        if (RunGeneration.isStale()) {
+                                            return;
+                                        }
+                                        Log.record("执行失败：检查超时");
+                                        reLogin();
+                                        return;
                                     } catch (Exception e) {
+                                        if (RunGeneration.isStale()) {
+                                            return;
+                                        }
                                         Log.record("执行失败：检查异常");
                                         reLogin();
                                         Log.printStackTrace(TAG, e);
@@ -797,7 +804,12 @@ public class ApplicationHook extends XposedModule {
                                     }
                                     TaskCommon.update();
                                     ModelTask.startAllTask(false);
+                                    if (RunGeneration.isStale()) {
+                                        return;
+                                    }
                                     lastExecTime = System.currentTimeMillis();
+                                    mainTaskLastExecTime = lastExecTime;
+                                    mainTaskLastUid = UserIdMap.getCurrentUid();
 
                                     try {
                                         List<String> execAtTimeList = BaseModel.getExecAtTimeList().getValue();
@@ -824,8 +836,9 @@ public class ApplicationHook extends XposedModule {
                                     Log.record("执行异常:");
                                     Log.printStackTrace(e);
                                 } finally {
-                                    // 单链之下"本轮没人排期"就等于永久停摆：兜住 !init、各处 return 与未捕获异常
-                                    if (!tickScheduled) {
+                                    // 单链之下"本轮没人排期"就等于永久停摆：兜住 !init、各处 return 与未捕获异常。
+                                    // 已作废的代际（重载/切号停用）不再补排期，否则旧代会覆盖新代的排期。
+                                    if (!RunGeneration.isStale() && !tickScheduled) {
                                         execDelayedHandler(checkInterval > 0 ? checkInterval : FALLBACK_INTERVAL);
                                     }
                                 }
@@ -946,6 +959,65 @@ public class ApplicationHook extends XposedModule {
             } catch (Throwable t) {
                 Log.debug("小程序抓包进程[" + processName + "]hook attach 失败: " + t.getMessage());
             }
+        }
+    }
+
+    /**
+     * 登录/启动入口 Activity 回到前台时的统一处理：
+     * 首次启动补初始化；检测到账号变更则重载；离线（reLogin 拉起登录页）恢复后清掉 offline 并立即继续执行。
+     */
+    private void handleLoginActivityResume(Activity activity) {
+        // 自动切号正在切号/重载期间，登录页 Resuming 属于切号流程的一部分：
+        // 此时关系映射还没同步完，若按「目标账号 != 当前账号」再触发一次 init，会与同步重载并发叠加，
+        // 导致新账号刚启动就被第二次重载打断、第一轮被「执行间隔较短」跳过。
+        if (AccountSwitchController.isSwitching()) {
+            return;
+        }
+        String targetUid = getUserId();
+        if (targetUid == null) {
+            Log.record("用户未登录");
+            Toast.show("用户未登录");
+            return;
+        }
+        if (!init) {
+            // 重载在后台线程执行，加载成功后会自行置 init=true；此处无需依赖返回值
+            initHandler(true);
+            return;
+        }
+        String currentUid = UserIdMap.getCurrentUid();
+        if (!targetUid.equals(currentUid)) {
+            if (currentUid != null) {
+                Handler handler = ApplicationHook.getMainHandler();
+                if (handler == null) {
+                    // Service onCreate hook 尚未跑完（此时 service/context 也未就绪），
+                    // 丢给下一次 onResume 或加载完成后的流程，不在这里 NPE
+                    Log.record("跳过用户切换处理：mainHandler 尚未就绪");
+                    return;
+                }
+                handler.postDelayed(() -> {
+                    if (AccountSwitchController.isSwitching()) {
+                        return;
+                    }
+                    String latest = getUserId();
+                    String latestCurrent = UserIdMap.getCurrentUid();
+                    if (latest == null || latestCurrent == null || latest.equals(latestCurrent)) {
+                        return;
+                    }
+                    Log.record("用户已切换");
+                    Toast.show("用户已切换");
+                    initHandler(true);
+                }, 1000);
+                return;
+            }
+            UserIdMap.initUser(targetUid);
+        }
+        if (offline) {
+            offline = false;
+            execHandler();
+            if (activity != null) {
+                activity.finish();
+            }
+            Log.i(TAG, "Activity reLogin");
         }
     }
 
@@ -1193,8 +1265,10 @@ public class ApplicationHook extends XposedModule {
                     @Override
                     public boolean initialize(String uid, boolean startMain) {
                         try {
-                            restartByBroadcast();
-                            return true;
+                            // 切号线程本身就在后台：直接同步完成重载并返回真实结果。
+                            // 原先发广播后立刻返回 true，重载尚未完成时 currentUid/配置还是旧账号，
+                            // 不切号时间段会每秒重复判定「还不是保持账号」并反复发起重载，叠成并发初始化。
+                            return Boolean.TRUE.equals(initHandler(true, startMain));
                         } catch (Throwable t) {
                             return false;
                         }
@@ -1356,6 +1430,9 @@ public class ApplicationHook extends XposedModule {
             if (force) {
                 if (service != null) {
                     stopHandler();
+                    // 停稳旧一代后再清防抖记录：旧线程已作废，不会再回写到新周期的执行时间
+                    mainTaskLastExecTime = 0L;
+                    mainTaskLastUid = null;
                     BaseModel.destroyData(true);
                     Status.unload();
                     NotificationUtil.stop();
@@ -1403,8 +1480,30 @@ public class ApplicationHook extends XposedModule {
             if (Boolean.TRUE.equals(mainTask.startTask(false)) || tickScheduled) {
                 return;
             }
-            // 没跑起来（check 不通过等）又无人排期：兜底续排，否则链断
-            execDelayedHandler(Math.max(BaseModel.getCheckInterval().getValue(), FALLBACK_INTERVAL));
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                // 主线程不能阻塞等待：短延迟后再试一次
+                execDelayedHandler(3000L);
+                return;
+            }
+            // 重载/切号刚停掉上一代时，旧线程可能还在收尾归还执行槽：
+            // 稍等片刻再接管，避免新周期第一轮直接落到兜底间隔。
+            for (int i = 0; i < 5 && !tickScheduled; i++) {
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                if (Boolean.TRUE.equals(mainTask.startTask(false))) {
+                    return;
+                }
+            }
+            if (tickScheduled) {
+                return;
+            }
+            // 没跑起来（check 不通过等）又无人排期：按短兜底间隔续排，
+            // 不套用整轮查询间隔，避免用户把间隔配得很长时一次抢槽失败就停摆很久
+            execDelayedHandler(FALLBACK_INTERVAL);
         } catch (Throwable t) {
             Log.printStackTrace(t);
         }

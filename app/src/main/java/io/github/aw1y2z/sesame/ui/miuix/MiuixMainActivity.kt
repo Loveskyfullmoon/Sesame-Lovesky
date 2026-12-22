@@ -1273,63 +1273,127 @@ private fun restartAlipay(context: Context) {
     val launch = resolveAlipayLaunchIntent(app)
     val component = launch?.component?.flattenToString()
         ?: "$ALIPAY_PACKAGE/com.eg.android.AlipayGphone.AlipayLogin"
-    // 诊断：记录当前 root 是否可用，便于判断是「没 root」还是「命令失败」
-    val hasRoot = isRootAvailable()
-    if (!hasRoot) {
-        Log.i("重启支付宝", "未获得 root（KernelSU 授权列表未包含本 App），将尝试普通 shell 兜底")
-    }
-    if (forceStopAndStart(component)) {
-        ToastUtil.show(context, if (hasRoot) "正在强制重启支付宝…" else "已尝试重启支付宝（未 root）")
-    } else {
-        ToastUtil.show(context, "强制重启失败，请手动打开支付宝")
-    }
+    ToastUtil.show(context, "正在重启支付宝…")
+    // 探测 root / 执行命令可能等待授权或耗时，放到子线程，避免卡住 UI 或看起来「点了没反应」
+    Thread({
+        val hasRoot = isRootAvailable()
+        val ok = if (hasRoot && forceStopAndStart(component)) {
+            Log.i("重启支付宝", "已通过 root 强制重启支付宝")
+            true
+        } else {
+            Log.i("重启支付宝", "未获得可用 root，改用模块重载 + 拉起支付宝")
+            restartWithoutRoot(app)
+        }
+        Handler(Looper.getMainLooper()).post {
+            ToastUtil.show(
+                context,
+                when {
+                    !ok -> "重启失败，请手动打开支付宝"
+                    hasRoot -> "正在强制重启支付宝…"
+                    else -> "已通过模块重载重启支付宝（未 root）"
+                }
+            )
+        }
+    }, "Sesame-RestartAlipay").start()
 }
 
 /**
  * 通过 root 强制结束支付宝并在 1.5 秒后重新拉起。
  *
- * 命令整条在 root shell 里执行：root shell 不属于支付宝 UID，force-stop 支付宝时不会被杀，
- * 因此模块与 UI 内嵌在支付宝进程里运行时，也能完成「杀掉后台后重新拉起」。
+ * 只尝试真正的 root shell；不再用 `sh -c` 兜底（普通 App UID 执行 am force-stop 会静默失败，
+ * 之前却返回 true，导致未 root 设备上提示成功但实际什么都不发生）。
+ * 命令整条在 root shell 里执行：root shell 不属于支付宝 UID，force-stop 支付宝时不会被杀。
  */
 private fun forceStopAndStart(component: String): Boolean {
     val cmd = "am force-stop $ALIPAY_PACKAGE >/dev/null 2>&1; " +
             "sleep 1.5; " +
             "am start -n $component >/dev/null 2>&1"
-    val candidates = listOf(
-        arrayOf("/system/bin/su", "-c", cmd),
-        arrayOf("su", "-c", cmd),
-        arrayOf("sh", "-c", cmd)
-    )
-    for (c in candidates) {
+    for (bin in rootShellCandidates()) {
         try {
-            val p = Runtime.getRuntime().exec(c)
-            // fire-and-forget：不 waitFor。父进程可能被 force-stop 一并杀掉，
-            // 阻塞等待只会让命令在进程死后被打断。命令交给 root shell 独立跑完。
+            val p = Runtime.getRuntime().exec(arrayOf(bin, "-c", cmd))
             try {
                 p.outputStream.close()
             } catch (_: Throwable) {
             }
-            Log.i("重启支付宝", "已下发 ${c[0]} -c force-stop+start（$component）")
-            return true
+            val finished = p.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                try {
+                    p.destroy()
+                } catch (_: Throwable) {
+                }
+                Log.i("重启支付宝", "$bin 执行超时，继续尝试下一种方式")
+                continue
+            }
+            val code = p.exitValue()
+            Log.i("重启支付宝", "$bin 执行结束 exit=$code")
+            if (code == 0) {
+                return true
+            }
         } catch (t: Throwable) {
-            Log.i("重启支付宝", "${c[0]} 执行失败：${t.message}")
+            Log.i("重启支付宝", "$bin 执行失败：${t.message}")
         }
     }
     return false
 }
 
-/** 同步探测 root 是否可用（带 2 秒超时），用于诊断和提示。 */
-private fun isRootAvailable(): Boolean {
-    return try {
-        val p = Runtime.getRuntime().exec(arrayOf("/system/bin/su", "-c", "id"))
-        val ok = p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
-        val text = if (ok) p.inputStream.bufferedReader().use { it.readText() } else ""
-        Log.i("重启支付宝", "root 探测 ok=$ok out=$text")
-        ok && p.exitValue() == 0 && text.contains("uid=0")
+/**
+ * 未 root 兜底：发 restart 广播让注入进程整体重载，再把支付宝拉到前台。
+ * 这样按钮在小米 10 等未授权 root 的设备上也会真正执行，而不是静默失败。
+ */
+private fun restartWithoutRoot(app: Context): Boolean {
+    try {
+        app.sendBroadcast(
+            Intent("com.eg.android.AlipayGphone.lovesky.restart").setPackage(ALIPAY_PACKAGE)
+        )
     } catch (t: Throwable) {
-        Log.i("重启支付宝", "root 探测异常 ${t.message}")
+        Log.i("重启支付宝", "发送模块重载广播失败：${t.message}")
+    }
+    try {
+        Thread.sleep(600)
+    } catch (_: InterruptedException) {
+    }
+    return try {
+        val launch = resolveAlipayLaunchIntent(app) ?: return false
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        app.startActivity(launch)
+        Log.i("重启支付宝", "已发送模块重载广播并拉起支付宝")
+        true
+    } catch (t: Throwable) {
+        Log.i("重启支付宝", "拉起支付宝失败：${t.message}")
         false
     }
+}
+
+private fun rootShellCandidates(): List<String> =
+    listOf("/system/bin/su", "su", "/debug_ramdisk/su", "/sbin/su", "/data/adb/ksu/bin/su")
+
+/** 同步探测 root 是否可用（带 3 秒超时），逐个尝试常见 su 路径。 */
+private fun isRootAvailable(): Boolean {
+    for (bin in rootShellCandidates()) {
+        try {
+            val p = Runtime.getRuntime().exec(arrayOf(bin, "-c", "id"))
+            try {
+                p.outputStream.close()
+            } catch (_: Throwable) {
+            }
+            if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                try {
+                    p.destroy()
+                } catch (_: Throwable) {
+                }
+                continue
+            }
+            val text = p.inputStream.bufferedReader().use { it.readText() }
+            val err = p.errorStream.bufferedReader().use { it.readText() }
+            Log.i("重启支付宝", "root 探测 $bin exit=${p.exitValue()} out=${text.trim()} err=${err.trim()}")
+            if (p.exitValue() == 0 && text.contains("uid=0")) {
+                return true
+            }
+        } catch (t: Throwable) {
+            Log.i("重启支付宝", "root 探测异常 $bin: ${t.message}")
+        }
+    }
+    return false
 }
 
 /** 取启动入口：launcher intent → MAIN/LAUNCHER 查询 → 直接指定登录 Activity。 */

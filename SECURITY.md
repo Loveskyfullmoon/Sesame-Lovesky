@@ -42,8 +42,8 @@ git diff --cached --name-only
 
 ## 四、构建产物
 
-- `dist/Sesame-Lovesky-1.6.5-<abi>.apk` 为签名包，只上传到 GitHub Release，不提交源码仓库；
-- Release 资产只包含三个 ABI APK 与 `Sesame-Lovesky-1.6.5-SHA256.txt` 共四个文件，不上传源码压缩包、patch、日志或任何私密配置；
+- `dist/Sesame-Lovesky-1.6.6-<abi>.apk` 为签名包，只上传到 GitHub Release，不提交源码仓库；
+- Release 资产只包含三个 ABI APK 与 `Sesame-Lovesky-1.6.6-SHA256.txt` 共四个文件，不上传源码压缩包、patch、日志或任何私密配置；
 - 本机仓库外归档目录保存 APK、SHA256、文档、源码 zip、patch 与发布说明，不进入公开仓库；公开文档不列出本机路径。
 - 发布前核对 `SHA256.txt` 与 GitHub Release 资产一致。
 
@@ -63,10 +63,10 @@ git diff --cached --name-only
 
 ## 七、发布检查清单
 
-- [x] 版本号、versionCode、更新说明一致（1.6.5 / 2026122201）；
+- [x] 版本号、versionCode、更新说明一致（1.6.6 / 2026122214）；
 - [x] 三个 ABI 包均已签名并通过 `apksigner verify`；
 - [x] `SHA256.txt` 已生成并与产物一致；
 - [x] `git status` 无签名、口令、账号、设备标识、本机路径；
-- [x] 文档不含真实昵称、手机号、邮箱、Cookie、Token（见 `docs/1.6.3-脱敏说明.md` 的脱敏规则，1.6.5 沿用）；
+- [x] 文档不含真实昵称、手机号、邮箱、Cookie、Token（见 `docs/1.6.3-脱敏说明.md` 的脱敏规则，1.6.6 沿用）；
 - [x] `reference/`、`history/`、`tools/`、`dist/`、`releases/` 未被提交；
 - [x] Release 说明包含兼容性、已知问题与免责声明链接。

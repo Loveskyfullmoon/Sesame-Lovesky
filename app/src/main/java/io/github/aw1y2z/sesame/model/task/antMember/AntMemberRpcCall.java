@@ -1005,7 +1005,15 @@ public class AntMemberRpcCall {
      * @return RPC响应
      */
     public static String cleanSesameTreeByClick() {
-        String extInfo = "{\"clickNum\":\"1\",\"treeCode\":\"ZHIMA_TREE\"}";
+        return cleanSesameTreeByClick("ZHIMA_TREE");
+    }
+
+    /**
+     * 净化芝麻树，指定树编码
+     */
+    public static String cleanSesameTreeByClick(String treeCode) {
+        String code = StringUtil.isEmpty(treeCode) ? "ZHIMA_TREE" : StringUtil.escapeJson(treeCode);
+        String extInfo = "{\"clickNum\":\"1\",\"treeCode\":\"" + code + "\"}";
         return sesameTreeTrigger("ZHIMA_TREE_CLEAN_AND_PUSH", extInfo);
     }
 
@@ -1018,7 +1026,7 @@ public class AntMemberRpcCall {
         String chInfo = "ch_zmzltf__chsub_xinyongsyyingxiaowei";
         String extInfo = String.format(
                 "{\"chInfo\":\"%s\",\"stageCode\":\"send\",\"taskId\":\"%s\"}",
-                chInfo, taskId);
+                chInfo, StringUtil.escapeJson(taskId));
         return sesameTreeTrigger("RENT_GREEN_TASK_FINISH", extInfo);
     }
 
@@ -1031,7 +1039,7 @@ public class AntMemberRpcCall {
         String chInfo = "ch_zmzltf__chsub_xinyongsyyingxiaowei";
         String extInfo = String.format(
                 "{\"chInfo\":\"%s\",\"stageCode\":\"receive\",\"taskId\":\"%s\"}",
-                chInfo, taskId);
+                chInfo, StringUtil.escapeJson(taskId));
         return sesameTreeTrigger("RENT_GREEN_TASK_FINISH", extInfo);
     }
 

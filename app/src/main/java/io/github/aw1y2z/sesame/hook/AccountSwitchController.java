@@ -17,6 +17,7 @@ import io.github.aw1y2z.sesame.data.task.ModelTask;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.StringUtil;
 import io.github.aw1y2z.sesame.util.TimeUtil;
+import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 
 /**
  * 自动切换登录账号调度器。
@@ -138,6 +139,14 @@ public final class AccountSwitchController {
         return paused;
     }
 
+    /**
+     * 是否正在进行切号流程（含切号完成后的同步重载）。
+     * 切号过程中页面 Resume 触发的账号变化感知应让位给切号控制器，避免二次重载叠在一起。
+     */
+    public static boolean isSwitching() {
+        return switching || scheduledSwitchAt > 0;
+    }
+
     /** 当前账号开始运行：记录运行时长起点。 */
     public static void onAccountRunStarted(String uid) {
         runStartTime = System.currentTimeMillis();
@@ -230,9 +239,14 @@ public final class AccountSwitchController {
             // 不切号时间段：若当前不是最终保持账号，先切到最终保持账号并停住
             if (AccountSwitchConfig.isQuietNow()) {
                 String holdUid = config.getAccountSwitchFinalAccountUid();
-                if (StringUtil.isEmpty(holdUid)
-                        || holdUid.equals(currentHost.currentUid())
-                        || switching || System.currentTimeMillis() < nextAttemptAt) {
+                long nowMs = System.currentTimeMillis();
+                // 以支付宝侧实时账号兜底：切号后 UserIdMap 要等重载才更新，
+                // 只看缓存 uid 会在一秒一次的 tick 里反复误判「还没切到保持账号」并重复触发重载。
+                String liveUid = AlipayAccountSwitchBridge.currentUid();
+                boolean alreadyOnHold = !StringUtil.isEmpty(holdUid)
+                        && (holdUid.equals(currentHost.currentUid()) || holdUid.equals(liveUid));
+                if (StringUtil.isEmpty(holdUid) || alreadyOnHold
+                        || switching || nowMs < nextAttemptAt) {
                     return;
                 }
                 Log.record("自动切号🔄️ 进入不切号时间段，当前不是最终保持账号，切换到 "
@@ -524,6 +538,9 @@ public final class AccountSwitchController {
                 }
             }
 
+            // 切号请求已确认生效：立即更新当前账号缓存，避免上层（尤其不切号时间段判断）
+            // 在重载完成前仍读到旧 uid 而重复发起切号/重载
+            UserIdMap.setCurrentUserId(target.getUid());
             if (arrivingHold) {
                 // 到达最终保持账号：记录本次进入时间，先执行一次任务，跑完后再检查轮次等待是否已到
                 holdEnteredAt = System.currentTimeMillis();
@@ -643,6 +660,7 @@ public final class AccountSwitchController {
                 Log.record("自动切号🔄️ 等待账号切换超时");
                 return;
             }
+            UserIdMap.setCurrentUserId(targetUid);
             if (scheduledSwitchAt <= 0) {
                 paused = false;
             }
@@ -801,6 +819,7 @@ public final class AccountSwitchController {
                 Log.record("自动切号🔄️ 新的定时切号已接管，取消本次切换");
                 return;
             }
+            UserIdMap.setCurrentUserId(targetUid);
             holdEnteredAt = System.currentTimeMillis();
             paused = false;
             completed = currentHost.initialize(targetUid, true);

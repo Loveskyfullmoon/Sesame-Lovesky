@@ -2,23 +2,17 @@ package io.github.aw1y2z.sesame.model.normal.answerAI;
 
 import android.content.Context;
 import android.content.Intent;
-import android.os.Handler;
-import android.os.Looper;
 
+import io.github.aw1y2z.sesame.data.AppConfig;
 import io.github.aw1y2z.sesame.data.ConfigV2;
 import io.github.aw1y2z.sesame.data.Model;
 import io.github.aw1y2z.sesame.data.ModelField;
 import io.github.aw1y2z.sesame.data.ModelFields;
-import io.github.aw1y2z.sesame.data.ModelGroup;
 import io.github.aw1y2z.sesame.data.TokenConfig;
 import io.github.aw1y2z.sesame.data.ViewAppInfo;
 import io.github.aw1y2z.sesame.data.modelFieldExt.BooleanModelField;
-import io.github.aw1y2z.sesame.data.modelFieldExt.EmptyModelField;
-import io.github.aw1y2z.sesame.data.modelFieldExt.IntegerModelField;
-import io.github.aw1y2z.sesame.data.modelFieldExt.StringModelField;
 import io.github.aw1y2z.sesame.util.Log;
 import io.github.aw1y2z.sesame.util.StringUtil;
-import io.github.aw1y2z.sesame.util.ToastUtil;
 import io.github.aw1y2z.sesame.util.idMap.UserIdMap;
 
 import java.util.ArrayList;
@@ -30,17 +24,13 @@ import java.util.Objects;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-public class AnswerAI extends Model {
+/**
+ * AI 答题/对话工具：参数统一读取 {@link AppConfig} 的全局 AI 配置（扩展功能 → AI 对话右上角设置），
+ * 所有账号共用，不再作为按账号配置的模型出现在配置列表里。
+ */
+public final class AnswerAI {
 
     private static final String TAG = AnswerAI.class.getSimpleName();
-
-    /** 任务线程读取、boot 线程写入，用 volatile 保证可见性 */
-    private static volatile Boolean enable = false;
-
-    /** 连通性自检提示词 */
-    private static final String AI_TEST_PROMPT = "这是一次接口连通性测试。请只回复 OK。";
-    /** 自检结果回显到 Toast 的最大长度 */
-    private static final int AI_TEST_RESULT_MAX_LENGTH = 120;
 
     /** AI 指令解析提示词前缀：把功能清单连同当前开关状态一起交给模型，模型既能下指令、也能回答"XX开了吗" */
     private static final String AI_COMMAND_PROMPT_PREFIX =
@@ -63,87 +53,7 @@ public class AnswerAI extends Model {
     private static final int LOG_TITLE_MAX_LENGTH = 60;
     private static final int LOG_OPTIONS_MAX_LENGTH = 80;
 
-    @Override
-    public String getName() {
-        return "AI答";
-    }
-
-    @Override
-    public ModelGroup getGroup() {
-        return ModelGroup.OTHER;
-    }
-
-    /** 当前生效的自定义AI实现；未配置时为 null，表示不调用AI */
-    private static volatile CustomAI customAI;
-
-    private final StringModelField customAIUrl = new StringModelField("customAIUrl", "自定义AI | 接口地址(根地址,如/v1)", "");
-    private final StringModelField customAIModel = new StringModelField("customAIModel", "自定义AI | 模型名", "");
-    private final StringModelField customAIKey = new StringModelField("customAIKey", "自定义AI | 令牌", "");
-    private final IntegerModelField customAIMaxTokens = new IntegerModelField("customAIMaxTokens", "自定义AI | 输出Token上限(0=不发)", 1024, 0, 8192);
-    private final EmptyModelField customAITest = new EmptyModelField("customAITest", "自定义AI | 测试响应", this::testConnection);
-
-    @Override
-    public ModelFields getFields() {
-        ModelFields modelFields = new ModelFields();
-        modelFields.addField(customAIUrl);
-        modelFields.addField(customAIModel);
-        modelFields.addField(customAIKey);
-        modelFields.addField(customAIMaxTokens);
-        modelFields.addField(customAITest);
-        return modelFields;
-    }
-
-    @Override
-    public void boot(ClassLoader classLoader) {
-        enable = getEnableField().getValue();
-        customAI = new CustomAI(customAIUrl.getValue(), customAIModel.getValue(), customAIKey.getValue(), customAIMaxTokens.getValue());
-        if (!customAI.isConfigured()) {
-            customAI = null;
-            Log.record("AI🧠接口地址/模型名/令牌未填齐，答题不会调用AI，将直接使用题库或首个选项");
-        }
-    }
-
-    /**
-     * 「测试响应」按钮：用当前填写的配置发一次最简单的请求，结果用 Toast 强制回显，
-     * 让用户立刻确认地址/模型/令牌是否可用，不必去翻日志。
-     * <p>
-     * 网络请求放到子线程，避免在主线程阻塞或抛 NetworkOnMainThreadException。
-     */
-    private void testConnection() {
-        CustomAI tempAI = new CustomAI(customAIUrl.getValue(), customAIModel.getValue(), customAIKey.getValue(), customAIMaxTokens.getValue());
-        if (!tempAI.isConfigured()) {
-            showToast("请先填写接口地址、模型名与令牌");
-            return;
-        }
-        showToast("正在测试AI接口...");
-        new Thread(() -> {
-            String result = tempAI.getAnswerStr(AI_TEST_PROMPT);
-            if (result == null || result.trim().isEmpty()) {
-                showToast("AI接口测试失败：地址/模型/令牌有误或请求超时（详见日志）");
-                return;
-            }
-            showToast("AI接口测试成功：" + trimForLog(result, AI_TEST_RESULT_MAX_LENGTH));
-        }).start();
-    }
-
-    /**
-     * 配置页 Toast：用 android.widget.Toast + UI 进程自己的 applicationContext 实现。
-     * <p>
-     * 不能用模块侧的 {@code hook.Toast}：它内部要走 {@code ApplicationHook}（继承 libxposed 的
-     * XposedModule），而模块 App 自己的进程里没有 libxposed API，一调用就 NoClassDefFoundError 闪退。
-     * <p>
-     * 结果可能来自网络子线程，所以统一 post 回主线程再弹。
-     */
-    private static void showToast(String text) {
-        Context context = ViewAppInfo.getContext();
-        if (context == null) {
-            return;
-        }
-        Context appContext = context.getApplicationContext();
-        new Handler(Looper.getMainLooper()).post(() -> ToastUtil.show(appContext, text));
-    }
-
-    /** 日志/Toast 用：压缩空白并超长截断，避免整题与全部选项把日志撑大 */
+    /** 日志用：压缩空白并超长截断，避免整题与全部选项把日志撑大 */
     private static String trimForLog(String text, int maxLength) {
         if (text == null) {
             return "";
@@ -151,17 +61,10 @@ public class AnswerAI extends Model {
         return StringUtil.truncate(text.replaceAll("\\s+", " ").trim(), maxLength);
     }
 
-    /** 按当前配置构造 AI 客户端；未填齐配置时返回 null */
+    /** 按全局 AI 配置构造客户端；未填齐配置时返回 null */
     public static CustomAI buildCustomAI() {
-        AnswerAI model = Model.getModel(AnswerAI.class);
-        if (model == null) {
-            Model.initAllModel();
-            model = Model.getModel(AnswerAI.class);
-        }
-        if (model == null) {
-            return null;
-        }
-        CustomAI ai = new CustomAI(model.customAIUrl.getValue(), model.customAIModel.getValue(), model.customAIKey.getValue(), model.customAIMaxTokens.getValue());
+        AppConfig config = AppConfig.INSTANCE;
+        CustomAI ai = new CustomAI(config.getAiUrl(), config.getAiModel(), config.getAiKey(), config.getAiMaxTokens());
         return ai.isConfigured() ? ai : null;
     }
 
@@ -172,6 +75,10 @@ public class AnswerAI extends Model {
      */
     public static String ask(String question) {
         try {
+            if (!AppConfig.INSTANCE.getAiEnabled()) {
+                Log.record("AI🧠聊天未调用：AI 已在扩展功能中关闭");
+                return "";
+            }
             CustomAI ai = buildCustomAI();
             if (ai == null) {
                 Log.record("AI🧠聊天未调用：接口地址/模型名/令牌未填齐");
@@ -232,7 +139,7 @@ public class AnswerAI extends Model {
             q = q.replace("收取能量", "收集能量").replace("偷能量", "收集能量").replace("收能量", "收集能量")
                     .replace("收金球", "收取金球").replace("收球", "收取金球");
             for (Model model : Model.getModelList()) {
-                if (model == null || model instanceof AnswerAI || StringUtil.isEmpty(model.getName())) {
+                if (model == null || StringUtil.isEmpty(model.getName())) {
                     continue;
                 }
                 String modelName = model.getName();
@@ -339,11 +246,11 @@ public class AnswerAI extends Model {
             if (question == null || question.trim().isEmpty()) {
                 return null;
             }
-            // AI 兜底同样受"AI答"总开关约束：用户关掉 AI 后就不再走网络解析
-            if (!Boolean.TRUE.equals(enable)) {
+            // AI 兜底受全局 AI 开关约束：关掉 AI 后就不再走网络解析
+            if (!AppConfig.INSTANCE.getAiEnabled()) {
                 return null;
             }
-            CustomAI ai = customAI != null ? customAI : buildCustomAI();
+            CustomAI ai = buildCustomAI();
             if (ai == null) {
                 return null;
             }
@@ -397,7 +304,7 @@ public class AnswerAI extends Model {
             return;
         }
         for (Model model : Model.getModelList()) {
-            if (model == null || model instanceof AnswerAI || StringUtil.isEmpty(model.getName())) {
+            if (model == null || StringUtil.isEmpty(model.getName())) {
                 continue;
             }
             String name = model.getName();
@@ -441,7 +348,7 @@ public class AnswerAI extends Model {
     private static String buildCommandCatalog() {
         StringBuilder sb = new StringBuilder();
         for (Model model : Model.getModelList()) {
-            if (model == null || model instanceof AnswerAI || StringUtil.isEmpty(model.getName())) {
+            if (model == null || StringUtil.isEmpty(model.getName())) {
                 continue;
             }
             ModelFields fields = ConfigV2.INSTANCE.getModelFieldsMap().get(model.getClass().getSimpleName());
@@ -530,17 +437,21 @@ public class AnswerAI extends Model {
             // 题目与选项都截断：整题 + 全部选项全量写入会显著撑大日志
             Log.record("知识问答🧠题目[" + trimForLog(text, LOG_TITLE_MAX_LENGTH)
                     + "]#共" + answerList.size() + "项" + trimForLog(answerList.toString(), LOG_OPTIONS_MAX_LENGTH));
-            // enable 是 Boolean，配置缺失时为 null，用 TRUE.equals 避免拆箱 NPE
-            if (Boolean.TRUE.equals(enable) && customAI != null) {
-                Integer answer = customAI.getAnswer(text, answerList);
-                if (answer != null && answer >= 0 && answer < answerList.size()) {
-                    answerStr = answerList.get(answer);
-                    Log.record("智能回答🧠[" + answerStr + "]");
+            if (AppConfig.INSTANCE.getAiEnabled()) {
+                CustomAI ai = buildCustomAI();
+                if (ai != null) {
+                    Integer answer = ai.getAnswer(text, answerList);
+                    if (answer != null && answer >= 0 && answer < answerList.size()) {
+                        answerStr = answerList.get(answer);
+                        Log.record("智能回答🧠[" + answerStr + "]");
+                    } else {
+                        Log.record("AI🧠未返回有效答案");
+                    }
                 } else {
-                    Log.record("AI🧠未返回有效答案");
+                    Log.record("AI🧠未配置接口地址/模型名/令牌，不使用AI作答");
                 }
             } else {
-                Log.record("AI🧠未启用或未配置，不使用AI作答");
+                Log.record("AI🧠未启用，不使用AI作答");
             }
             // AI 未启用/未配置接口地址或令牌、或未返回有效答案时，改用百度搜索答案
             if (answerStr.isEmpty() && !answerList.isEmpty()) {

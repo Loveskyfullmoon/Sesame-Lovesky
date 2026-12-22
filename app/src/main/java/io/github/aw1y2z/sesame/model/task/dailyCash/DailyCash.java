@@ -5,7 +5,10 @@ import io.github.aw1y2z.sesame.data.modelFieldExt.BooleanModelField;
 import io.github.aw1y2z.sesame.model.task.rewardSupport.IsolatedRewardTask;
 import io.github.aw1y2z.sesame.util.Log;
 import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -13,17 +16,14 @@ import org.json.JSONObject;
 /**
  * 天天赚现金：签到 + 满 5 元领取。
  * <p>
- * 2026-12-15 修复：真机连续多轮都停在「缺少签到场景，停止本轮」。原因是服务端
- * {@code signStatusQuery} 的当日条目里场景字段名不叫 {@code sceneCode}（签到请求本身用的是
- * {@code signSceneCode}），旧代码取不到就直接 return，连带把后面的满额领取一起放弃了。
- * 现在改成多重键兼容 + 取不到只跳过签到，不再中断整轮。
+ * 2026-12-22 修复：签到日历优先读 signDayInfos（数字 signDate），缺失时回退 calendarItemList
+ * （yyyy-MM-dd 字符串 + signStatus），并兼容 todaySignedFlag / buttonActionEnum。签到接口命中
+ * CAPTCHA_BLOCK 时当天不再重试。
  */
 public final class DailyCash extends IsolatedRewardTask {
     private static final String TAG = DailyCash.class.getSimpleName();
     private static final String PREFIX = "alipay.membertangram.biz.rpc.newtaskcenter.";
     private static final String QUERY = "[{\"activityId\":\"SIGN_TASK_CENTER\",\"source\":\"sousuo\"}]";
-    /** 签到场景字段的候选键，服务端不同版本叫法不一样。 */
-    private static final String[] SCENE_KEYS = {"signSceneCode", "sceneCode", "signScene", "scene", "taskSceneCode"};
     private BooleanModelField checkIn;
     private BooleanModelField receiveCash;
 
@@ -66,9 +66,7 @@ public final class DailyCash extends IsolatedRewardTask {
         return value.isEmpty() ? resp.optString(key, "") : value;
     }
 
-    /** 今日签到标记兼容 boolean / "Y" / 1 三种写法，读不出返回 null。 */
-    private static Boolean signFlag(JSONObject day) {
-        Object raw = day.opt("todaySignFlag");
+    private static Boolean boolValue(Object raw) {
         if (raw instanceof Boolean) {
             return (Boolean) raw;
         }
@@ -87,120 +85,30 @@ public final class DailyCash extends IsolatedRewardTask {
         return null;
     }
 
-    /** 按候选键依次找签到场景。 */
-    private static String signScene(JSONObject day) {
-        for (String key : SCENE_KEYS) {
-            Object raw = day.opt(key);
-            if (raw == null || raw == JSONObject.NULL) {
-                continue;
-            }
-            String value = String.valueOf(raw).trim();
-            if (!value.isEmpty() && value.length() <= 128 && !"null".equals(value)) {
-                return value;
-            }
+    /** 今日签到标记兼容 boolean / "Y" / 1 三种写法，读不出返回 null。 */
+    private static Boolean signFlag(JSONObject day) {
+        if (day == null) {
+            return null;
         }
-        return "";
+        return boolValue(day.opt("todaySignFlag"));
     }
 
     private static String cut(String s) {
         if (s == null) {
             return "";
         }
-        return s.length() > 900 ? s.substring(0, 900) + "…" : s;
-    }
-
-    /** 探针当天是否已跑过（静态即可，进程重启重跑一次也是无害的查询）。 */
-    private static String probeDate = "";
-
-    /**
-     * 任务列表接口探测：只在调试日志开启时、每天跑一次。
-     * <p>
-     * 「做任务赚金币」里那批任务（玩小游戏通关得金币）在客户端没有现成入口，
-     * 需要先确认服务端叫什么方法、返回什么结构，才谈得上"哪些能自动做"。
-     * 这里只发查询类方法，不发任何领取/提交类方法，避免误领。
-     */
-    private void probe(IsolatedRewardTask.Run run) {
-        try {
-            if (!Boolean.TRUE.equals(io.github.aw1y2z.sesame.data.AppConfig.INSTANCE.getEnableDebugLog())) {
-                return;
-            }
-        } catch (Throwable ignored) {
-            return;
-        }
-        String today = io.github.aw1y2z.sesame.util.TimeUtil.getDateStr();
-        if (today != null && today.equals(probeDate)) {
-            return;
-        }
-        probeDate = today;
-        String[] methods = {
-                "taskListQuery", "taskInfoQuery", "taskCenterQuery",
-                "queryTaskList", "benefitTaskQuery", "taskDetailQuery"
-        };
-        String taskCode = null;
-        String signature = null;
-        for (String method : methods) {
-            try {
-                String raw = io.github.aw1y2z.sesame.hook.ApplicationHook.requestString(
-                        PREFIX + method, QUERY, 1, -1);
-                Log.detail("[CASH-PROBE] " + method + " => " + cut(raw));
-                // 任务列表响应体太大，日志会截断，单独落一份原文件供分析
-                if ("queryTaskList".equals(method) && raw != null && raw.length() > 0) {
-                    try {
-                        io.github.aw1y2z.sesame.util.FileUtil.write2File(raw, new java.io.File(
-                                io.github.aw1y2z.sesame.util.FileUtil.LOG_DIRECTORY_FILE,
-                                "tasklist_dump.json"));
-                    } catch (Throwable ignored) {
-                    }
-                    try {
-                        JSONObject resp = new JSONObject(raw);
-                        JSONArray groups = resp.optJSONArray("taskGroupList");
-                        JSONObject first = groups == null || groups.length() == 0 ? null
-                                : groups.optJSONObject(0).optJSONArray("taskList") == null
-                                || groups.optJSONObject(0).optJSONArray("taskList").length() == 0 ? null
-                                : groups.optJSONObject(0).optJSONArray("taskList").optJSONObject(0);
-                        if (first != null) {
-                            taskCode = first.optString("taskCode", "");
-                            signature = first.optString("signature", "");
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            } catch (Throwable t) {
-                Log.detail("[CASH-PROBE] " + method + " 异常 " + t);
-            }
-        }
-        // 领取接口探测：故意用「还没完成」的第一个任务去打，命中也只会返回"未完成"，
-        // 不会把任何奖励真正领走；目的是确认接口名叫什么，好在后面正常调用。
-        if (taskCode == null || taskCode.isEmpty()) {
-            return;
-        }
-        String[] receiveMethods = {
-                "receiveTaskAward", "receiveTaskPrize", "receiveTask",
-                "receiveAward", "receivePrize", "taskAwardReceive"
-        };
-        for (String method : receiveMethods) {
-            try {
-                JSONObject body = args();
-                body.put("taskCode", taskCode).put("signature", signature).put("taskAction", "SIGNUP");
-                String raw = io.github.aw1y2z.sesame.hook.ApplicationHook.requestString(
-                        PREFIX + method, new JSONArray().put(body).toString(), 1, -1);
-                Log.detail("[CASH-PROBE] " + method + " => " + cut(raw));
-            } catch (Throwable t) {
-                Log.detail("[CASH-PROBE] " + method + " 异常 " + t);
-            }
-        }
+        return s.length() > 600 ? s.substring(0, 600) + "…" : s;
     }
 
     /**
      * 签到。
      * <p>
-     * 2026-12-16 真机实测：不论带不带 signSceneCode、带不带 curDay，服务端一律返回
+     * 真机实测：不论带不带 signSceneCode、带不带 curDay，服务端一律返回
      * {@code resultCode=CAPTCHA_BLOCK「安全校验拦截的请求」}——这条接口要人机校验，
-     * 不是参数问题。所以只发一次，命中拦截就记一行结果并把重试推到明天，
-     * 避免每轮都去撞风控。
+     * 不是参数问题。所以只发一次，命中拦截就记一行结果并把重试推到明天，避免反复撞风控。
      */
     private void doSign(IsolatedRewardTask.Run run, JSONObject today) {
-        int curDay = today.optInt("curDay", 0);
+        int curDay = today == null ? 0 : today.optInt("curDay", 0);
         JSONObject body;
         try {
             body = args().put("signSceneCode", "SIGN_TASK_CENTER");
@@ -212,22 +120,30 @@ public final class DailyCash extends IsolatedRewardTask {
             return;
         }
         try {
-            String raw = io.github.aw1y2z.sesame.hook.ApplicationHook.requestString(
-                    PREFIX + "doSign", new JSONArray().put(body).toString(), 1, -1);
-            JSONObject resp = raw == null || raw.isEmpty() ? null : new JSONObject(raw);
-            Log.i(TAG, "doSign 响应=" + cut(raw));
-            if (resp != null && resp.optInt("error", 0) == 0 && Boolean.TRUE.equals(resp.opt("success"))) {
+            JSONObject resp = run.onceTodayRaw("signIn", PREFIX + "doSign", new JSONArray().put(body).toString(),
+                    new IsolatedRewardTask.Allowed() {
+                        @Override
+                        public boolean isAllowed() {
+                            return DailyCash.this.checkIn.getValue().booleanValue();
+                        }
+                    });
+            if (resp == null) {
+                return;
+            }
+            Log.i(TAG, "doSign 响应=" + cut(String.valueOf(resp)));
+            if (resp.optInt("error", 0) == 0 && Boolean.TRUE.equals(resp.opt("success"))) {
                 Log.record(getName() + "：签到成功");
                 return;
             }
-            String code = resp == null ? "" : resp.optString("resultCode", "");
-            if ("CAPTCHA_BLOCK".equals(code)) {
+            String code = resp.optString("resultCode", "");
+            String desc = resp.optString("resultDesc", resp.optString("errorMessage", ""));
+            if ("CAPTCHA_BLOCK".equals(code) || desc.contains("安全校验")) {
                 // 风控拦截：当天不再重试，减少无意义的校验触发
                 run.postponeOneDay();
                 Log.record(getName() + "：签到需人工完成（安全校验拦截）");
                 return;
             }
-            Log.record(getName() + "：签到未成功" + (code.isEmpty() ? "" : "[" + code + "]"));
+            Log.record(getName() + "：签到未成功" + (code.isEmpty() ? "" : "[" + code + "]" + desc));
         } catch (Throwable t) {
             Log.i(TAG, "doSign 异常: " + t);
         }
@@ -235,13 +151,11 @@ public final class DailyCash extends IsolatedRewardTask {
 
     @Override
     protected void execute(IsolatedRewardTask.Run run) throws Exception {
-        probe(run);
         JSONObject signStatus = run.query(PREFIX + "signStatusQuery", QUERY);
         JSONObject signInfo = child(signStatus, "signInfo");
-        JSONArray days = signInfo == null ? null : signInfo.optJSONArray("signDayInfos");
-        if (days == null || days.length() > 62) {
+        if (signInfo == null) {
             Log.i(TAG, "signStatusQuery=" + cut(String.valueOf(signStatus)));
-            Log.record(getName() + "：缺少有效签到日历，停止本轮");
+            Log.record(getName() + "：缺少签到信息，停止本轮");
             return;
         }
 
@@ -250,35 +164,61 @@ public final class DailyCash extends IsolatedRewardTask {
         calendar.set(12, 0);
         calendar.set(13, 0);
         calendar.set(14, 0);
+        long todayStart = calendar.getTimeInMillis();
+        String todayText = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(todayStart));
+
         JSONObject today = null;
-        for (int i = 0; i < days.length(); i++) {
-            JSONObject day = days.optJSONObject(i);
-            if (day != null && day.optLong("signDate", -1L) == calendar.getTimeInMillis()) {
-                if (today != null) {
-                    Log.record(getName() + "：签到日历重复，停止本轮");
-                    return;
+        Boolean todaySigned = null;
+        JSONArray days = signInfo.optJSONArray("signDayInfos");
+        if (days != null) {
+            for (int i = 0; i < days.length(); i++) {
+                JSONObject day = days.optJSONObject(i);
+                if (day != null && day.optLong("signDate", -1L) == todayStart) {
+                    today = day;
+                    todaySigned = signFlag(day);
+                    break;
                 }
-                today = day;
             }
         }
-        if (today == null) {
-            Log.i(TAG, "今日条目未匹配 signDate，首条=" + cut(String.valueOf(days.optJSONObject(0))));
-            Log.record(getName() + "：签到日历里没有今天，停止本轮");
-            return;
-        }
-        Boolean todaySigned = signFlag(today);
         if (todaySigned == null) {
-            Log.i(TAG, "todaySignFlag 无法识别 today=" + cut(String.valueOf(today)));
+            // 回退 1：calendarItemList 的 signDate 为 yyyy-MM-dd 字符串
+            JSONArray items = signInfo.optJSONArray("calendarItemList");
+            if (items != null) {
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject item = items.optJSONObject(i);
+                    if (item != null && todayText.equals(item.optString("signDate"))) {
+                        String status = item.optString("signStatus");
+                        if (!status.isEmpty()) {
+                            todaySigned = Boolean.valueOf(!("UNSIGNED".equalsIgnoreCase(status) || "UNSIGNED_TODAY".equalsIgnoreCase(status)));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        if (todaySigned == null) {
+            // 回退 2：signInfo 根上的今日标记 / 按钮动作
+            todaySigned = boolValue(signInfo.opt("todaySignedFlag"));
+            if (todaySigned == null) {
+                String action = signInfo.optString("buttonActionEnum");
+                if (!action.isEmpty()) {
+                    todaySigned = Boolean.valueOf(!"DO_SIGN".equalsIgnoreCase(action) && !action.toUpperCase(Locale.ROOT).contains("SIGN_NOW"));
+                }
+            }
+        }
+        if (todaySigned == null) {
+            Log.i(TAG, "signInfo=" + cut(String.valueOf(signInfo)));
             Log.record(getName() + "：今日签到状态不明确，停止本轮");
             return;
         }
+        if (today == null) {
+            today = new JSONObject().put("curDay", signInfo.optInt("curSignDay", 0));
+        }
 
-        // 签到：服务端当日条目里根本没有场景字段（实测只有 curDay/signDate/todaySignFlag 等），
-        // 所以先按「场景码就是活动号」试，再退回不带场景、带 curDay 两种写法，任一成功即停。
         if (todaySigned.booleanValue()) {
             Log.record(getName() + "：今日已签到");
         } else if (!this.checkIn.getValue().booleanValue()) {
-            Log.i(TAG, "签到开关未开启");
+            Log.record(getName() + "：今日未签到，签到开关未开启");
         } else {
             doSign(run, today);
         }
@@ -293,7 +233,7 @@ public final class DailyCash extends IsolatedRewardTask {
         BigDecimal amount = new BigDecimal(total);
         Log.i(TAG, "累计金额=" + amount.toPlainString());
         if (amount.compareTo(new BigDecimal("5")) < 0) {
-            Log.i(TAG, "未达 5 元门槛，本轮不领取");
+            Log.record(getName() + "：累计" + amount.toPlainString() + "元，未满5元暂不领取");
             return;
         }
         if (!this.receiveCash.getValue().booleanValue()) {

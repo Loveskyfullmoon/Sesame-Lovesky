@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -416,10 +417,11 @@ fun FieldItem(field: ModelField<*>, onFieldChanged: (() -> Unit)? = null) {
 
 @Composable
 private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = null) {
-    // 用字段名唯一标识展开状态，避免 LazyColumn 复用导致错位
+    // 用字段名唯一标识弹窗状态，避免 LazyColumn 复用导致错位
     val fieldKey = "${field.type}:${field.name}"
-    var expanded by remember { mutableStateOf(false) }
-    var expandedFieldKey by remember { mutableStateOf<String?>(null) }
+    var inputDialogVisible by remember(fieldKey) { mutableStateOf(false) }
+    var inputDialogText by remember(fieldKey) { mutableStateOf("") }
+    val context = LocalContext.current
     when {
         field.type == "BOOLEAN" -> {
             // 以字段编码为 key：行被复用/重排时不要沿用上一个字段的勾选状态
@@ -458,7 +460,6 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
         }
 
         field.type in listOf("INTEGER", "MULTIPLY_INTEGER") -> {
-            val context = LocalContext.current
             val imf = field as? IntegerModelField
             val maxLimit = imf?.maxLimit
             val lowerLimit = imf?.minLimit
@@ -485,66 +486,106 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
                     }
                 )
             } else {
-                if (expandedFieldKey != fieldKey) {
-                    expanded = false
-                    expandedFieldKey = null
-                }
                 ArrowPreference(
                     title = field.name ?: "",
                     summary = if (limitHint.isEmpty()) current.toString() else "$current$limitHint",
                     onClick = {
-                        expanded = !expanded
-                        expandedFieldKey = fieldKey
+                        inputDialogText = current.toString()
+                        inputDialogVisible = true
                     }
                 )
-                if (expanded) {
-                    var text by remember { mutableStateOf(current.toString()) }
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 16.dp)) {
-                        TextField(
-                            value = text,
-                            onValueChange = { input ->
-                                val filtered = input.filterIndexed { index, c -> c.isDigit() || (c == '-' && index == 0) }
-                                text = filtered
-                                val parsed = filtered.toIntOrNull()
-                                val belowMin = lowerLimit != null && (parsed == null || parsed < lowerLimit)
-                                val aboveMax = maxLimit != null && (parsed == null || parsed > maxLimit)
-                                if (!belowMin && !aboveMax) {
-                                    field.setConfigValue(parsed.toString())
-                                    onFieldChanged?.invoke()
+                if (inputDialogVisible) {
+                    Dialog(onDismissRequest = { inputDialogVisible = false }) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                                .padding(16.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(field.name ?: "", color = MiuixTheme.colorScheme.onBackground)
+                                Spacer(Modifier.height(8.dp))
+                                TextField(
+                                    value = inputDialogText,
+                                    onValueChange = { input ->
+                                        inputDialogText = input.filterIndexed { index, c ->
+                                            c.isDigit() || (c == '-' && index == 0)
+                                        }
+                                    },
+                                    label = "",
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (limitHint.isNotEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        limitHint,
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
                                 }
-                            },
-                            label = "",
-                        )
+                                Spacer(Modifier.height(12.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(text = "取消", onClick = { inputDialogVisible = false })
+                                    Spacer(Modifier.width(8.dp))
+                                    TextButton(text = "确定", onClick = {
+                                        val parsed = inputDialogText.toIntOrNull()
+                                        val valid = parsed != null &&
+                                            (lowerLimit == null || parsed >= lowerLimit) &&
+                                            (maxLimit == null || parsed <= maxLimit)
+                                        if (valid) {
+                                            field.setConfigValue(parsed.toString())
+                                            onFieldChanged?.invoke()
+                                            inputDialogVisible = false
+                                        } else {
+                                            ToastUtil.show(context, "请输入有效数值")
+                                        }
+                                    })
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         field.type in listOf("STRING", "TEXT") -> {
-            if (expandedFieldKey != fieldKey) {
-                expanded = false
-                expandedFieldKey = null
-            }
             ArrowPreference(
                 title = field.name ?: "",
                 summary = field.configValue,
                 onClick = {
-                    expanded = !expanded
-                    expandedFieldKey = fieldKey
+                    inputDialogText = field.configValue ?: ""
+                    inputDialogVisible = true
                 }
             )
-            if (expanded) {
-                var text by remember { mutableStateOf(field.configValue ?: "") }
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 16.dp)) {
-                    TextField(
-                        value = text,
-                        onValueChange = {
-                            text = it
-                            field.setObjectValue(it)
-                            onFieldChanged?.invoke()
-                        },
-                        label = "",
-                    )
+            if (inputDialogVisible) {
+                Dialog(onDismissRequest = { inputDialogVisible = false }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .padding(16.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(field.name ?: "", color = MiuixTheme.colorScheme.onBackground)
+                            Spacer(Modifier.height(8.dp))
+                            TextField(
+                                value = inputDialogText,
+                                onValueChange = { inputDialogText = it },
+                                label = "",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(text = "取消", onClick = { inputDialogVisible = false })
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(text = "确定", onClick = {
+                                    field.setObjectValue(inputDialogText)
+                                    onFieldChanged?.invoke()
+                                    inputDialogVisible = false
+                                })
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -561,32 +602,47 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
 
         field.type == "LIST" -> {
             val list = (field.value as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-            if (expandedFieldKey != fieldKey) {
-                expanded = false
-                expandedFieldKey = null
-            }
             ArrowPreference(
                 title = field.name ?: "",
                 summary = list.joinToString(","),
                 onClick = {
-                    expanded = !expanded
-                    expandedFieldKey = fieldKey
+                    inputDialogText = list.joinToString("\n")
+                    inputDialogVisible = true
                 }
             )
-            if (expanded) {
-                var text by remember { mutableStateOf(list.joinToString("\n")) }
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).padding(horizontal = 16.dp)) {
-                    TextField(
-                        value = text,
-                        onValueChange = { input ->
-                            text = input
-                            field.setObjectValue(input.lines().map { it.trim() }.filter { it.isNotEmpty() })
-                            onFieldChanged?.invoke()
-                        },
-                        label = "",
-                        singleLine = false,
-                        maxLines = 8,
-                    )
+            if (inputDialogVisible) {
+                Dialog(onDismissRequest = { inputDialogVisible = false }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .padding(16.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(field.name ?: "", color = MiuixTheme.colorScheme.onBackground)
+                            Spacer(Modifier.height(8.dp))
+                            TextField(
+                                value = inputDialogText,
+                                onValueChange = { inputDialogText = it },
+                                label = "",
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = false,
+                                maxLines = 8,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(text = "取消", onClick = { inputDialogVisible = false })
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(text = "确定", onClick = {
+                                    field.setObjectValue(
+                                        inputDialogText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                                    )
+                                    onFieldChanged?.invoke()
+                                    inputDialogVisible = false
+                                })
+                            }
+                        }
+                    }
                 }
             }
         }

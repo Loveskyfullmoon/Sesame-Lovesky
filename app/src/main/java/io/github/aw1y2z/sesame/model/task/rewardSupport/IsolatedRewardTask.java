@@ -190,6 +190,51 @@ public abstract class IsolatedRewardTask extends ModelTask {
             return call(str2, str3, allowed);
         }
 
+        /**
+         * 与 onceToday 相同的每日尝试控制，但返回原始响应 JSON（不校验 success），
+         * 供需要读取 resultCode（如 CAPTCHA_BLOCK）的动作使用。
+         */
+        public JSONObject onceTodayRaw(String str, String str2, String str3, Allowed allowed) throws Exception {
+            requireCurrent();
+            if (!allowed.isAllowed()) {
+                throw new Stopped();
+            }
+            SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
+            simpleDateFormat.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+            String str4 = simpleDateFormat.format(new Date());
+            String str5 = getClassKey() + ".attempt." + str;
+            if (!RewardRunPolicy.mayAttempt(str4, this.state.getString(str5))) {
+                Log.record(IsolatedRewardTask.this.getName() + "：今日已尝试该动作，等待下一日");
+                return null;
+            }
+            this.state.put(str5, str4);
+            requireCurrent();
+            if (this.requests >= 6) {
+                throw new Stopped();
+            }
+            if (this.lastCallNanos != 0) {
+                long jNanoTime = 1500 - ((System.nanoTime() - this.lastCallNanos) / 1000000);
+                if (jNanoTime > 0) {
+                    Thread.sleep(jNanoTime);
+                }
+            }
+            requireCurrent();
+            this.requests++;
+            try {
+                String raw = ApplicationHook.requestString(str2, str3, 1, -1);
+                this.lastCallNanos = System.nanoTime();
+                requireCurrent();
+                if (raw == null || raw.isEmpty()) {
+                    Log.record(IsolatedRewardTask.this.getName() + "：无响应，停止本轮 method=" + str2);
+                    throw new Stopped();
+                }
+                return new JSONObject(raw);
+            } catch (Throwable th) {
+                this.lastCallNanos = System.nanoTime();
+                throw th;
+            }
+        }
+
         private String getClassKey() {
             return IsolatedRewardTask.this.getClass().getSimpleName();
         }
