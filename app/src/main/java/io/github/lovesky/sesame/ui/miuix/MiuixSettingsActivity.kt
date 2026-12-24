@@ -499,7 +499,7 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                                .glassDialogSurface()
                                 .padding(16.dp)
                         ) {
                             Column(Modifier.fillMaxWidth()) {
@@ -562,7 +562,7 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .glassDialogSurface()
                             .padding(16.dp)
                     ) {
                         Column(Modifier.fillMaxWidth()) {
@@ -615,7 +615,7 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .glassDialogSurface()
                             .padding(16.dp)
                     ) {
                         Column(Modifier.fillMaxWidth()) {
@@ -663,7 +663,7 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .glassDialogSurface()
                             .padding(vertical = 8.dp)
                     ) {
                         Column(

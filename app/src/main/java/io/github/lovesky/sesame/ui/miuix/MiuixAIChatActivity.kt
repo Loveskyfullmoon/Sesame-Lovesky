@@ -184,7 +184,7 @@ private fun AISettingsDialog(activity: MiuixAIChatActivity, onDismiss: () -> Uni
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                .glassDialogSurface()
                 .padding(16.dp)
         ) {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {

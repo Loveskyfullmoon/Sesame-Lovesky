@@ -330,7 +330,7 @@ fun AccountSwitchScreen(activity: MiuixAccountSwitchActivity) {
         Dialog(onDismissRequest = { switchMode = null }) {
             Box(
                 Modifier.fillMaxWidth()
-                    .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                    .glassDialogSurface()
                     .padding(16.dp)
             ) {
                 Column {

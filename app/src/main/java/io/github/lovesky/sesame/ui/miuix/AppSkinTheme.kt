@@ -116,20 +116,25 @@ object AppSkinTheme {
         val base = if (dark) darkColorScheme() else lightColorScheme()
         val accent = palette.accent
         val onAccent = if (dark) Color(0xFF321B2A) else Color.White
+        val inactiveControl = if (dark) Color(0xFF655763) else Color(0xFFD8D0D6)
+        val inactiveCheck = if (dark) Color(0xFF8C7D88) else Color(0xFFB7A9B3)
         return base.copy(
             primary = accent,
             onPrimary = onAccent,
             primaryVariant = if (dark) accent else lerp(accent, Color.Black, 0.10f),
             onPrimaryVariant = onAccent,
-            disabledPrimary = accent.copy(alpha = 0.38f),
-            disabledPrimaryButton = accent.copy(alpha = 0.30f),
-            disabledPrimarySlider = accent.copy(alpha = 0.30f),
+            disabledPrimary = inactiveControl,
+            disabledOnPrimary = if (dark) Color(0xFFAA9BA6) else Color(0xFFF6F1F5),
+            disabledPrimaryButton = inactiveControl,
+            disabledPrimarySlider = inactiveControl,
             primaryContainer = accent.copy(alpha = if (dark) 0.24f else 0.14f),
             onPrimaryContainer = if (dark) Color(0xFFFFEAF3) else lerp(accent, Color.Black, 0.30f),
-            secondary = accent,
-            onSecondary = onAccent,
-            secondaryVariant = accent,
-            onSecondaryVariant = onAccent,
+            secondary = inactiveCheck,
+            onSecondary = if (dark) Color.White else Color(0xFF5F515A),
+            disabledSecondary = inactiveCheck.copy(alpha = 0.55f),
+            disabledOnSecondary = if (dark) Color(0xFFAA9BA6) else Color(0xFFEEE8ED),
+            secondaryVariant = inactiveCheck,
+            onSecondaryVariant = base.onBackground,
             secondaryContainer = accent.copy(alpha = if (dark) 0.20f else 0.11f),
             onSecondaryContainer = base.onBackground,
             secondaryContainerVariant = accent.copy(alpha = 0.16f),

@@ -238,7 +238,7 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .glassDialogSurface()
                             .padding(16.dp)
                     ) {
                         Column {
@@ -295,7 +295,7 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                            .glassDialogSurface()
                             .padding(16.dp)
                     ) {
                         Column {

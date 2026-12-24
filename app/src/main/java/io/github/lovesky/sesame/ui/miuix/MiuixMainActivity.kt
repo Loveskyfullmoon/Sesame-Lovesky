@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,10 +31,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -89,8 +93,6 @@ import io.github.lovesky.sesame.util.Statistics.DataType
 import io.github.lovesky.sesame.util.Statistics.TimeType
 import io.github.lovesky.sesame.util.ToastUtil
 import io.github.lovesky.sesame.util.idMap.UserIdMap
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
@@ -383,36 +385,14 @@ fun MainScreen(activity: MiuixMainActivity) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar(color = MiuixTheme.colorScheme.surfaceContainerHigh) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
+            FloatingGlassNavigationBar(
+                selectedTab = selectedTab,
+                onSelect = { index ->
+                    selectedTab = index
                     // 切回首页时刷新数据统计，避免停留在旧值
-                    onClick = {
-                        selectedTab = 0
-                        activity.refreshStatistics()
-                    },
-                    icon = Icons.Filled.Home,
-                    label = "首页"
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = Icons.Filled.Description,
-                    label = "日志"
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = Icons.Filled.Tune,
-                    label = "配置"
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = Icons.Filled.Settings,
-                    label = "设置"
-                )
-            }
+                    if (index == 0) activity.refreshStatistics()
+                }
+            )
         },
         containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
@@ -430,6 +410,96 @@ fun MainScreen(activity: MiuixMainActivity) {
                 3 -> SettingsTab(activity)
             }
         }
+    }
+}
+
+@Composable
+private fun FloatingGlassNavigationBar(selectedTab: Int, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        "首页" to Icons.Filled.Home,
+        "日志" to Icons.Filled.Description,
+        "配置" to Icons.Filled.Tune,
+        "设置" to Icons.Filled.Settings
+    )
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp)
+            .shadow(
+                elevation = 18.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
+                spotColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
+            )
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MiuixTheme.colorScheme.surfaceContainerHigh,
+                        MiuixTheme.colorScheme.surfaceContainer
+                    )
+                )
+            )
+            .border(1.dp, MiuixTheme.colorScheme.outline, shape)
+            .padding(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, item ->
+                GlassNavigationItem(
+                    label = item.first,
+                    icon = item.second,
+                    selected = selectedTab == index,
+                    onClick = { onSelect(index) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.GlassNavigationItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val itemBackground by animateColorAsState(
+        targetValue = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    )
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .padding(horizontal = 2.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(itemBackground)
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp)
+            .semantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor
+        )
     }
 }
 

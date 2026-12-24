@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.6.7-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.6.8-arm64-v8a.apk
 adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
@@ -194,6 +194,20 @@ CHOICE 配置：点击阈值/种子来源/碎片范围等项弹出单选弹窗�
 跨进程离屏：:lite* 容器全尺寸移出屏幕，游戏内容不可见；标记删除或到期后自动 finish；截图黑底不等于完全无感
 试玩边界：纯 RPC 的 success 不能记为完成；点击交互型任务不自动点击；TODO 超时不领奖
 包名重构：dumpsys 的 applicationId 仍为 io.github.lovesky.sesame；APK Xposed 入口为 io.github.lovesky.sesame.lovesky.LoveskyModule；支付宝冷启动显示模块版本 1.6.7 并开始执行
+```
+
+### 12. 1.6.8 重点回归
+
+```text
+皮肤入口：设置 → 功能设置 → 皮肤设置；3 套预设与 6 种主题色即时生效，重启后保持
+玻璃参数：透明度 45%–95%、圆角 12–32 dp；樱花/星光开关与恢复默认生效
+悬浮导航：首页/日志/配置/设置四项切换正常，悬浮留白与选中粉底清晰，返回首页刷新统计
+开关状态：开启为粉色轨道+白色拇指，关闭为灰色轨道+深色拇指
+勾选状态：选中为粉色勾号，未选中为中性灰；测试后恢复切号参与状态与顺序
+Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI 设置显示透明玻璃容器
+原生弹窗：长按账号显示玻璃二次确认，取消后不删除；关于页弹窗文字与按钮可读
+持久化：强制停止并重启模块 App 后皮肤保持，测试前后 AppConfig 与切号配置无意外差异
+崩溃检查：logcat 无 FATAL EXCEPTION；XHelpers 可选类探测日志不等于任务失败
 ```
 
 ## 发版前

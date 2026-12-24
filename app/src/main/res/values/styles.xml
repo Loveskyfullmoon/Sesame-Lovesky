@@ -12,6 +12,17 @@
         <item name="android:navigationBarColor">@color/colorPrimary</item>
         <item name="android:statusBarColor">@color/colorPrimary</item>
         <item name="windowNoTitle">true</item>
+        <item name="alertDialogTheme">@style/GlassAlertDialog</item>
+        <item name="android:alertDialogTheme">@style/GlassAlertDialog</item>
+    </style>
+
+    <style name="GlassAlertDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_glass_background</item>
+        <item name="android:backgroundDimAmount">0.48</item>
+        <item name="colorAccent">@color/colorPrimary</item>
+        <item name="android:colorAccent">@color/colorPrimary</item>
+        <item name="android:textColorPrimary">@color/dialog_text_primary</item>
+        <item name="android:textColorSecondary">@color/dialog_text_secondary</item>
     </style>
 
     <style name="MenuTheme">

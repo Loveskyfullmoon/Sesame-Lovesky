@@ -19,5 +19,9 @@
     <color name="navigationBarColor">#00000000</color>
     <color name="color_alpha">#00000000</color>
     <color name="color_btn_down">#FFE0E0E0</color>
+    <color name="dialog_background">#E8FFF8FC</color>
+    <color name="dialog_stroke">#CCFFFFFF</color>
+    <color name="dialog_text_primary">#FF493342</color>
+    <color name="dialog_text_secondary">#FF806A78</color>
 
 </resources>

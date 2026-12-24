@@ -160,8 +160,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                     Column(
                         Modifier
                             .width(300.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                            .glassDialogSurface()
                             .padding(16.dp)
                     ) {
                         Text("选择账号", fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -235,8 +234,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                     Column(
                         Modifier
                             .width(300.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                            .glassDialogSurface()
                             .padding(16.dp)
                     ) {
                         Text("好友排序", fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -350,8 +348,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                                     Column(
                                         Modifier
                                             .width(280.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(MiuixTheme.colorScheme.surfaceContainer)
+                                            .glassDialogSurface()
                                             .padding(16.dp)
                                     ) {
                                         Text(
