@@ -1,5 +1,24 @@
 # 更新记录
 
+## 1.6.7（2026-12-25）
+
+正式版；基于 1.6.6 正式版，GitHub 只保留正式 Release。
+
+- 版本号 1.6.7 / versionCode `2026122315`，构建 `arm64-v8a`、`armeabi-v7a`、`universal` 三个同签名包，最低 Android 8.0（API 26）。
+- 蚂蚁森林黄金竞猜：
+  - 删除入口与提交/领奖成功后的当日一刀切标记，改为按服务端每轮 `pageStatus` 驱动：`GUESSABLE` 押注、`PENDING` 等待、`CLAIMABLE` 领奖、`ROUND_ENDED` 等待下一轮。
+  - 仅保留提交与领奖的 90 秒短时防重，避免状态延迟造成同轮重复请求；领奖成功后立即再取一次题目，若已开放下一轮则继续参与。
+  - 入口兜底同时检查 `home.hitGoldGuess` 与 `quizAdSlotInfo.hitGoldGuess`，避免广告位已下发但首页列表未带入口时漏猜。
+- 森林乐园真实试玩：
+  - 对无厂商协议且命中乐园试玩场景的任务，使用任务原始 `targetUrl` 拉起支付宝真实游戏容器，由游戏页面自己产生游玩事件；不再把直接模拟时长/首帧 RPC 成功当成任务完成。
+  - 容器保持 `alpha=1` 和全尺寸并移出屏幕；首次查询在等待约 3 分钟后进行，之后每 10 秒查询一次，`FINISHED` 后调用原领奖接口，最长等待 4 分钟，结束或超时关闭容器；多个试玩任务串行，避免互相覆盖。
+  - `SesameSportsWindow` 写入跨进程离屏期限标记，`ApplicationHook` 与 `LiteStealthHook` 在 `:lite*` 进程仅安装轻量容器 hook；标记删除或到期后自动 finish，不初始化完整主流程。
+  - 修正龙迹之城兜底 appId 为 `2021005155672857`。
+- 包名与入口重构：Java 包名、源码目录、Gradle `namespace`、Xposed 入口、混淆规则及文档统一为 `io.github.lovesky.sesame`；`applicationId` 与 `sesame-Lovesky` 配置目录不变，可覆盖升级并沿用旧配置。
+- 明确边界：真实离屏容器已在龙迹之城时长型任务取得完成与领奖证据；点击交互型任务不自动点击。纯 RPC、透明 `alpha=0`、坐标注入、S2S/C2S 直报均未取得任务完成证据，相关临时代码不纳入正式版。
+- 文档：新增 `docs/1.6.7-*` 四份文档；应用内更新说明、README、CHANGELOG、DISCLAIMER、SECURITY、KNOWN-ISSUES、TESTING 同步到 1.6.7。
+- 公开仓库与全部产物不包含签名、口令、证书、账号、设备标识、原始抓包、真实日志与本机路径。
+
 ## 1.6.6（2026-12-23）
 
 正式版；基于 1.6.5 正式版，GitHub 只保留正式 Release。
@@ -501,7 +520,7 @@
 - 当天日志不设大小上限、不滚动覆盖；只在新的一天第一次调度时清理前一天旧日志。
 - 交易/履约类任务不再走“不申报”旁路，统一尝试 `doFarmTask` 申报；失败仍走自动黑名单/重试生命周期。
 - 好友统计长按好友名字：可进入好友森林、蚂蚁庄园、好友资料（`alipays://` 深链）。
-- 软件名改为 **芝麻粒-Lovesky**（applicationId、配置目录仍保持 `io.github.aw1y2z.sesame.lovesky` / `sesame-Lovesky` 不变）。
+- 软件名改为 **芝麻粒-Lovesky**（applicationId、配置目录仍保持 `io.github.lovesky.sesame.lovesky` / `sesame-Lovesky` 不变）。
 - versionName：`1.1.0`；versionCode：`2026110801`。
 
 ### 参考仓库
@@ -525,7 +544,7 @@
 
 ### 共存相关
 
-- applicationId 改为 `io.github.aw1y2z.sesame.lovesky`，与原版 `io.github.aw1y2z.sesame` 不同。
+- applicationId 改为 `io.github.lovesky.sesame.lovesky`，与原版 `io.github.lovesky.sesame` 不同。
 - 配置/日志目录改为 `sesame-Lovesky`，不再读写原版的 `sesame-M` 目录。
 - 广播 action、通知渠道、阅读任务 SharedPreferences、HTTP 调试端口（18080）全部加 Lovesky 命名空间，避免与原版互相触发/抢占。
 - versionName：`1.0.1`；versionCode：`2026110702`。

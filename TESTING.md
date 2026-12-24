@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.6.6-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.6.7-arm64-v8a.apk
 adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
@@ -182,6 +182,18 @@ AI：扩展功能 → AI 对话右上角可设置全局参数并测试连接；�
 健康岛红包碎片：日志出现「悦动健康🧧红包碎片 可用=...」「可兑换礼品目录[...]」；礼品列表弹窗能显示抓取到的名称与ID
 CHOICE 配置：点击阈值/种子来源/碎片范围等项弹出单选弹窗，选完即保存
 升级迁移：升级后农场等模块的开关与参数按配置值跑，不再退回默认
+```
+
+### 11. 1.6.7 重点回归
+
+```text
+黄金竞猜：同一天已参与过后，新一轮 GUESSABLE 仍能提交；PENDING 不重复提交；提交/领奖后 90 秒内防重
+黄金竞猜入口：home.hitGoldGuess 或 quizAdSlotInfo.hitGoldGuess 任一存在都能进入
+黄金竞猜待观察：CLAIMABLE 实际领奖，以及领奖后立即取到下一轮 GUESSABLE 的连续日志
+乐园真实试玩：日志出现「拉起真实游戏容器」「隐形容器开启」；约 3 分钟后查询，FINISHED 后领奖，结束/超时出现「隐形容器关闭」
+跨进程离屏：:lite* 容器全尺寸移出屏幕，游戏内容不可见；标记删除或到期后自动 finish；截图黑底不等于完全无感
+试玩边界：纯 RPC 的 success 不能记为完成；点击交互型任务不自动点击；TODO 超时不领奖
+包名重构：dumpsys 的 applicationId 仍为 io.github.lovesky.sesame；APK Xposed 入口为 io.github.lovesky.sesame.lovesky.LoveskyModule；支付宝冷启动显示模块版本 1.6.7 并开始执行
 ```
 
 ## 发版前

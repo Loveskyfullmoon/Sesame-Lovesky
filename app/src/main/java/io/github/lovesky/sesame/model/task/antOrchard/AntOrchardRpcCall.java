@@ -1,0 +1,424 @@
+package io.github.lovesky.sesame.model.task.antOrchard;
+
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.List;
+
+import io.github.lovesky.sesame.hook.ApplicationHook;
+import io.github.lovesky.sesame.model.base.TaskAlternative;
+import io.github.lovesky.sesame.util.RandomUtil;
+import io.github.lovesky.sesame.util.StringUtil;
+import io.github.lovesky.sesame.util.idMap.UserIdMap;
+
+public class AntOrchardRpcCall {
+
+    private static final String VERSION = "20250812.01";
+
+    public static String orchardIndex() {
+        return ApplicationHook.requestString("com.alipay.antfarm.orchardIndex", "[{\"inHomepage\":\"true\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String mowGrassInfo() {
+        return ApplicationHook.requestString("com.alipay.antorchard.mowGrassInfo", "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"showRanking\":true,\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String batchHireAnimalRecommend(String orchardUserId) {
+        return ApplicationHook.requestString("com.alipay.antorchard.batchHireAnimalRecommend", "[{\"orchardUserId\":\"" + orchardUserId + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"sceneType\":\"weed\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String batchHireAnimal(List<String> recommendGroupList) {
+        return ApplicationHook.requestString("com.alipay.antorchard.batchHireAnimal", "[{\"recommendGroupList\":[" + String.join(",", recommendGroupList) + "],\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"sceneType\":\"weed\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String extraInfoGet() {
+        return ApplicationHook.requestString("com.alipay.antorchard.extraInfoGet", "[{\"from\":\"entry\",\"requestType\":\"NORMAL\",\"sceneCode\":\"FUGUO\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String extraInfoSet() {
+        return ApplicationHook.requestString("com.alipay.antorchard.extraInfoSet", "[{\"bizCode\":\"fertilizerPacket\",\"bizParam\":{\"action\":\"queryCollectFertilizerPacket\"},\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String querySubplotsActivity(String treeLevel) {
+        return ApplicationHook.requestString("com.alipay.antorchard.querySubplotsActivity", "[{\"activityType\":[\"WISH\",\"BATTLE\",\"HELP_FARMER\",\"DEFOLIATION\",\"CAMP_TAKEOVER\"],\"inHomepage\":false,\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\"," + "\"source" + "\":\"ch_appcenter__chsub_9patch\",\"treeLevel\":\"" + treeLevel + "\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String triggerSubplotsActivity(String activityId, String activityType, String optionKey) {
+        return ApplicationHook.requestString("com.alipay.antorchard.triggerSubplotsActivity", "[{\"activityId\":\"" + activityId + "\",\"activityType\":\"" + activityType + "\",\"optionKey\":\"" + optionKey + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\"," + "\"source" + "\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String receiveOrchardRights(String activityId, String activityType) {
+        return ApplicationHook.requestString("com.alipay.antorchard.receiveOrchardRights", "[{\"activityId\":\"" + activityId + "\",\"activityType\":\"" + activityType + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    /* 七日礼包 */
+    public static String drawLottery() {
+        return ApplicationHook.requestString("com.alipay.antorchard.drawLottery", "[{\"lotteryScene\":\"receiveLotteryPlus\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String orchardSyncIndex() {
+        return ApplicationHook.requestString("com.alipay.antorchard.orchardSyncIndex", "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"syncIndexTypes\":\"QUERY_MAIN_ACCOUNT_INFO\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    /**
+     * 施肥。{@code plantScene} 必须是当前已切换到的场景（{@code main}/{@code yeb}）：
+     * 报文里声明成别的场景，服务端会回 P03「平行场景信息异常」，余额宝(摇钱树)场景就施肥失败。
+     */
+    public static String orchardSpreadManure(String plantScene, Boolean useBatchSpread, String wua) {
+        String useBatchSpreadStr = Boolean.TRUE.equals(useBatchSpread) ? "true" : "false";
+        String scene = (plantScene == null || plantScene.isEmpty()) ? "main" : plantScene;
+        return ApplicationHook.requestString("com.alipay.antfarm.orchardSpreadManure", "[{\"plantScene\":\"" + scene + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"useBatchSpread\":" + useBatchSpreadStr + ",\"version\":\"" + VERSION + "\",\"wua\":\"" + (wua != null ? wua : "") + "\"}]");
+    }
+
+    public static String receiveTaskAward(String sceneCode, String taskType) {
+        return ApplicationHook.requestString("com.alipay.antiep.receiveTaskAward", "[{\"ignoreLimit\":false,\"requestType\":\"NORMAL\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"ch_appcenter__chsub_9patch\",\"taskType\":\"" + taskType + "\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String orchardListTask() {
+        return ApplicationHook.requestString("com.alipay.antfarm.orchardListTask", "[{\"plantHiddenMMC\":\"false\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String orchardSign() {
+        return ApplicationHook.requestString("com.alipay.antfarm.orchardSign", "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"signScene\":\"ANTFARM_ORCHARD_SIGN_V2\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String finishTask(String sceneCode, String taskType) {
+        String userId = UserIdMap.getCurrentUid();
+        String args = "[{\"outBizNo\":\"" + userId + System.currentTimeMillis() + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"ANTFARM_ORCHARD\",\"taskType\":\"" + taskType + "\",\"userId\":\"" + userId + "\",\"version\":\"" + VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antiep.finishTask", args);
+    }
+
+    /**
+     * 按 bizKey 完成任务（{@code com.alipay.antfarm.doFarmTask}）。
+     * <p>乐园游戏类任务（taskId 形如 {@code ORCHARD_NCLY_*}、groupId {@code ORCHARD_NCLY_GAME_IAA} 等）
+     * 服务端拒绝 {@code com.alipay.antiep.finishTask}（400000040 不支持rpc调用），与庄园抽抽乐同型；
+     * 庄园的正解就是这条接口（2026-09-22 实测 cclyx / ipccl 前缀的游戏任务走它全部成功）。
+     */
+    public static String doFarmTask(String bizKey, String taskSceneCode) {
+        // 另一种实现方案 payload 只剩一份实现，见 TaskAlternative.request（version 沿用本模块的 VERSION）。
+        // 场景码必须传本模组的 ORCHARD：兜底默认是庄园的 ANTFARM，会被判"场景不合法"
+        return TaskAlternative.request(bizKey, taskSceneCode, VERSION, "ORCHARD");
+    }
+
+    public static String triggerTbTask(String taskId, String taskPlantType) {
+        return ApplicationHook.requestString("com.alipay.antfarm.triggerTbTask", "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"taskId\":\"" + taskId + "\",\"taskPlantType\":\"" + taskPlantType + "\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String orchardSeedList() {
+        return ApplicationHook.requestString("com.alipay.antfarm.orchardSeedList", "[{\"from\":\"SEED_LIST\",\"page\":0,\"pvuuid\":\"" + System.currentTimeMillis() + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcollect__chsub_my-recentlyUsed\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String orchardSelectSeed(String seedCode) {
+        return ApplicationHook.requestString("com.alipay.antfarm.orchardSelectSeed", "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"seedCode\":\"" + seedCode + "\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    /* 砸金蛋 */
+    public static String queryGameCenter() {
+        return ApplicationHook.requestString("com.alipay.antorchard.queryGameCenter", "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String noticeGame(String appId) {
+        return ApplicationHook.requestString("com.alipay.antorchard.noticeGame", "[{\"appId\":\"" + appId + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    public static String submitUserAction(String gameId) {
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.v3.submitUserAction", "[{\"actionCode\":\"enterGame\",\"gameId\":\"" + gameId + "\",\"paladinxVersion\":\"2.0.13\",\"source\":\"gameFramework\"}]");
+    }
+
+    public static String submitUserPlayDurationAction(String gameAppId, String source) {
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.v3.submitUserPlayDurationAction", "[{\"gameAppId\":\"" + gameAppId + "\",\"playTime\":32,\"source\":\"" + source + "\",\"statisticTag\":\"\"}]");
+    }
+
+    public static String smashedGoldenEgg() {
+        return ApplicationHook.requestString("com.alipay.antorchard.smashedGoldenEgg", "[{\"requestType\":\"NORMAL\",\"seneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+    /* 助力好友 */
+    public static String achieveBeShareP2P(String friendUserId) {
+        String shareId = Base64.encodeToString((friendUserId + "-" + RandomUtil.getRandom(5) + "ANTFARM_ORCHARD_SHARE_P2P").getBytes(), Base64.NO_WRAP);
+        String args = "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ANTFARM_ORCHARD_SHARE_P2P\",\"shareId\":\"" + shareId + "\",\"source\":\"share\"}]";
+        return ApplicationHook.requestString("com.alipay.antiep.achieveBeShareP2P", args);
+    }
+
+    public static String switchPlantScene(String sceneName) {
+        return ApplicationHook.requestString("com.alipay.antorchard.switchPlantScene", "[{\"plantScene\":\"" + StringUtil.escapeJson(sceneName) + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ANTFARM_ORCHARD\"}]");
+    }
+
+    public static String choosePrize(String orderId) {
+        return ApplicationHook.requestString("com.alipay.antfarmlite.choosePrize", "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"sendOrderId\":\"" + orderId + "\",\"source\":\"ANTFARM_ORCHARD\"}]");
+    }
+
+    public static String yebPlantSceneRevenuePage() {
+        // gamecenteruprod 系列接口不吃 sceneCode（那是 antorchard 系列的参数），传 ORCHARD 会被服务端
+        // 判为 error 3000「系统出错」；同系列的 queryPointBallList 用极简参数即可
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.v3.yebPlantSceneRevenuePage", "[{}]");
+    }
+
+    public static String triggerYebMoneyTree() {
+        return ApplicationHook.requestString("com.alipay.yebbffweb.needle.yebHome.moneyTree.trigger", "[{\"sceneType\":\"default\",\"type\":\"trigger\"}]");
+    }
+
+    /**
+     * 领取回访奖励
+     */
+    public static String receiveOrchardVisitAward() {
+        // 2026-09-22 抓包（logs/chk_orchard 14:20:10）：官方报文带 diversionSource=DEFAULT；
+        // 缺这个字段服务端回 102「参数异常」（模块 14:23 实测命中）
+        return ApplicationHook.requestString("com.alipay.antorchard.receiveOrchardVisitAward", "[{\"diversionSource\":\"DEFAULT\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]");
+    }
+
+
+    public static String queryOptionalPlay() {
+        String args1 = "[{\"bizType\":\"ANTORCHARD\",\"commonDegradeFilterRequest\":{\"appMode\":\"normal\",\"deviceLevel\":\"high\",\"initialized\":true,\"platform\":\"Android\",\"unityDeviceLevel\":\"high\"},\"playTypeList\":[\"TASK_TRIGGER\",\"TOP_UP_COUPON\"],\"recentAppRecordList\":[],\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"H5\",\"version\":\"" + VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.charitygamecenter.queryOptionalPlay", args1);
+    }
+
+    public static String receiveTaskAwardantorchard(int awardCountForReceive, String sceneCode, String taskType) {
+        String args1 = "[{\"awardCountForReceive\":" + awardCountForReceive + ",\"ignoreLimit\":true,\"requestType\":\"RPC\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"antorchard\",\"taskType\":\"" + taskType + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antieptask.receiveTaskAwardantorchard", args1);
+    }
+
+    /* ============ 农场抽抽乐（阿肥寻宝记 / 农场抽抽乐普通版） ============ */
+
+    /**
+     * 农场抽抽乐-进入/查询活动
+     */
+    public static String enterDrawActivityantorchard(String activityId, String sceneCode, String source) {
+        String args = "[{\"activityId\":\"" + activityId + "\",\"context\":{\"appMode\":\"normal\"},\"requestType\":\"RPC\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"" + source + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antiepdrawprod.enterDrawActivityantorchard", args);
+    }
+
+    /**
+     * 农场抽抽乐-请求任务列表
+     */
+    public static String listTaskantorchard(String sceneCode, String source) {
+        String args = "[{\"extend\":{\"appMode\":\"normal\"},\"requestType\":\"RPC\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"" + source + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antieptask.listTaskantorchard", args);
+    }
+
+    /**
+     * 农场抽抽乐-领取任务奖励（与 {@link #receiveTaskAwardantorchard} 区分：抽抽乐场景无 awardCountForReceive 字段）
+     */
+    public static String receiveDrawTaskAwardantorchard(String sceneCode, String taskType) {
+        String args = "[{\"ignoreLimit\":true,\"requestType\":\"RPC\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"antorchard\",\"taskType\":\"" + taskType + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antieptask.receiveTaskAwardantorchard", args);
+    }
+
+    /**
+     * 农场抽抽乐-抽奖
+     */
+    public static String drawantorchard(String activityId, String sceneCode, String source, String userId) {
+        String args = "[{\"activityId\":\"" + activityId + "\",\"requestType\":\"RPC\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"" + source + "\",\"userId\":\"" + userId + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antiepdrawprod.drawantorchard", args);
+    }
+
+    /**
+     * 农场抽抽乐-同步抽奖次数
+     */
+    public static String drawSyncantorchard(String activityId, String source) {
+        String args = "[{\"activityId\":\"" + activityId + "\",\"context\":{\"appMode\":\"INT\"},\"requestType\":\"RPC\",\"sceneCode\":\"ANTORCHARD_DRAW_TIMES\",\"source\":\"" + source + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antiepdrawprod.drawSyncantorchard", args);
+    }
+
+    /**
+     * 农场抽抽乐-完成任务（小游戏/广告等 TODO 任务，尝试自动完成，失败由调用方拉黑）
+     * 与 listTaskantorchard 同 facade(antieptask)，参数格式参照庄园 finishTaskopengreen
+     */
+    public static String finishTaskantorchard(String taskType, String sceneCode) {
+        String taskTypeRandom = taskType + "_" + System.currentTimeMillis() + "_" + RandomUtil.getRandomString(8);
+        String requestData = "[{\"outBizNo\":\"" + taskTypeRandom + "\",\"requestType\":\"RPC\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"antorchard\",\"taskType\":\"" + taskType + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antieptask.finishTaskantorchard", requestData);
+    }
+
+    /**
+     * 农场抽抽乐-完成任务（互备腿：基于抓包证据，果园任务完成走 com.alipay.antiep.finishTask，NORMAL+userId+version 格式）
+     */
+    public static String finishTaskantorchardV2(String taskType, String sceneCode, String userId) {
+        String outBizNo = userId + System.currentTimeMillis();
+        String requestData = "[{\"outBizNo\":\"" + outBizNo + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"" + sceneCode + "\",\"source\":\"antorchard\",\"taskType\":\"" + taskType + "\",\"userId\":\"" + userId + "\",\"version\":\"20250812.01\"}]";
+        return ApplicationHook.requestString("com.alipay.antiep.finishTask", requestData);
+    }
+
+
+    /**
+     * 带参数的 orchardSyncIndex（适配第二个文件中的调用）
+     * 注意：这里参数被忽略，调用无参版本
+     */
+    public static String orchardSyncIndex(String param) {
+        return orchardSyncIndex();
+    }
+
+    /* ============ 农场广告类肥料领取 ============ */
+
+    /**
+     * 申请一次可领肥料的广告播放位。服务端会在回包里带当日频控标记，由调用方决定是否继续。
+     */
+    public static String openAdSlot() {
+        JSONArray args = new JSONArray();
+        JSONObject body = new JSONObject();
+        try {
+            body.put("spaceCode", "BABA_FARM_EXPAND_FEEDS");
+            body.put("source", "staticLinkFeed");
+            args.put(body);
+        } catch (Exception ignored) {
+        }
+        return ApplicationHook.requestString(
+                "com.alipay.adtask.biz.mobilegw.service.interaction.create", args.toString());
+    }
+
+    /**
+     * 结束一次广告播放位并结算肥料奖励。成功回包形如 {@code {"success":true,"errCode":"0"}}，不含 resultCode。
+     */
+    public static String settleAdSlot(String playBizId) {
+        JSONArray args = new JSONArray();
+        JSONObject body = new JSONObject();
+        try {
+            body.put("playBizId", playBizId == null ? "" : playBizId);
+            body.put("source", "staticLinkFeed");
+            args.put(body);
+        } catch (Exception ignored) {
+        }
+        return ApplicationHook.requestString(
+                "com.alipay.adtask.biz.mobilegw.service.interaction.finish", args.toString());
+    }
+
+    /**
+     * 查询 feeds 广告播放位，拿播放凭证和事件奖励信息。
+     */
+    public static String fetchAdSlotInfo(String spaceCode, String session) {
+        try {
+            JSONObject pos = new JSONObject();
+            pos.put("extMap", new JSONObject());
+            pos.put("referInfo", new JSONObject());
+            pos.put("searchInfo", new JSONObject());
+            pos.put("spaceCode", spaceCode);
+
+            JSONObject page = new JSONObject();
+            page.put("adComponentType", "FEEDS");
+            page.put("adComponentVersion", "4.28.66");
+            page.put("enableFusion", true);
+            page.put("networkType", "WIFI");
+            page.put("pageFrom", "ch_url-https://render.alipay.com/p/yuyan/180020010001263018/game.html");
+            page.put("pageNo", 1);
+            page.put("pageUrl", "https://render.alipay.com/p/yuyan/180020010001256918/multi-stage-task.html"
+                    + "?caprMode=sync&spaceCodeFeeds=" + spaceCode + "&usePlayLink=true");
+            page.put("session", session);
+            page.put("unionAppId", "2060090000304921");
+            page.put("usePlayLink", "true");
+            page.put("xlightRuntimeSDKversion", "4.28.66");
+            page.put("xlightSDKType", "h5");
+            page.put("xlightSDKVersion", "4.28.66");
+
+            JSONObject req = new JSONObject();
+            req.put("positionRequest", pos);
+            req.put("sdkPageInfo", page);
+            return ApplicationHook.requestString("com.alipay.adexchange.ad.facade.xlightPlugin",
+                    new JSONArray().put(req).toString());
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    /**
+     * 结算 feeds 广告播放位，携带播放事件信息。
+     * <p>{@code event} 必须是查询回包里 {@code eventRewardInfoList[0]} 原样回传，缺它服务端不认这次播放。
+     */
+    public static String settleAdSlotWithEvent(String playBizId, String taskSceneCode,
+                                              String taskType, JSONObject event) {
+        try {
+            JSONObject ext = new JSONObject();
+            ext.put("iepTaskSceneCode", taskSceneCode == null ? "" : taskSceneCode);
+            ext.put("iepTaskType", taskType == null ? "" : taskType);
+
+            JSONObject body = new JSONObject();
+            body.put("extendInfo", ext);
+            body.put("playBizId", playBizId == null ? "" : playBizId);
+            if (event != null) {
+                body.put("playEventInfo", event);
+            }
+            body.put("source", "staticLinkFeed");
+            return ApplicationHook.requestString("com.alipay.adtask.biz.mobilegw.service.interaction.finish",
+                    new JSONArray().put(body).toString());
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    /* ============ 互通美食 / 回访奖励 / 小队亲密度 / 兔子自产肥料 ============ */
+
+    /** 新版本接口（互通美食、亲密度、兔子快照等）使用的版本号 */
+    private static final String RPC_VERSION_NEW = "20260721.01";
+
+    /** 回访奖励专用版本与入口标识（抓包原文 version=20261022.01、diversionSource=patch9Visit） */
+    public static final String VISIT_AWARD_VERSION = "20261022.01";
+    public static final String VISIT_AWARD_DIVERSION = "patch9Visit";
+    public static final String VISIT_AWARD_SOURCE = "ch_appcenter__chsub_9patch";
+
+    /** 互通美食联动任务查询：source 决定服务端是否下发 rightsSendTask */
+    public static String orchardLazyIndexForCuisine() {
+        return ApplicationHook.requestString("com.alipay.antorchard.orchardLazyIndex",
+                "[{\"appMode\":\"normal\",\"canAddHome\":false,\"currentPlantScene\":\"main\","
+                        + "\"diversionSource\":\"DEFAULT\",\"hasWaitExchange\":false,"
+                        + "\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\","
+                        + "\"source\":\"ZHUANGYUAN_QIPAO_GJSL\",\"version\":\"" + RPC_VERSION_NEW + "\"}]");
+    }
+
+    /** 互通美食任务专用施肥：单次、非批量，带设备指纹；与普通施肥的 source 区分开 */
+    public static String spreadManureForCuisine(String wua) {
+        String wuaField = (wua == null || wua.isEmpty()) ? "" : ",\"wua\":\"" + wua + "\"";
+        return ApplicationHook.requestString("com.alipay.antfarm.orchardSpreadManure",
+                "[{\"plantScene\":\"main\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\","
+                        + "\"source\":\"ZHUANGYUAN_QIPAO_GJSL\",\"useBatchSpread\":false,"
+                        + "\"version\":\"" + RPC_VERSION_NEW + "\"" + wuaField + "}]");
+    }
+
+    /** 回访奖励探测请求（canCollect/needManualReceive/manureCount），不带 manualReceive */
+    public static String queryOrchardVisitAward() {
+        String requestData = "[{\"diversionSource\":\"" + VISIT_AWARD_DIVERSION
+                + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"" + VISIT_AWARD_SOURCE
+                + "\",\"version\":\"" + VISIT_AWARD_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antorchard.receiveOrchardVisitAward", requestData);
+    }
+
+    /** 回访奖励手动领取：仅当探测回包 canCollect=true 且 needManualReceive=true 时才发 */
+    public static String receiveOrchardVisitAwardManual() {
+        String requestData = "[{\"diversionSource\":\"" + VISIT_AWARD_DIVERSION + "\",\"manualReceive\":true,"
+                + "\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"" + VISIT_AWARD_SOURCE
+                + "\",\"version\":\"" + VISIT_AWARD_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antorchard.receiveOrchardVisitAward", requestData);
+    }
+
+    /* ============ 百县百品助农行动（参考 Sesame-Wao 抓包）============ */
+
+    /** 助农查询/领奖接口固定来源标识，两个接口都要求原样回传 */
+    public static final String AGRI_SOURCE = "ch_appcenter__chsub_commonapp";
+    /** 助农活动接口版本号（2026-11 抓包值） */
+    public static final String AGRI_VERSION = "20261022.01";
+
+    /** 查询助农进度与成就档位（periodId 如 ZHAOTONG_APPLE） */
+    public static String querySupportAgriActivity(String periodId) {
+        String requestData = "[{\"periodId\":\"" + periodId + "\",\"requestType\":\"NORMAL\","
+                + "\"sceneCode\":\"ORCHARD\",\"source\":\"" + AGRI_SOURCE + "\","
+                + "\"version\":\"" + AGRI_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antorchard.querySupportAgriActivity", requestData);
+    }
+
+    /** 领取某一档助农成就奖励（肥料直接入农场） */
+    public static String claimSupportAgriReward(String periodId, String stageId) {
+        String requestData = "[{\"periodId\":\"" + periodId + "\",\"requestType\":\"NORMAL\","
+                + "\"sceneCode\":\"ORCHARD\",\"source\":\"" + AGRI_SOURCE + "\","
+                + "\"stageId\":\"" + stageId + "\",\"version\":\"" + AGRI_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antorchard.claimSupportAgriReward", requestData);
+    }
+
+    /** 助农好农货连抽（一次 N 连，实测上限 5） */
+    public static String batchDrawAgriGoods(String activityId, String sceneCode, int times) {
+        String requestData = "[{\"activityId\":\"" + activityId + "\",\"requestType\":\"NORMAL\","
+                + "\"sceneCode\":\"" + sceneCode + "\",\"source\":\"antorchard\","
+                + "\"times\":" + times + ",\"version\":\"" + AGRI_VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antiepdrawprod.batchDrawantorchard", requestData);
+    }
+
+}

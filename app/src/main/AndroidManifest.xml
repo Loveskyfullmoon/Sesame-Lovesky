@@ -109,7 +109,7 @@
             android:name=".ui.MainActivityAlias"
             android:enabled="true"
             android:exported="true"
-            android:targetActivity="io.github.aw1y2z.sesame.ui.miuix.MiuixMainActivity">
+            android:targetActivity="io.github.lovesky.sesame.ui.miuix.MiuixMainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
