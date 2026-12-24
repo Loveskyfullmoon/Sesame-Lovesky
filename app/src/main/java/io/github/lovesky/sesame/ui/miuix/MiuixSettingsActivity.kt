@@ -223,7 +223,7 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                 onClear = { showDeleteDialog = true }
             )
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         // 全局字段搜索：搜到任意分组下的配置项，直接跳到可编辑处，
         // 免去「进分组→进三级页→再搜一次」的来回切换（如清理各模块黑名单）

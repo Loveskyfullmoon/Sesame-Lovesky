@@ -298,7 +298,7 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
                 }
             )
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         // 搜索框：与四级页一致，按字段名/编码/描述过滤，并隐藏无匹配的分区
         // 带 initialQuery 进来时（二级页搜索结果跳转）直接以它为初始值，进页面即过滤

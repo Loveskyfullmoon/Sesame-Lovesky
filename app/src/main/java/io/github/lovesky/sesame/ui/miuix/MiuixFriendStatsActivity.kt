@@ -142,7 +142,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                 onBack = { activity.finish() }
             )
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             val scopeLabel = accountOptions.firstOrNull { it.first == selectedScope }?.second ?: "当前账号"

@@ -463,7 +463,7 @@ fun LogScreen(activity: MiuixLogViewerActivity, logType: LogType) {
                 } else null
             )
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // ── 搜索框 ──────────────────────────────────────────────────

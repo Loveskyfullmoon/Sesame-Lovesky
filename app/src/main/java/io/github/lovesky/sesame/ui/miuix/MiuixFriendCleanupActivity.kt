@@ -76,7 +76,7 @@ fun FriendCleanupScreen(activity: MiuixFriendCleanupActivity) {
                 onBack = { activity.finish() }
             )
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (pending == null || pending!!.isEmpty()) {

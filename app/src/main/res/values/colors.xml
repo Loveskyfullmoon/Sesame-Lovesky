@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="background">#F4F4F4</color>
-    <color name="secondary_text">#9CA1B5</color>
-    <color name="main_button">#FFFFFF</color>
-    <color name="main_button_pressed">#FFEBCD</color>
-    <color name="main_button_text">#290C4C</color>
-    <color name="button">#216EEE</color>
-    <color name="button_pressed">#219FFF</color>
-    <color name="button_text">#FFFFFF</color>   
-    <color name="dashboard_item_1">#216EEE</color>
-    <color name="dashboard_item_2">#5351FC</color>
-    <color name="dashboard_item_3">#E64000</color>
-    <color name="dashboard_item_4">#F6B900</color>
+    <color name="background">#FFF8FC</color>
+    <color name="secondary_text">#987F90</color>
+    <color name="main_button">#FFFFFFFF</color>
+    <color name="main_button_pressed">#FFFFDDEA</color>
+    <color name="main_button_text">#493342</color>
+    <color name="button">#E65387</color>
+    <color name="button_pressed">#FFCC3F72</color>
+    <color name="button_text">#FFFFFF</color>
+    <color name="dashboard_item_1">#E65387</color>
+    <color name="dashboard_item_2">#9A6BCF</color>
+    <color name="dashboard_item_3">#E56873</color>
+    <color name="dashboard_item_4">#C77743</color>
 
-    <color name="colorPrimary">#216EEE</color>
+    <color name="colorPrimary">#E65387</color>
     <color name="textColorPrimary">#FFFFFF</color>
-    <color name="textColorDisable">#333333</color>
-    <color name="navigationBarColor">#AA000000</color>
+    <color name="textColorDisable">#66505E</color>
+    <color name="navigationBarColor">#00000000</color>
     <color name="color_alpha">#00000000</color>
     <color name="color_btn_down">#FFE0E0E0</color>
 

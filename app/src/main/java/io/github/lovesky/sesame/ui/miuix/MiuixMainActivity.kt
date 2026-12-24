@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -39,10 +40,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
@@ -58,12 +59,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import androidx.compose.ui.text.font.FontWeight
@@ -378,7 +383,7 @@ fun MainScreen(activity: MiuixMainActivity) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(color = MiuixTheme.colorScheme.surfaceContainerHigh) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     // 切回首页时刷新数据统计，避免停留在旧值
@@ -409,7 +414,7 @@ fun MainScreen(activity: MiuixMainActivity) {
                 )
             }
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         Column(
             Modifier
@@ -433,87 +438,125 @@ fun HomeTab(activity: MiuixMainActivity) {
     val context = LocalContext.current
     // 订阅 Compose state：onServiceBind / 状态广播到达时会自动重组刷新首页状态
     val activated = activity.uiRunType == RunType.MODEL
-    val appTitle = ViewAppInfo.getAppTitle()
     val version = ViewAppInfo.getAppVersion()
 
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "芝麻粒-Lovesky",
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
-            color = MiuixTheme.colorScheme.onBackground
+        Image(
+            painter = painterResource(R.drawable.logo),
+            contentDescription = "芝麻粒图标",
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .border(2.dp, MiuixTheme.colorScheme.outline, CircleShape)
         )
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                text = "芝麻粒",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "LOVESKY · SAKURA UI",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.primary
+            )
+        }
         // 首页右上角：图标按钮，确认后强制结束支付宝并重新启动，避免误触打断正在执行的任务
-        IconButton(onClick = {
-            android.app.AlertDialog.Builder(context)
-                .setTitle("重启支付宝")
-                .setMessage(
-                    "功能：强制结束支付宝（连同后台任务栈一起清掉），再重新打开，让模块重新初始化。\n\n" +
-                        "风险：正在执行的任务会被中断，未领取的奖励可能需要下一轮重新执行；" +
-                        "频繁重启可能触发支付宝风控或导致登录态异常。请确认当前没有重要操作后再继续。"
-                )
-                .setPositiveButton("确认重启") { _, _ ->
-                    restartAlipay(context)
-                }
-                .setNegativeButton("取消", null)
-                .show()
-        }) {
+        IconButton(
+            modifier = Modifier
+                .size(46.dp)
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
+            onClick = {
+                android.app.AlertDialog.Builder(context)
+                    .setTitle("重启支付宝")
+                    .setMessage(
+                        "功能：强制结束支付宝（连同后台任务栈一起清掉），再重新打开，让模块重新初始化。\n\n" +
+                            "风险：正在执行的任务会被中断，未领取的奖励可能需要下一轮重新执行；" +
+                            "频繁重启可能触发支付宝风控或导致登录态异常。请确认当前没有重要操作后再继续。"
+                    )
+                    .setPositiveButton("确认重启") { _, _ ->
+                        restartAlipay(context)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        ) {
             Icon(
                 imageVector = Icons.Filled.Refresh,
                 contentDescription = "重启支付宝",
-                tint = MiuixTheme.colorScheme.onBackground,
-                modifier = Modifier.size(24.dp)
+                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
             )
         }
     }
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(18.dp))
 
+    val statusColor = if (activated) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val statusShape = RoundedCornerShape(AppSkinTheme.cornerRadius())
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFFE8F5E9), RoundedCornerShape(16.dp))
-            .padding(16.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = statusShape,
+                clip = false,
+                ambientColor = statusColor.copy(alpha = 0.12f),
+                spotColor = statusColor.copy(alpha = 0.12f)
+            )
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MiuixTheme.colorScheme.primaryContainer,
+                        MiuixTheme.colorScheme.surfaceContainerHigh
+                    )
+                ),
+                statusShape
+            )
+            .border(1.dp, MiuixTheme.colorScheme.outline, statusShape)
+            .padding(20.dp)
     ) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (activated) "已激活" else "已关闭",
-                    fontSize = 24.sp,
+                    text = if (activated) "已激活" else "等待激活",
+                    fontSize = 25.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF2E7D32)
+                    color = statusColor
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "$version (${io.github.lovesky.sesame.BuildConfig.VERSION_CODE})",
+                    text = if (activated) "模块已就绪，今天也一起收集能量吧" else "请在 LSPosed 中启用模块并重启支付宝",
                     style = MiuixTheme.textStyles.body2,
-                    color = Color(0xFF2E7D32)
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "API 102",
-                    style = MiuixTheme.textStyles.body2,
-                    color = Color(0xFF2E7D32)
+                    text = "$version (${io.github.lovesky.sesame.BuildConfig.VERSION_CODE}) · API 102",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = statusColor,
+                    modifier = Modifier
+                        .background(statusColor.copy(alpha = 0.10f), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
-            if (activated) {
-                Image(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    alignment = Alignment.Center,
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF2E7D32))
-                )
-            }
+            SakuraBloom(
+                modifier = Modifier.size(76.dp),
+                color = statusColor
+            )
         }
     }
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(18.dp))
 
     SmallTitle(text = "运行环境")
     CardColumn {
@@ -1135,6 +1178,11 @@ fun SettingsTab(activity: MiuixMainActivity) {
     SmallTitle(text = "功能设置")
     CardColumn {
         ArrowPreference(
+            title = "皮肤设置",
+            summary = "樱粉主题、主题色、玻璃质感与全局外观",
+            onClick = { context.startActivity(Intent(context, MiuixSkinActivity::class.java)) }
+        )
+        ArrowPreference(
             title = "好友统计",
             onClick = { context.startActivity(Intent(context, MiuixFriendStatsActivity::class.java)) }
         )
@@ -1244,10 +1292,25 @@ fun BooleanSwitch(title: String, checked: Boolean, summary: String? = null, onCh
 
 @Composable
 fun CardColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    // Card 只传 modifier：preference 行直接作为子项，行的左右缩进交给行自身的 insideMargin。
-    // 之前给 Card 传 insideMargin 会把所有行整体往里缩，行自带的方形按压高亮就成了"悬在卡片里的方框"；
-    // 让行顶满卡片宽度后，高亮是一条通栏色带，圆角由卡片自身裁剪处理。
-    Card(modifier = modifier.fillMaxWidth()) {
+    val radius = AppSkinTheme.cornerRadius()
+    val shape = RoundedCornerShape(radius)
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 4.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.08f),
+                spotColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.08f)
+            )
+            .border(1.dp, MiuixTheme.colorScheme.outline, shape),
+        cornerRadius = radius,
+        colors = CardDefaults.defaultColors(
+            color = MiuixTheme.colorScheme.surfaceContainer,
+            contentColor = MiuixTheme.colorScheme.onSurfaceContainer
+        )
+    ) {
         content()
     }
 }

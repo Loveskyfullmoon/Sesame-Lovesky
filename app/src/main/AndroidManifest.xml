@@ -75,6 +75,11 @@
             tools:targetApi="n" />
 
         <activity
+            android:name=".ui.miuix.MiuixSkinActivity"
+            android:exported="false"
+            android:resizeableActivity="true" />
+
+        <activity
             android:name=".ui.miuix.MiuixAccountSwitchActivity"
             android:exported="false"
             android:resizeableActivity="true" />

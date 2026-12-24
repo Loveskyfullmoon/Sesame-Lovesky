@@ -104,7 +104,7 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                 onBack = { activity.finish() }
             )
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         Column(
             Modifier

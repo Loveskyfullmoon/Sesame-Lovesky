@@ -28,21 +28,26 @@ open class MiuixBaseActivity : AppCompatActivity() {
         setupSystemBars()
     }
 
-    /**
-     * 所有 miuix 页面统一用此方法设置内容,保证深色模式跟随 AppConfig。
-     */
+    /** 所有页面共享皮肤、深色模式与樱花玻璃背景。 */
     protected fun setAppContent(content: @Composable () -> Unit) {
         setContent {
+            val revision = SkinThemeState.revision
             val colorSchemeMode = when {
                 AppConfig.INSTANCE.followSystem != false -> ColorSchemeMode.System
                 AppConfig.INSTANCE.darkMode == true -> ColorSchemeMode.Dark
                 else -> ColorSchemeMode.Light
             }
-            val controller = remember {
-                ThemeController(colorSchemeMode = colorSchemeMode)
+            val controller = remember(revision, colorSchemeMode) {
+                ThemeController(
+                    colorSchemeMode = colorSchemeMode,
+                    lightColors = AppSkinTheme.colors(dark = false),
+                    darkColors = AppSkinTheme.colors(dark = true)
+                )
             }
             MiuixTheme(controller) {
-                content()
+                AppSkinBackground {
+                    content()
+                }
             }
         }
     }

@@ -88,7 +88,7 @@ fun AIChatScreen(activity: MiuixAIChatActivity) {
                 }
             )
         },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(

@@ -164,7 +164,7 @@ fun AccountSwitchScreen(activity: MiuixAccountSwitchActivity) {
 
     Scaffold(
         topBar = { LogTopBar(title = "账号切换", onBack = { activity.finish() }) },
-        containerColor = MiuixTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.background
     ) { padding ->
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())

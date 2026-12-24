@@ -34,6 +34,13 @@ public class AppConfig {
     private Boolean darkMode = false;
     private Boolean followSystem = true;
 
+    // 全局皮肤：所有 Compose 页面共用，设置页修改后即时预览并持久化
+    private String skinPreset = "sakura";
+    private Integer skinAccent = 0;
+    private Integer skinSurfaceOpacity = 76;
+    private Integer skinCornerRadius = 24;
+    private Boolean skinDecorations = true;
+
     private Boolean enableForestLog = true;
     private Boolean enableGoldenBeansLog = true;
     private Boolean enableFarmLog = true;
@@ -190,6 +197,21 @@ public class AppConfig {
     public void setFollowSystem(Boolean value) {
         followSystem = value;
     }
+
+    public String getSkinPreset() { return skinPreset == null ? "sakura" : skinPreset; }
+    public void setSkinPreset(String value) { skinPreset = value; }
+
+    public Integer getSkinAccent() { return skinAccent == null ? 0 : skinAccent; }
+    public void setSkinAccent(Integer value) { skinAccent = value; }
+
+    public Integer getSkinSurfaceOpacity() { return skinSurfaceOpacity == null ? 76 : skinSurfaceOpacity; }
+    public void setSkinSurfaceOpacity(Integer value) { skinSurfaceOpacity = value; }
+
+    public Integer getSkinCornerRadius() { return skinCornerRadius == null ? 24 : skinCornerRadius; }
+    public void setSkinCornerRadius(Integer value) { skinCornerRadius = value; }
+
+    public Boolean getSkinDecorations() { return skinDecorations == null || skinDecorations; }
+    public void setSkinDecorations(Boolean value) { skinDecorations = value; }
 
     public Boolean getEnableForestLog() { return enableForestLog; }
     public void setEnableForestLog(Boolean value) { enableForestLog = value; }
