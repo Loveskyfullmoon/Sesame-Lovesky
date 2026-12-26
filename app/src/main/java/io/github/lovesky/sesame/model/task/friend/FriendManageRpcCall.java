@@ -13,4 +13,15 @@ public final class FriendManageRpcCall {
                 + "\",\"bizType\":\"2\",\"targetUserId\":\"" + targetUserId + "\"}]";
         return ApplicationHook.requestString("alipay.mobile.relation.handleFriendship", args);
     }
+
+    /** 森林好友榜（含好友榜/总量榜/自己），可用 startIndex/pageSize 翻页取全量好友 */
+    public static String queryEnergyRankingPage(int startIndex, int pageSize) {
+        String page = startIndex <= 0 && pageSize <= 0 ? ""
+                : ",\"pageSize\":" + pageSize + ",\"startIndex\":" + startIndex;
+        String args = "[{\"periodType\":\"total\",\"rankType\":\"energyRank\","
+                + "\"source\":\"chInfo_ch_appcenter__chsub_9patch\",\"version\":\"20241201\""
+                + page + "}]";
+        return ApplicationHook.requestString("alipay.antmember.forest.h5.queryEnergyRanking", args,
+                "{\"pathList\":[\"friendRanking\",\"myself\",\"totalDatas\"]}");
+    }
 }

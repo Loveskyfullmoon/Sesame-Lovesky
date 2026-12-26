@@ -81,7 +81,7 @@ public final class GameTaskCompleter {
             return "2021005155672857";
         }
         if (title.contains("龙迹之城")) {
-            return "2021005155672857";
+            return "2060170000380982";
         }
         return "";
     }

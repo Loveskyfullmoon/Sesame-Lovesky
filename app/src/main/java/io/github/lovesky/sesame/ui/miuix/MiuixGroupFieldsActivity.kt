@@ -89,6 +89,7 @@ class MiuixGroupFieldsActivity : MiuixBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         userId = intent.getStringExtra(EXTRA_USER_ID)
+        MiuixSettingsSession.userId = userId
         groupCode = intent.getStringExtra(EXTRA_GROUP_CODE)
         initialQuery = intent.getStringExtra(EXTRA_SEARCH_QUERY)
         // 进入分组页时确保配置已从磁盘加载：
@@ -306,7 +307,9 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
         // 按分区（Header）归组：一个分组 = 一张 CardColumn（四角 16dp 圆角、行无缝），
         // 与一级页「一张卡里排多行」完全一致；行作为 Card 的子项，背景/裁剪/按压观感都由它负责。
         // 注意：必须在这里算（@Composable 上下文），不能放进 LazyColumn 的 content lambda
-        val sections = remember(rows, searchQuery) {
+        // 必须以 depVersion 作为 key：仅切模块总开关时 rows 内容不会变化（子字段本身没有 dependsOn），
+        // remember 用结构相等比较会误判缓存仍有效，导致折叠区不展开、必须退出重进才能看到。
+        val sections = remember(rows, depVersion, searchQuery) {
                 val query = searchQuery.trim()
                 val list = ArrayList<Pair<String?, MutableList<GroupFieldsRow.Field>>>()
                 var title: String? = null
@@ -457,6 +460,8 @@ private fun GroupFieldRow(
                 val group = ModelGroup.entries.find { it.name == groupCode }
                 val pageUrl = if (field.code == "enable" && alipayPageForGroup(group) == null) {
                     alipayPageForModel(row.modelCode)
+                } else if (field.code != "enable" && alipayPageForGroup(group) == null) {
+                    alipayPageForField(row.modelCode, field.code)
                 } else {
                     null
                 }

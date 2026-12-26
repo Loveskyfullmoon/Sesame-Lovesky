@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- 关于页自动更新：下载 APK 后调起系统安装器 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
@@ -101,12 +103,27 @@
             android:resizeableActivity="true" />
 
         <activity
+            android:name=".ui.miuix.MiuixConfigProfilesActivity"
+            android:exported="false"
+            android:resizeableActivity="true" />
+
+        <activity
+            android:name=".ui.miuix.MiuixFriendManageActivity"
+            android:exported="false"
+            android:resizeableActivity="true" />
+
+        <activity
             android:name=".ui.miuix.MiuixAIChatActivity"
             android:exported="false"
             android:resizeableActivity="true" />
 
         <activity
             android:name=".ui.miuix.MiuixAboutActivity"
+            android:exported="false"
+            android:resizeableActivity="true" />
+
+        <activity
+            android:name=".ui.miuix.MiuixDonateActivity"
             android:exported="false"
             android:resizeableActivity="true" />
 

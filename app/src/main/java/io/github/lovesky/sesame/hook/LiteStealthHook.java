@@ -59,6 +59,7 @@ public final class LiteStealthHook {
     private static boolean isContainer(Activity activity) {
         String name = activity.getClass().getName();
         return name.contains("XRiverActivity") || name.contains("H5Activity")
+                || name.contains("SchemeLauncherActivity")
                 || name.contains("Nebula") || name.contains("nebulax");
     }
 

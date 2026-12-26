@@ -1790,14 +1790,19 @@ public class SesameSports extends ModelTask {
             if (ctx == null) {
                 return false;
             }
+            // 后台时不拉起容器，避免把支付宝任务栈顶到前台占用用户正在使用的应用
+            if (!ApplicationHook.isAlipayForeground()) {
+                Log.debug("[" + TAG + "] 支付宝不在前台，跳过打开容器: " + what);
+                return false;
+            }
             String target = url;
             if (url.startsWith("http://") || url.startsWith("https://")) {
                 target = "alipays://platformapi/startapp?appId=20000067&url="
                         + android.net.Uri.encode(url);
             }
             Intent intent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            // 声明「接下来这个容器请隐形」: 容器 onResume 之前会把窗口改成全屏透明 + 不挡触摸
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            // 声明「接下来这个容器请隐形」: 容器 onResume 时会把全尺寸窗口移出屏幕，且不抢焦点、不挡触摸
             SesameSportsWindow.arm();
             ctx.startActivity(intent);
             Log.debug("[" + TAG + "] open " + what + " => " + target);

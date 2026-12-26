@@ -244,6 +244,11 @@ public abstract class IsolatedRewardTask extends ModelTask {
             this.state.put(IsolatedRewardTask.this.nextKey(),
                     Long.valueOf(System.currentTimeMillis() + 86400000));
         }
+
+        /** 指定本模型下一轮的最早执行时间（如对齐到次日 0 点）。 */
+        public void scheduleNextAt(long atMillis) {
+            this.state.put(IsolatedRewardTask.this.nextKey(), Long.valueOf(atMillis));
+        }
     }
 
     private static final class Stopped extends Exception {

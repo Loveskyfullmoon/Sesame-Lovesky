@@ -58,7 +58,7 @@ public class FriendAddModel extends ModelTask {
     private BooleanModelField contactsCommonOnly;
     /** 手机号码前缀开关：通讯录来源是否包含「前缀生成的那 1000 个号码」 */
     private BooleanModelField contactPrefixEnabled;
-    /** 8 位手机号前缀，如 13980853 */
+    /** 8 位手机号前缀（脱敏示例：139****53） */
     private StringModelField contactPrefix;
     private io.github.lovesky.sesame.data.modelFieldExt.TextModelField.ReadOnlyTextModelField contactsStats;
     private SelectModelField groupList;
@@ -166,8 +166,8 @@ public class FriendAddModel extends ModelTask {
                 "contactPrefixEnabled", "使用手机号码前缀生成的号码", false)
                 .setDescription("打开后，通讯录来源除导入的号码外，还会用「开始生成通讯录」生成的那 1000 个号码去搜"));
         modelFields.addField(contactPrefix = new StringModelField(
-                "contactPrefix", "手机号码前缀(前 8 位)", "13980853")
-                .setDescription("例如填 13980853，生成时自动补 000~999，凑成 13980853000 ~ 13980853999"));
+                "contactPrefix", "手机号码前缀(前 8 位)", "")
+                .setDescription("填 8 位手机号段（脱敏示例：139****53），生成时自动补 000~999 凑成完整号码"));
         modelFields.addField(new io.github.lovesky.sesame.data.modelFieldExt.EmptyModelField(
                 "contactsImport", "导入通讯录（TXT，一行一个手机号）", this::doImportContacts));
         modelFields.addField(new io.github.lovesky.sesame.data.modelFieldExt.EmptyModelField(

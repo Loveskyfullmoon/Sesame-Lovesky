@@ -61,51 +61,94 @@ public class OtherTask extends ModelTask {
     private void runHaoJia() {
         Log.record("好家无忧卡开始执行");
         try {
-            try {
-                String signRaw = HaoJiaRpcCall.querySignIn();
-                if (signRaw == null || signRaw.isEmpty()) {
-                    Log.record("好家无忧卡：签到查询无响应");
-                } else {
-                    JSONObject signResp = new JSONObject(signRaw);
-                    if (!ok(signResp)) {
-                        Log.record("好家无忧卡：签到查询未成功" + messageOf(signResp));
-                    } else {
-                        JSONObject signComponent = component(signResp, "independent_component_sign_in_00966139_independent_component_sign_in_recall");
-                        JSONObject signContent = signComponent == null ? null : signComponent.optJSONObject("content");
-                        JSONArray signList = signContent == null ? null : signContent.optJSONArray("playSignInOrderInfoList");
-                        if (signList == null || signList.length() == 0) {
-                            Log.record("好家无忧卡：当前无可签到项");
-                        } else {
-                            JSONObject signItem = signList.optJSONObject(0);
-                            JSONObject templateInfo = signItem == null ? null : signItem.optJSONObject("playSignInTemplateInfo");
-                            String signCode = templateInfo == null ? "" : templateInfo.optString("code", "");
-                            JSONArray records = signItem == null ? null : signItem.optJSONArray("signInRecordInfoList");
-                            if (signCode.isEmpty()) {
-                                Log.record("好家无忧卡：签到任务缺少 code，跳过");
-                            } else if (hasSignedToday(records)) {
-                                Log.record("好家无忧卡：今日已签到");
-                            } else {
-                                String signResultRaw = HaoJiaRpcCall.doSignIn(signCode);
-                                JSONObject signResult = signResultRaw == null || signResultRaw.isEmpty() ? null : new JSONObject(signResultRaw);
-                                if (ok(signResult)) {
-                                    Log.record("好家无忧卡签到完成");
-                                } else {
-                                    Log.record("好家无忧卡签到未成功" + messageOf(signResult));
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                Log.record("好家无忧卡签到查询异常: " + t.getClass().getSimpleName());
-            }
+            runHaoJiaSignIn();
+            runHaoJiaTasks();
+        } catch (Throwable th) {
+            Log.i(TAG, "好家无忧卡执行异常");
+            Log.printStackTrace(TAG, th);
+        }
+    }
 
-            JSONObject taskResp = new JSONObject(HaoJiaRpcCall.queryTaskList());
+    /** 好家缴费金活动页签到（页面当前组件 independent_component_sign_in_03386004） */
+    private void runHaoJiaSignIn() {
+        try {
+            String signRaw = HaoJiaRpcCall.querySignIn();
+            if (signRaw == null || signRaw.isEmpty()) {
+                Log.record("好家无忧卡：签到查询无响应");
+                return;
+            }
+            JSONObject signResp = new JSONObject(signRaw);
+            if (!ok(signResp)) {
+                Log.record("好家无忧卡：签到查询未成功" + messageOf(signResp));
+                return;
+            }
+            JSONObject signComponent = findComponent(signResp, "sign_in");
+            JSONObject signContent = signComponent == null ? null : signComponent.optJSONObject("content");
+            JSONArray signList = findSignList(signContent);
+            if (signList == null || signList.length() == 0) {
+                Log.record("好家无忧卡：当前无可签到项"
+                        + (signComponent == null ? "" : "（isDisplay=" + signComponent.opt("isDisplay") + "）"));
+                return;
+            }
+            int signed = 0;
+            int already = 0;
+            for (int i = 0; i < signList.length(); i++) {
+                JSONObject signItem = signList.optJSONObject(i);
+                if (signItem == null) {
+                    continue;
+                }
+                JSONObject templateInfo = signItem.optJSONObject("playSignInTemplateInfo");
+                String signCode = templateInfo == null ? "" : templateInfo.optString("code", "");
+                if (signCode.isEmpty()) {
+                    signCode = signItem.optString("code", "");
+                }
+                if (signCode.isEmpty()) {
+                    signCode = signItem.optString("templateCode", "");
+                }
+                if (signCode.isEmpty()) {
+                    Log.record("好家无忧卡：签到任务缺少 code，跳过");
+                    continue;
+                }
+                if (hasSignedToday(signItem)) {
+                    already++;
+                    continue;
+                }
+                JSONObject signResult = parseObject(HaoJiaRpcCall.doSignIn(signCode));
+                JSONObject resultComp = findComponent(signResult, "sign_in");
+                boolean success = ok(signResult) && (resultComp == null || resultComp.optBoolean("isSuccess", true));
+                if (success) {
+                    signed++;
+                    Log.record("好家无忧卡签到完成");
+                } else {
+                    Log.record("好家无忧卡签到未成功" + messageOf(resultComp == null ? signResult : resultComp));
+                }
+                sleep(800 + (long) (Math.random() * 600));
+            }
+            if (signed == 0 && already > 0) {
+                Log.record("好家无忧卡：今日已签到");
+            }
+        } catch (Throwable t) {
+            Log.record("好家无忧卡签到执行异常: " + t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * 扫描好家缴费金活动页任务并自动完成：
+     * 每个未完成任务先 apply 领取（拿到 recordNo），再 process 提交完成；
+     * 页面上的 userPush/clickJump 逛一逛类任务与 eventPush 任务都会尝试。
+     */
+    private void runHaoJiaTasks() {
+        try {
+            JSONObject taskResp = parseObject(HaoJiaRpcCall.queryTaskList());
+            if (taskResp == null) {
+                Log.record("好家无忧卡：任务列表查询无响应");
+                return;
+            }
             if (!ok(taskResp)) {
                 Log.record("好家无忧卡：任务列表查询未成功" + messageOf(taskResp));
                 return;
             }
-            JSONObject taskComponent = component(taskResp, "independent_component_task_reward_00793835_independent_component_task_reward_query");
+            JSONObject taskComponent = findComponent(taskResp, "task_reward");
             JSONObject taskContent = taskComponent == null ? null : taskComponent.optJSONObject("content");
             JSONArray tasks = taskContent == null ? null : taskContent.optJSONArray("playTaskOrderInfoList");
             if (tasks == null) {
@@ -113,10 +156,11 @@ public class OtherTask extends ModelTask {
                 return;
             }
             int total = 0;
+            int userPush = 0;
             int eventPush = 0;
-            int risk = 0;
             int actionable = 0;
             int done = 0;
+            int escaped = 0;
             int finished = 0;
             for (int i = 0; i < tasks.length(); i++) {
                 JSONObject task = tasks.optJSONObject(i);
@@ -124,55 +168,127 @@ public class OtherTask extends ModelTask {
                     continue;
                 }
                 total++;
-                JSONObject displayInfo = task.optJSONObject("displayInfo");
-                String name = displayInfo == null ? "" : displayInfo.optString("activityName", "");
-                if (name.isEmpty()) {
-                    name = task.optString("code", "未知任务");
-                }
+                String name = haoJiaTaskName(task);
                 String status = task.optString("taskStatus");
-                if (!"init".equals(status)) {
-                    finished++;
-                    Log.i(TAG, "好家无忧卡任务非 init[" + name + "] status=" + status);
-                    continue;
-                }
-                if ("eventPush".equals(task.optString("advanceType"))) {
-                    eventPush++;
-                    Log.i(TAG, "好家无忧卡跳过事件推送任务[" + name + "]");
-                    continue;
-                }
-                if (containsRisk(name)) {
-                    risk++;
-                    Log.i(TAG, "好家无忧卡跳过风控任务[" + name + "]");
-                    continue;
-                }
                 String code = task.optString("code");
-                if (code.isEmpty()) {
-                    risk++;
+                boolean isEventPush = "eventPush".equals(task.optString("advanceType"));
+                String recordNo = task.optString("recordNo", "");
+                if ("finish".equals(status) || "rewarded".equals(status)) {
+                    finished++;
                     continue;
                 }
-                // 服务端对任务提交有频率限制（1 秒 1 个会触发"操作太频繁"），
-                // 逐个之间留 1.5~2.5 秒随机间隔，宁可慢一点也不要被限流整轮失败
+                if (!"init".equals(status) && !"claim".equals(status) && !"receive".equals(status)) {
+                    finished++;
+                    continue;
+                }
+                if (isEventPush) {
+                    eventPush++;
+                } else {
+                    userPush++;
+                }
+                if (code.isEmpty()) {
+                    continue;
+                }
+                // 服务端对任务提交有频率限制（1 秒 1 个会触发"操作太频繁"），逐个之间留随机间隔
                 if (actionable > 0) {
                     sleep(1500 + (long) (Math.random() * 1000));
                 }
                 actionable++;
-                int browseTime = displayInfo == null ? 0 : displayInfo.optInt("browseTime", 0);
-                if (browseTime > 0) {
-                    sleep(((long) browseTime) * 1000);
+                boolean success = false;
+                try {
+                    if (recordNo.isEmpty()) {
+                        JSONObject applyResp = parseObject(HaoJiaRpcCall.applyTask(code));
+                        JSONObject applyComp = findComponent(applyResp, "task_reward");
+                        boolean applyOk = ok(applyResp) && (applyComp == null || applyComp.optBoolean("isSuccess", true));
+                        JSONObject applyContent = applyComp == null ? null : applyComp.optJSONObject("content");
+                        JSONObject claimed = applyContent == null ? null : applyContent.optJSONObject("claimedTask");
+                        recordNo = claimed == null ? "" : claimed.optString("recordNo", "");
+                        if (recordNo.isEmpty() && applyContent != null) {
+                            recordNo = applyContent.optString("recordNo", "");
+                        }
+                        if (!recordNo.isEmpty()) {
+                            Log.i(TAG, "好家无忧卡任务已领取[" + name + "]#" + recordNo
+                                    + (isEventPush ? "（事件任务）" : ""));
+                        } else {
+                            String error = messageOf(applyContent == null ? (applyComp == null ? applyResp : applyComp) : applyContent);
+                            if (error.isEmpty()) {
+                                error = messageOf(applyComp == null ? applyResp : applyComp);
+                            }
+                            Log.i(TAG, "好家无忧卡任务领取未成功[" + name + "]" + error
+                                    + (isEventPush ? "（事件任务）" : ""));
+                        }
+                    }
+                    if (!recordNo.isEmpty()) {
+                        sleep(700 + (long) (Math.random() * 400));
+                        JSONObject processResp = parseObject(HaoJiaRpcCall.processTask(code, recordNo));
+                        JSONObject processComp = findComponent(processResp, "task_reward");
+                        JSONObject processContent = processComp == null ? null : processComp.optJSONObject("content");
+                        JSONObject processed = processContent == null ? null : processContent.optJSONObject("processedTask");
+                        String afterStatus = processed == null ? "" : processed.optString("taskStatus", "");
+                        String rewardStatus = processed == null ? "" : processed.optString("rewardStatus", "");
+                        boolean processOk = ok(processResp)
+                                && (processComp == null || processComp.optBoolean("isSuccess", true))
+                                && ("finish".equals(afterStatus) || "rewarded".equals(afterStatus)
+                                || "success".equalsIgnoreCase(rewardStatus));
+                        if (processOk) {
+                            success = true;
+                            done++;
+                            Log.record("好家无忧卡完成任务 " + name
+                                    + (isEventPush ? "（事件任务）" : "")
+                                    + ("success".equalsIgnoreCase(rewardStatus) ? "#奖励已发" : ""));
+                        } else {
+                            String error = messageOf(processContent == null ? (processComp == null ? processResp : processComp) : processContent);
+                            if (error.isEmpty()) {
+                                error = messageOf(processComp == null ? processResp : processComp);
+                            }
+                            Log.i(TAG, "好家无忧卡任务提交未完成[" + name + "] status=" + afterStatus
+                                    + " reward=" + rewardStatus + error
+                                    + (isEventPush ? "（事件规则任务）" : ""));
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.record("好家无忧卡任务提交异常[" + name + "]: " + t.getClass().getSimpleName());
                 }
-                JSONObject applyResp = new JSONObject(HaoJiaRpcCall.applyTask(code));
-                if (ok(applyResp)) {
-                    done++;
-                    Log.record("好家无忧卡完成任务 " + name);
-                } else {
-                    Log.record("好家无忧卡任务未成功[" + name + "]" + messageOf(applyResp));
+                if (!success) {
+                    escaped++;
                 }
             }
-            Log.record("好家无忧卡：任务共" + total + "个，可自动" + actionable + "个，事件推送" + eventPush
-                    + "个，风控跳过" + risk + "个，非init" + finished + "个，本轮完成" + done + "个");
+            Log.record("好家无忧卡：任务共" + total + "个，逛一逛/推送任务" + userPush + "个，事件任务" + eventPush
+                    + "个，非待完成" + finished + "个，本轮完成" + done + "个，未完成" + escaped + "个");
         } catch (Throwable th) {
-            Log.i(TAG, "好家无忧卡执行异常");
+            Log.i(TAG, "好家无忧卡任务执行异常");
             Log.printStackTrace(TAG, th);
+        }
+    }
+
+    private static String haoJiaTaskName(JSONObject task) {
+        String name = "";
+        JSONObject templateExt = task.optJSONObject("templateExtInfo");
+        if (templateExt != null) {
+            name = templateExt.optString("activityName", "");
+        }
+        if (name.isEmpty()) {
+            JSONObject ext = task.optJSONObject("extInfo");
+            name = ext == null ? "" : ext.optString("activityName", "");
+        }
+        if (name.isEmpty()) {
+            JSONObject displayInfo = task.optJSONObject("displayInfo");
+            name = displayInfo == null ? "" : displayInfo.optString("activityName", "");
+        }
+        if (name.isEmpty()) {
+            name = task.optString("code", "未知任务");
+        }
+        return name;
+    }
+
+    private static JSONObject parseObject(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return new JSONObject(raw);
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -201,8 +317,71 @@ public class OtherTask extends ModelTask {
         return jSONObjectOptJSONObject.optJSONObject(str);
     }
 
+    /** 按关键字模糊查找组件（组件 code 版本变化时兜底） */
+    private static JSONObject findComponent(JSONObject json, String keyword) {
+        JSONObject components = json == null ? null : json.optJSONObject("components");
+        if (components == null) {
+            return null;
+        }
+        java.util.Iterator<String> keys = components.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (key != null && key.contains(keyword)) {
+                JSONObject value = components.optJSONObject(key);
+                if (value != null) {
+                    return value;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 兼容多种签到列表字段名 */
+    private static JSONArray findSignList(JSONObject content) {
+        if (content == null) {
+            return null;
+        }
+        for (String key : new String[]{"playSignInOrderInfoList", "signInOrderInfoList",
+                "playSignInOrderList", "signInList", "taskList"}) {
+            JSONArray array = content.optJSONArray(key);
+            if (array != null) {
+                return array;
+            }
+        }
+        return null;
+    }
+
     private static boolean containsRisk(String str) {
         return str.contains("流量") || str.contains("话费") || str.contains("理财") || str.contains("保险") || str.contains("购车") || str.contains("开通") || str.contains("办理") || str.contains("咨询") || str.contains("黄金");
+    }
+
+    private static boolean hasSignedToday(JSONObject signItem) {
+        if (signItem == null) {
+            return false;
+        }
+        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
+        format.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+        String today = format.format(new Date());
+        if (today.equals(signItem.optString("latestSignInDate", ""))) {
+            return true;
+        }
+        if (hasSignedToday(signItem.optJSONArray("signInRecordInfoList"))) {
+            return true;
+        }
+        JSONArray cycles = signItem.optJSONArray("playSignInCycleInstanceInfoList");
+        for (int i = 0; cycles != null && i < cycles.length(); i++) {
+            JSONObject cycle = cycles.optJSONObject(i);
+            if (cycle == null) {
+                continue;
+            }
+            if (today.equals(cycle.optString("latestSignInDate", ""))) {
+                return true;
+            }
+            if (hasSignedToday(cycle.optJSONArray("signInRecordInfoList"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean hasSignedToday(JSONArray jSONArray) {

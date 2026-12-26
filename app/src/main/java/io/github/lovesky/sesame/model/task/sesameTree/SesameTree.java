@@ -12,10 +12,12 @@ import io.github.lovesky.sesame.data.ModelFields;
 import io.github.lovesky.sesame.data.ModelGroup;
 import io.github.lovesky.sesame.data.modelFieldExt.BooleanModelField;
 import io.github.lovesky.sesame.data.task.ModelTask;
+import io.github.lovesky.sesame.hook.Toast;
 import io.github.lovesky.sesame.model.base.TaskCommon;
 import io.github.lovesky.sesame.model.task.antMember.AntMemberRpcCall;
 import io.github.lovesky.sesame.util.Log;
 import io.github.lovesky.sesame.util.MessageUtil;
+import io.github.lovesky.sesame.util.Status;
 import io.github.lovesky.sesame.util.StringUtil;
 
 /**
@@ -96,6 +98,7 @@ public class SesameTree extends ModelTask {
         }
         JSONObject result = optPath(homeJson, "extInfo", "zhimaTreeHomePageQueryResult");
         if (result != null) {
+            checkTreeMature(result);
             handleTasks(result.optJSONArray("browseTaskList"), handled);
             handleTasks(result.optJSONArray("taskStatusList"), handled);
         }
@@ -233,6 +236,9 @@ public class SesameTree extends ModelTask {
         if (result == null) {
             return;
         }
+        if (checkTreeMature(result)) {
+            return;
+        }
         int score = result.optInt("purificationScore", result.optInt("currentCleanNum", 0));
         String treeCode = "ZHIMA_TREE";
         int clicks = score / 100;
@@ -265,6 +271,9 @@ public class SesameTree extends ModelTask {
             }
             if (!isOk(cleanJson)) {
                 logFailure("净化", cleanJson);
+                if (isMatureResponse(cleanJson)) {
+                    checkTreeMature(null);
+                }
                 return;
             }
             JSONObject ext = cleanJson.optJSONObject("extInfo");
@@ -287,6 +296,68 @@ public class SesameTree extends ModelTask {
             Log.record(msg + " ✅");
             sleepQuietly(CLEAN_INTERVAL_MS);
         }
+    }
+
+    /** 净化返回「已满级/已成熟」等提示说明芝麻树已成熟，可去兑换礼品 */
+    private static boolean isMatureResponse(JSONObject json) {
+        if (json == null) {
+            return false;
+        }
+        String code = json.optString("resultCode", json.optString("errorCode", ""));
+        if ("20030422".equals(code)) {
+            return true;
+        }
+        String text = json.optString("resultDesc", "")
+                + " " + json.optString("errorMsg", "")
+                + " " + json.optString("memo", "")
+                + " " + json.optString("desc", "");
+        return text.contains("满级") || text.contains("成熟") || text.contains("兑换礼品");
+    }
+
+    /**
+     * 检查芝麻树是否已成熟：优先根据首页返回树状态判断；返回 true 表示已成熟。
+     * 成熟后每日提醒一次用户去芝麻树兑换礼品。
+     */
+    private static boolean checkTreeMature(JSONObject result) {
+        if (result == null) {
+            return Status.hasFlagToday("SesameTree::matureReminder");
+        }
+        boolean mature = isMatureNode(result);
+        JSONArray trees = result.optJSONArray("trees");
+        if (!mature && trees != null && trees.length() > 0) {
+            mature = isMatureNode(trees.optJSONObject(0));
+        }
+        if (!mature) {
+            JSONObject treeInfo = result.optJSONObject("currentTreeInfo");
+            mature = isMatureNode(treeInfo);
+        }
+        if (mature && !Status.hasFlagToday("SesameTree::matureReminder")) {
+            Status.flagToday("SesameTree::matureReminder");
+            String msg = "芝麻树🌳已成熟，请去芝麻树兑换礼品";
+            Log.record(msg);
+            Log.other(msg);
+            Toast.show(msg, true);
+        }
+        return mature;
+    }
+
+    private static boolean isMatureNode(JSONObject node) {
+        if (node == null) {
+            return false;
+        }
+        for (String key : new String[]{"isMature", "mature", "isFullLevel", "fullLevel",
+                "canExchange", "canExchangeGift", "canReceiveGift", "canGetGift", "canClaimGift"}) {
+            if (node.optBoolean(key, false)) {
+                return true;
+            }
+        }
+        for (String key : new String[]{"treeStatus", "status", "treeState", "state", "stage"}) {
+            String value = node.optString(key, "").toUpperCase();
+            if (value.contains("MATURE") || value.contains("FULL") || value.contains("EXCHANGE")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static JSONObject optPath(JSONObject json, String first, String second) {

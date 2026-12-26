@@ -274,10 +274,10 @@ public final class SesameSportsWindow {
 
     private static void hide(final Activity activity) {
         // 时机很关键: onResume 之前 Window 还没 attach 到 WindowManager, 那时 setAttributes
-        // 会被随后的 addView 覆盖掉, alpha 不生效。所以立刻改一次, 再在 attach 之后连补几次。
+        // 会被随后的 addView 覆盖掉, 参数不生效。所以立刻改一次, 再在 attach 之后连补几次。
         //
-        // 2026-12-13 14:xx 实测: 把窗口 x 挪到 -4000 反而整块变黑而且返回键无响应,
-        // 所以不用"移出屏幕", 只靠 alpha=0 + 不接收触摸。这套参数是用户实测过"不闪"的组合。
+        // 窗口参数与 LiteStealthHook 保持一致：全尺寸移到屏幕右侧（x=屏幕宽度），不使用负坐标，
+        // 也不再使用 alpha=0 透明窗口（透明窗口不会推进真实游戏任务）。
         hideOnce(activity);
         postHide(activity, 80L);
         postHide(activity, 260L);
@@ -321,21 +321,24 @@ public final class SesameSportsWindow {
                     return;
                 }
                 WindowManager.LayoutParams lp = window.getAttributes();
-                // 尺寸保持全屏: 页面按正常手机屏幕布局, 曝光判定才不会失败
+                // 尺寸保持全屏: 页面按正常手机屏幕布局, 曝光判定才不会失败。
+                // 采用「全尺寸移出屏幕」而不是 alpha=0 透明: 透明窗口测试中页面不会推进任务，
+                // 移出屏幕能让容器保持正常绘制与上报，同时用户看不到、也点不到。
                 lp.width = WindowManager.LayoutParams.MATCH_PARENT;
                 lp.height = WindowManager.LayoutParams.MATCH_PARENT;
-                // 完全透明 + 不挡触摸 + 不抢焦点。不用 x 偏移, 偏移会让部分 ROM 整块填充黑色。
-                lp.x = 0;
+                lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                lp.x = activity.getResources().getDisplayMetrics().widthPixels;
                 lp.y = 0;
-                lp.alpha = 0f;
+                lp.alpha = 1f;
                 lp.dimAmount = 0f;
-                lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                lp.flags |= WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
                 window.setAttributes(lp);
                 android.view.View decor = window.getDecorView();
                 if (decor != null) {
-                    decor.setAlpha(0f);
+                    decor.setAlpha(1f);
                 }
                 Log.record("体育游乐记🫥 容器已移出屏幕: " + activity.getClass().getSimpleName());
             } catch (Throwable t) {

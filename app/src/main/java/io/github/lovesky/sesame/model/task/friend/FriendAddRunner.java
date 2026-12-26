@@ -165,7 +165,7 @@ public final class FriendAddRunner {
         public boolean contactsCommonOnly;
         /** 手机号码前缀开关：打开后通讯录来源包含「生成的前缀号码」那一份 */
         public boolean contactPrefixEnabled;
-        /** 8 位手机号前缀（生成号码用，例如 13980853） */
+        /** 8 位手机号前缀（生成号码用，日志/界面按脱敏形式展示） */
         public String contactPrefix;
         public Set<String> groupIds = new LinkedHashSet<>();
         public int intervalMaxMin = 10;
@@ -1804,7 +1804,7 @@ public final class FriendAddRunner {
         try {
             String p = prefix8 == null ? "" : prefix8.trim().replaceAll("[^0-9]", "");
             if (!p.matches("1\\d{7}")) {
-                return "前缀要 8 位手机号段，例如 13980853";
+                return "前缀要 8 位手机号段（脱敏示例：139****53）";
             }
             java.io.File dir = FileUtil.getFriendAddStateFile().getParentFile();
             StringBuilder sb = new StringBuilder();
@@ -1812,8 +1812,9 @@ public final class FriendAddRunner {
                 sb.append(p).append(String.format(java.util.Locale.ROOT, "%03d", i)).append('\n');
             }
             FileUtil.write2File(sb.toString(), new java.io.File(dir, CONTACTS_GEN_FILE));
-            Log.record("自动加好友📇生成通讯录：" + p + "000 ~ " + p + "999 共 1000 个号码");
-            return "已生成 " + p + "000 ~ " + p + "999 共 1000 个号码";
+            String masked = maskPhone(p);
+            Log.record("自动加好友📇生成通讯录：" + masked + "xxx 共 1000 个号码");
+            return "已生成 " + masked + "xxx 共 1000 个号码";
         } catch (Throwable t) {
             Log.err(TAG, "generateContacts err:", t);
             return "生成失败：" + t;

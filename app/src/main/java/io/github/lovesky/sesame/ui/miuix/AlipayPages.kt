@@ -85,6 +85,32 @@ internal fun alipayPageForModel(modelCode: String?): String? {
         "DailyCash" ->
             "alipays://platformapi/startapp?appId=2060090000407009&url=" +
                 Uri.encode("https://render.alipay.com/p/yuyan/180020010001297409/index.html?caprMode=sync")
+        // 芝麻树（芝麻信用 H5 活动页，hid 180020010001269849）
+        "SesameTree" ->
+            "alipays://platformapi/startapp?appId=20000067&url=" +
+                Uri.encode("https://render.alipay.com/p/yuyan/180020010001269849/zmTree.html?caprMode=sync&chInfo=ch_zmzltf__chsub_xinyongsyyingxiaowei")
+        // 实体红包任务：支付有礼页面（每日抽好礼/金币夺宝/做任务得红包/合成美食得红包）
+        "PromoprodRewards" -> alipayApp("20002183")
+        else -> null
+    }
+}
+
+/** 单个功能字段（非模块开关）对应的支付宝入口：好家无忧卡、包裹游历裹粒橙等内嵌在其他任务里的功能。 */
+internal fun alipayPageForField(modelCode: String?, fieldCode: String?): String? {
+    if (modelCode == null || fieldCode == null) return null
+    return when (modelCode) {
+        // 好家无忧卡：生活缴费小程序内的卡片活动
+        "OtherTask" -> when (fieldCode) {
+            "haojiaWuyou" -> alipayApp("2021001164644764")
+            // 我的快递 → 底部「包裹游历」页
+            "parcelJourney" -> alipayApp("2021001102660294")
+            else -> null
+        }
+        // 我的快递 | 福利加（实体红包任务入口已改到支付有礼页面）
+        "AntMember" -> when (fieldCode) {
+            "KuaiDiFuLiJia" -> alipayApp("20002183")
+            else -> null
+        }
         else -> null
     }
 }

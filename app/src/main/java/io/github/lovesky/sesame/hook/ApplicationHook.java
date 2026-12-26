@@ -165,6 +165,36 @@ public class ApplicationHook extends XposedModule {
         ApplicationHook.offline = offline;
     }
 
+    /**
+     * 当前支付宝主进程是否处于前台。
+     * <p>模块在后台自动跑任务时如果直接 startActivity 拉起 H5/小游戏容器，会把整个支付宝任务栈
+     * 顶到前台，遮挡用户正在用的其他应用。后台场景应先跳过，等支付宝回到前台再执行。
+     */
+    public static boolean isAlipayForeground() {
+        try {
+            Context ctx = context;
+            if (ctx == null) {
+                return true;
+            }
+            android.app.ActivityManager am =
+                    (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) {
+                return true;
+            }
+            int pid = android.os.Process.myPid();
+            java.util.List<android.app.ActivityManager.RunningAppProcessInfo> list = am.getRunningAppProcesses();
+            if (list != null) {
+                for (android.app.ActivityManager.RunningAppProcessInfo info : list) {
+                    if (info != null && info.pid == pid) {
+                        return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
     @Override
     public void onModuleLoaded(@NonNull XposedModuleInterface.ModuleLoadedParam param) {
         XHelpers.init(this);
@@ -1699,9 +1729,162 @@ public class ApplicationHook extends XposedModule {
         }
     }
 
+    private static final String[] ROOT_SHELL_CANDIDATES = {
+            "/system/bin/su", "su", "/debug_ramdisk/su", "/sbin/su", "/data/adb/ksu/bin/su"
+    };
+
+    /**
+     * 超时重启：与首页右上角「重启支付宝」一致——
+     * 有可用 root 时用 am force-stop 强制结束再拉起；无 root 时发模块重载广播并拉起支付宝。
+     */
+    public static void timeoutRestart() {
+        Thread thread = new Thread(() -> {
+            try {
+                String component = resolveAlipayComponent();
+                // 启动规则与首页右上角「重启支付宝」保持一致：先探测 root 是否真正可用
+                boolean hasRoot = isRootAvailable();
+                if (hasRoot && rootForceStopAndStart(component)) {
+                    Log.record("超时重启：已通过 root 强制重启支付宝");
+                    return;
+                }
+                Log.record(hasRoot ? "超时重启：root 重启未成功，改用模块重载 + 拉起支付宝"
+                        : "超时重启：未获得可用 root，改用模块重载 + 拉起支付宝");
+                restartByBroadcast();
+                try {
+                    Thread.sleep(600);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                try {
+                    Intent launch = resolveAlipayLaunchIntent();
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                        context.startActivity(launch);
+                        Log.record("超时重启：已发送模块重载广播并拉起支付宝");
+                    }
+                } catch (Throwable th) {
+                    Log.err(TAG, "超时重启拉起支付宝失败:", th);
+                }
+            } catch (Throwable th) {
+                Log.err(TAG, "timeoutRestart err:", th);
+            }
+        }, "Sesame-TimeoutRestart");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** 探测 root 是否可用：逐个尝试常见 su 路径并执行 id，exit=0 且输出含 uid=0 */
+    private static boolean isRootAvailable() {
+        for (String bin : ROOT_SHELL_CANDIDATES) {
+            try {
+                java.lang.Process process = Runtime.getRuntime().exec(new String[]{bin, "-c", "id"});
+                try {
+                    process.getOutputStream().close();
+                } catch (Throwable ignored) {
+                }
+                if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                    try {
+                        process.destroy();
+                    } catch (Throwable ignored) {
+                    }
+                    continue;
+                }
+                String text = readProcessText(process.getInputStream());
+                if (process.exitValue() == 0 && text.contains("uid=0")) {
+                    return true;
+                }
+            } catch (Throwable th) {
+                Log.i(TAG, "root 探测异常 " + bin + ": " + th.getMessage());
+            }
+        }
+        return false;
+    }
+
+    private static String readProcessText(java.io.InputStream in) {
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[256];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), "UTF-8");
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String resolveAlipayComponent() {
+        Intent launch = resolveAlipayLaunchIntent();
+        if (launch != null && launch.getComponent() != null) {
+            return launch.getComponent().flattenToString();
+        }
+        return "com.eg.android.AlipayGphone/com.eg.android.AlipayGphone.AlipayLogin";
+    }
+
+    /** 取启动入口（与首页重启一致）：launcher intent → MAIN/LAUNCHER 查询 → 登录 Activity */
+    private static Intent resolveAlipayLaunchIntent() {
+        try {
+            android.content.pm.PackageManager pm = context.getPackageManager();
+            Intent launch = pm.getLaunchIntentForPackage("com.eg.android.AlipayGphone");
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                return launch;
+            }
+            Intent probe = new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setPackage("com.eg.android.AlipayGphone");
+            java.util.List<android.content.pm.ResolveInfo> resolved = pm.queryIntentActivities(probe, 0);
+            if (resolved != null && !resolved.isEmpty()) {
+                android.content.pm.ActivityInfo info = resolved.get(0).activityInfo;
+                return new Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setComponent(new android.content.ComponentName(info.packageName, info.name))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            Intent login = new Intent()
+                    .setComponent(new android.content.ComponentName("com.eg.android.AlipayGphone",
+                            "com.eg.android.AlipayGphone.AlipayLogin"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            return pm.resolveActivity(login, 0) != null ? login : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 通过 root shell 执行 force-stop → sleep → start，成功返回 true；整条命令在 su 进程里执行，不受杀进程影响 */
+    private static boolean rootForceStopAndStart(String component) {
+        String cmd = "am force-stop com.eg.android.AlipayGphone >/dev/null 2>&1; "
+                + "sleep 1.5; am start -n " + component + " >/dev/null 2>&1";
+        for (String bin : ROOT_SHELL_CANDIDATES) {
+            try {
+                java.lang.Process process = Runtime.getRuntime().exec(new String[]{bin, "-c", cmd});
+                try {
+                    process.getOutputStream().close();
+                } catch (Throwable ignored) {
+                }
+                boolean finished = process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS);
+                if (!finished) {
+                    try {
+                        process.destroy();
+                    } catch (Throwable ignored) {
+                    }
+                    continue;
+                }
+                if (process.exitValue() == 0) {
+                    return true;
+                }
+            } catch (Throwable th) {
+                Log.i(TAG, "root 重启尝试失败 " + bin + ": " + th.getMessage());
+            }
+        }
+        return false;
+    }
+
     public static void restartByBroadcast() {
         try {
             Intent intent = new Intent("com.eg.android.AlipayGphone.lovesky.restart");
+            intent.setPackage("com.eg.android.AlipayGphone");
             // 宿主前台服务被销毁后的自救：重载完要紧接着跑一轮，否则要白等一个查询间隔
             intent.putExtra("exec", true);
             context.sendBroadcast(intent);

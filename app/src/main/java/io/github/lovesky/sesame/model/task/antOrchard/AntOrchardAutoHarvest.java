@@ -131,7 +131,7 @@ public class AntOrchardAutoHarvest {
             if (seedSource == SEED_SOURCE_ALIPAY) {
                 Log.record(LOG_TAG + "支付宝种子选用: " + seedName);
             } else {
-                Log.record(LOG_TAG + "淘宝途径默认选第一个有库存种子: " + seedName);
+                Log.record(LOG_TAG + "淘宝20-30元档选用: " + seedName);
             }
 
             TimeUtil.sleep(getRandomDelay());
@@ -143,10 +143,20 @@ public class AntOrchardAutoHarvest {
                 Log.farm(LOG_TAG + "种植" + seedName + "成功");
                 Toast.show("芭芭农场已种植: " + seedName);
                 return true;
-            } else {
-                Log.record(LOG_TAG + "种植" + seedName + "失败: " + jo.optString("resultDesc", "未知错误"));
-                return false;
             }
+            // 20-30 元档种子可能仅支持淘宝 H5 种植通道，失败后走 plantTree.plant 兜底
+            if (seedSource == SEED_SOURCE_TAOBAO) {
+                Log.record(LOG_TAG + "支付宝通道种植" + seedName + "失败("
+                        + jo.optString("resultDesc", "未知错误") + ")，改走淘宝种植通道");
+                TimeUtil.sleep(getRandomDelay());
+                if (plantByTaobao(seedCode)) {
+                    Log.farm(LOG_TAG + "种植" + seedName + "成功");
+                    Toast.show("芭芭农场已种植: " + seedName);
+                    return true;
+                }
+            }
+            Log.record(LOG_TAG + "种植" + seedName + "失败: " + jo.optString("resultDesc", "未知错误"));
+            return false;
         } catch (Throwable t) {
             Log.i(TAG, "autoPlant err:");
             Log.printStackTrace(TAG, t);
@@ -224,10 +234,71 @@ public class AntOrchardAutoHarvest {
         }
     }
 
-    /** 淘宝途径：先 seedList 再 unlimitSeedList，取第一个有库存的 */
+    /** 淘宝途径：只从 20-30 元档里选有库存的种子（取价值最高一支），不选 20 元以下档位 */
     private static String[] selectTaobaoSeed(JSONArray seedList, JSONArray unlimitList) {
         List<String> options = new ArrayList<>();
-        String[] first = null;
+        // ① 优先用种子列表接口返回的 20-30 元档有库存种子
+        String[] picked = pickTier20FromSeedList(seedList, unlimitList, options);
+        if (picked != null) {
+            Log.record(LOG_TAG + "淘宝20-30元档可选种子" + formatOptions(options));
+            return picked;
+        }
+        // ② 种子列表接口未带价格档位信息时，走淘宝 H5 20-30 元档种子列表补查
+        try {
+            String listResp = OrchardChangeSeed.changeSeedList(OrchardChangeSeed.deliveryOfTier(20));
+            if (listResp == null || listResp.isEmpty()) {
+                Log.record(LOG_TAG + "淘宝20-30元档种子列表无返回");
+                return null;
+            }
+            JSONArray tierList = OrchardChangeSeed.findArray(new JSONObject(listResp), "seedList", 0);
+            if (tierList == null || tierList.length() == 0) {
+                Log.record(LOG_TAG + "淘宝20-30元档种子列表为空");
+                return null;
+            }
+            String code = "";
+            String name = "";
+            double price = -1;
+            for (int i = 0; i < tierList.length(); i++) {
+                JSONObject item = tierList.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+                String seedCode = item.optString("seedCode", "");
+                if (seedCode.isEmpty() || !isTaobaoSeedInStock(item)) {
+                    continue;
+                }
+                double p = OrchardChangeSeed.priceOf(item);
+                if (OrchardChangeSeed.tierOfItem(item.optString("priceValue", ""), p) != 20) {
+                    continue;
+                }
+                String seedName = item.optString("title", item.optString("seedName", seedCode));
+                if (!options.contains(seedName)) {
+                    options.add(seedName);
+                }
+                if (code.isEmpty() || p > price) {
+                    code = seedCode;
+                    name = seedName;
+                    price = p;
+                }
+            }
+            if (!code.isEmpty()) {
+                Log.record(LOG_TAG + "淘宝20-30元档可选种子" + formatOptions(options));
+                Log.record(LOG_TAG + "淘宝20-30元档选用: " + name
+                        + (price > 0 ? String.format(java.util.Locale.US, " %.1f元", price) : ""));
+                return new String[]{code, name};
+            }
+        } catch (Throwable t) {
+            Log.i(TAG, "selectTaobaoSeed补查 err: " + t);
+        }
+        Log.record(LOG_TAG + "淘宝20-30元档无可种种子(不选20元以下档位)");
+        return null;
+    }
+
+    /** 从种子列表接口结果里筛 20-30 元档有库存种子，取价值最高一支；无档位信息返回 null */
+    private static String[] pickTier20FromSeedList(JSONArray seedList, JSONArray unlimitList, List<String> options) {
+        String[] picked = null;
+        double bestPrice = -1;
+        boolean hasTierInfo = false;
         for (JSONArray list : new JSONArray[]{seedList, unlimitList}) {
             if (list == null) {
                 continue;
@@ -242,23 +313,61 @@ public class AntOrchardAutoHarvest {
                 if (seedCode == null || seedCode.length() == 0) {
                     continue;
                 }
+                double p = OrchardChangeSeed.priceOf(seed);
+                String pv = seed.optString("priceValue", "");
+                if (p > 0 || !pv.isEmpty()) {
+                    hasTierInfo = true;
+                }
+                if (OrchardChangeSeed.tierOfItem(pv, p) != 20) {
+                    continue;
+                }
                 if (!options.contains(seedName)) {
                     options.add(seedName);
                 }
-                if (first == null) {
-                    first = new String[]{seedCode, seedName};
+                if (picked == null || p > bestPrice) {
+                    picked = new String[]{seedCode, seedName};
+                    bestPrice = p;
                 }
             }
-            if (first != null) {
-                break;
+        }
+        return hasTierInfo ? picked : null;
+    }
+
+    /** 淘宝档位列表商品是否在售/有库存 */
+    private static boolean isTaobaoSeedInStock(JSONObject item) {
+        String gs = item.optString("goodsStatus", "").toUpperCase();
+        if (gs.contains("SOLD") || gs.contains("OFF") || gs.contains("EMPTY") || gs.contains("LIMIT")) {
+            return false;
+        }
+        if (item.has("hasInventory") && !item.optBoolean("hasInventory", false)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** 淘宝 H5 种植通道：plantTree.plant，用于 20-30 元档种子兜底种植 */
+    private static boolean plantByTaobao(String seedCode) {
+        try {
+            String plantType = "ITEM";
+            JSONObject bizParam = new JSONObject();
+            bizParam.put("seedCode", seedCode);
+            bizParam.put("plantType", plantType);
+            String dataText = "{\"bizType\":\"plantTree.plant\",\"bizParam\":"
+                    + JSONObject.quote(bizParam.toString()) + "}";
+            JSONObject headers = new JSONObject();
+            headers.put("referer", "https://pages-fast.m.taobao.com/wow/z/hdwk/farm-ssr/tmfarm");
+            String resp = MtopCaller.call(ApplicationHook.getClassLoader(),
+                    "mtop.tmall.farm.commonapi.get", "1.0", dataText, headers.toString(),
+                    "1568860058617@taobao_android_10.62.10", false, true, 15000);
+            if (resp == null || resp.isEmpty()) {
+                return false;
             }
+            JSONObject data = new JSONObject(resp).optJSONObject("data");
+            return data != null && (data.optBoolean("succeed", false) || data.optBoolean("model", false));
+        } catch (Throwable t) {
+            Log.i(TAG, "plantByTaobao err: " + t);
+            return false;
         }
-        if (options.isEmpty()) {
-            Log.record(LOG_TAG + "可选种子为空(均无库存)");
-        } else {
-            Log.record(LOG_TAG + "可选种子" + formatOptions(options));
-        }
-        return first;
     }
 
     /** 支付宝种子：按自选优先级找第一个有库存的 */

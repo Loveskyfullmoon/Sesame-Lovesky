@@ -218,6 +218,10 @@ public class ConfigV2 {
         if (success) {
             lastSyncedText = json;
             captureBaseline();
+            // 每次修改后自动备份：写入 3/4/5 号配置文件（滚动覆盖）
+            if (!isGlobalPage(userId)) {
+                FileUtil.backupConfigV2ModifyProfile(StringUtil.isEmpty(userId) ? "默认" : userId);
+            }
         }
 
         Log.record("保存配置: " + userId);
@@ -263,6 +267,9 @@ public class ConfigV2 {
             }
             lastSyncedText = target.exists() ? FileUtil.readFromFile(target) : null;
             captureBaseline();
+            if (!isGlobalPage(userId)) {
+                FileUtil.backupConfigV2ModifyProfile(StringUtil.isEmpty(userId) ? "默认" : userId);
+            }
             Log.record("保存配置增量: " + userId + "（" + changed.size() + " 项）");
             return true;
         } catch (Throwable t) {
@@ -333,7 +340,7 @@ public class ConfigV2 {
                 tryImportLegacyConfig(userId, configV2File);
             }
             if (configV2File.exists()) {
-                String json = FileUtil.readFromFile(configV2File);
+                String json = migrateContactPrefixDefault(FileUtil.readFromFile(configV2File));
                 migrateLegacyAiConfig(json);
                 JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
                 String formatted = INSTANCE.toSaveStr();
@@ -356,7 +363,7 @@ public class ConfigV2 {
             } else {
                 File defaultConfigV2File = FileUtil.getDefaultConfigV2File();
                 if (defaultConfigV2File.exists()) {
-                    String json = FileUtil.readFromFile(defaultConfigV2File);
+                    String json = migrateContactPrefixDefault(FileUtil.readFromFile(defaultConfigV2File));
                     migrateLegacyAiConfig(json);
                     JsonUtil.copyMapper().readerForUpdating(INSTANCE).readValue(json);
                     Log.i(TAG, "复制新配置: " + userName);
@@ -390,6 +397,19 @@ public class ConfigV2 {
         lastSyncedText = configV2File != null && configV2File.exists() ? FileUtil.readFromFile(configV2File) : null;
         Log.i(TAG, "加载配置结束");
         return INSTANCE;
+    }
+
+    /**
+     * 自动加好友的旧默认手机号前缀需脱敏：历史配置里若仍是旧默认值则清空，
+     * 避免界面/配置继续明文展示该号段；用户自行填写的其它号段不受影响。
+     */
+    private static String migrateContactPrefixDefault(String json) {
+        if (json == null || json.isEmpty()) {
+            return json;
+        }
+        return json.replaceAll(
+                "(\"contactPrefix\"\\s*:\\s*\\{\\s*\"value\"\\s*:\\s*)\"13980853\"",
+                "$1\"\"");
     }
 
     /**

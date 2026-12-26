@@ -19,6 +19,7 @@ import io.github.lovesky.sesame.data.ModelFields;
 import io.github.lovesky.sesame.data.ModelGroup;
 import io.github.lovesky.sesame.data.modelFieldExt.BooleanModelField;
 import io.github.lovesky.sesame.data.modelFieldExt.ChoiceModelField;
+import io.github.lovesky.sesame.data.modelFieldExt.EmptyModelField;
 import io.github.lovesky.sesame.data.modelFieldExt.IntegerModelField;
 import io.github.lovesky.sesame.data.modelFieldExt.ListModelField;
 import io.github.lovesky.sesame.data.modelFieldExt.StringModelField;
@@ -45,7 +46,8 @@ public class BaseModel extends Model {
     @Getter
     private static final IntegerModelField.MultiplyIntegerModelField waitWhenException = new IntegerModelField.MultiplyIntegerModelField("waitWhenException", "异常等待时间(分钟)", 60, 0, 24 * 60, 60_000);
     @Getter
-    public static final IntegerModelField backupConfigDays = new IntegerModelField("backupConfigDays", "按天和修改备份配置保存数(滚动覆盖)", 5);
+    private static final EmptyModelField configProfiles = new EmptyModelField(
+            "configProfiles", "配置文件备份/恢复(选择配置文件)", BaseModel::openConfigProfiles);
     @Getter
     private static final IntegerModelField maxGameTaskSubmitPerDay = new IntegerModelField("maxGameTaskSubmitPerDay", "游戏/跳转任务每日执行次数", 1);
     @Getter
@@ -95,12 +97,29 @@ public class BaseModel extends Model {
         modelFields.addField(energyTime);
         modelFields.addField(timedTaskModel);
         modelFields.addField(timeoutRestart);
-        modelFields.addField(backupConfigDays);
+        modelFields.addField(configProfiles);
         modelFields.addField(rpcRequestList);
         modelFields.addField(rpcRequestTaskList);
         return modelFields;
     }
     
+    /** 打开配置文件选择页：5 个配置文件，点击可恢复对应配置内容 */
+    private static void openConfigProfiles() {
+        try {
+            android.content.Context context = io.github.lovesky.sesame.SesameApplication.getContext();
+            if (context == null) {
+                return;
+            }
+            android.content.Intent intent = new android.content.Intent();
+            intent.setClassName(context.getPackageName(),
+                    "io.github.lovesky.sesame.ui.miuix.MiuixConfigProfilesActivity");
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Throwable t) {
+            Log.printStackTrace("openConfigProfiles", t);
+        }
+    }
+
     /** 该「任务名称 + 任务列表」是否被当前账号设为不允许执行。 */
     public static boolean isMiniGameTaskDisallowed(String taskTitle, String listTitle) {
         return isMiniGameTaskDisallowed(taskTitle, "", listTitle);

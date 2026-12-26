@@ -2,4 +2,5 @@
 <paths>
     <external-path name="logs" path="Android/media/com.eg.android.AlipayGphone/sesame-Lovesky/log/" />
     <files-path name="internal_logs" path="log/" />
+    <files-path name="update_apk" path="update/" />
 </paths>

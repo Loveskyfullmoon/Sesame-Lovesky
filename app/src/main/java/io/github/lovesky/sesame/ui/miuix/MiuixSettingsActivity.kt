@@ -88,6 +88,7 @@ class MiuixSettingsActivity : MiuixBaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         userId = intent.getStringExtra(EXTRA_USER_ID)
+        MiuixSettingsSession.userId = userId
         Model.initAllModel()
         ConfigPreload.prepare(userId)
         setAppContent {

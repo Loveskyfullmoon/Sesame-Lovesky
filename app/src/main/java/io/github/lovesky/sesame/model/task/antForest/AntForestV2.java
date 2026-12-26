@@ -212,6 +212,14 @@ public class AntForestV2 extends ModelTask {
 
     private final Object usePropLockObj = new Object();
 
+    /** 多线程收取线路数（仅只收能量时间内生效） */
+    private int multiThreadCountInt = 5;
+    /** 多线程模式下单线路收取间隔计时，线程独立 */
+    private static final ThreadLocal<Long> LINE_LAST_COLLECT = ThreadLocal.withInitial(() -> 0L);
+    /** 多线程收取异常计数与自动降速倍率（异常越多分隔越大、速度越慢） */
+    private static final AtomicInteger MULTI_LINE_ERROR_COUNT = new AtomicInteger(0);
+    private static volatile double MULTI_LINE_PACE_SCALE = 1.0d;
+
     private BooleanModelField collectEnergy;
     private BooleanModelField findEnergy;
     private BooleanModelField expiredEnergy;
@@ -219,6 +227,8 @@ public class AntForestV2 extends ModelTask {
     private IntegerModelField advanceTime;
     private IntegerModelField tryCount;
     private IntegerModelField retryInterval;
+    private BooleanModelField multiThreadCollect;
+    private IntegerModelField multiThreadCount;
     private SelectModelField dontCollectList;
 
     private BooleanModelField drawGameCenterAward;
@@ -377,6 +387,11 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(advanceTime = new IntegerModelField("advanceTime", "提前时间(毫秒)", 0, 0, 500));
         modelFields.addField(tryCount = new IntegerModelField("tryCount", "尝试收取(次数)", 1, 0, 10));
         modelFields.addField(retryInterval = new IntegerModelField("retryInterval", "重试间隔(毫秒)", 1000, 0, 10000));
+        modelFields.addField(multiThreadCollect = new BooleanModelField("multiThreadCollect", "多线程收取能量", false)
+                .setDescription("开启后仅在基础设置「只收能量时间(范围)」内生效：按多线路并发收取好友能量，最大10条线路；其余时间仍按正常线程工作；收取过程出现异常会自动降低收取速度"));
+        modelFields.addField(multiThreadCount = new IntegerModelField("multiThreadCount", "多线程线路数(最大10)", 5, 1, 10)
+                .setDependsOn("multiThreadCollect")
+                .setDescription("并行收取好友能量的线路数，1-10，默认5；仅「只收能量时间」内生效"));
         modelFields.addField(drawGameCenterAward = new BooleanModelField("drawGameCenterAward", "森林乐园 | 游戏宝箱", true));
         modelFields.addField(autoClaimLeyuanGameAward = new BooleanModelField("autoClaimLeyuanGameAward", "森林乐园 | 自动领游戏奖励", true));
         modelFields.addField(CollectBombEnergyLimit = new IntegerModelField("CollectBombEnergyLimit", "炸弹能量阈值(>0忽略X克以下;0忽略有炸弹卡;<0全收)", 0, -1, 100000));
@@ -490,6 +505,12 @@ public class AntForestV2 extends ModelTask {
         RpcIntervalLimit.addIntervalLimit("alipay.antforest.forest.h5.fillUserRobFlag", 500);
         tryCountInt = tryCount.getValue();
         retryIntervalInt = retryInterval.getValue();
+        try {
+            Integer mt = multiThreadCount == null ? null : multiThreadCount.getValue();
+            multiThreadCountInt = Math.max(1, Math.min(10, mt == null ? 5 : mt));
+        } catch (Throwable ignored) {
+            multiThreadCountInt = 5;
+        }
         advanceTimeInt = advanceTime.getValue();
         checkIntervalInt = BaseModel.getCheckInterval().getValue();
         dontCollectMap = dontCollectList.getValue();
@@ -503,11 +524,24 @@ public class AntForestV2 extends ModelTask {
     public void run() {
         // 组队优先：本次运行是否由本方法切到组队模式（结束时需切回个人）
         boolean prioritySwitchedToTeam = false;
+        final boolean energyOnlyMode = Boolean.TRUE.equals(TaskCommon.IS_ENERGY_TIME);
         try {
             taskCount.set(0);
             selfId = UserIdMap.getCurrentUid();
             hasErrorWait = false;
             resetCollectBlockedIfAccountChanged();
+
+            // 只收能量时间(范围)：只全力收集好友能量，不做种树/任务/道具/浇水等其它活动
+            if (energyOnlyMode) {
+                boolean useMultiLine = multiThreadCollect != null && Boolean.TRUE.equals(multiThreadCollect.getValue());
+                if (useMultiLine) {
+                    collectFriendsEnergyMultiThread();
+                } else {
+                    collectFriendsEnergyFromRanking();
+                }
+                Log.record("只收能量时间：仅收集好友能量（其余活动已暂停）" + (useMultiLine ? "[多线程]" : ""));
+                return;
+            }
 
             // 组队合种浇水异常中断后，把账号从组队模式恢复回个人模式
             fixTeamModeIfNeeded();
@@ -889,20 +923,22 @@ public class AntForestV2 extends ModelTask {
             } catch (InterruptedException ie) {
                 Log.i(TAG, "执行中断-蚂蚁森林");
             }
-            // 倍卡与校准都放在异步子任务跑完之后（好友能量是异步收取的，先查只能看到旧值）：
-            // 先收倍卡，再由校准按服务端明细覆盖今日收取——顺序反了校准就统计不到这笔
-            if (collectRobExpandEnergyEnable.getValue()) {
-            collectRobExpandEnergy();
-        }
-            syncTodayCollectedFromServer();
-            Statistics.save();
-            // 本周收取流程正常走完（未进入异常等待）才认为周统计可信，周清理据此启用周条件
-            if (collectEnergy.getValue() && !hasErrorWait) {
-                FriendWatch.markWeekActive();
+            if (!energyOnlyMode) {
+                // 倍卡与校准都放在异步子任务跑完之后（好友能量是异步收取的，先查只能看到旧值）：
+                // 先收倍卡，再由校准按服务端明细覆盖今日收取——顺序反了校准就统计不到这笔
+                if (collectRobExpandEnergyEnable.getValue()) {
+                    collectRobExpandEnergy();
+                }
+                syncTodayCollectedFromServer();
+                Statistics.save();
+                // 本周收取流程正常走完（未进入异常等待）才认为周统计可信，周清理据此启用周条件
+                if (collectEnergy.getValue() && !hasErrorWait) {
+                    FriendWatch.markWeekActive();
+                }
+                FriendWatch.save();
+                // 组队优先开启时保持组队模式，不再在本轮结束切回个人；
+                // 关闭开关后由下一轮开头检测并切回个人。
             }
-            FriendWatch.save();
-            // 组队优先开启时保持组队模式，不再在本轮结束切回个人；
-            // 关闭开关后由下一轮开头检测并切回个人。
         }
     }
 
@@ -1653,6 +1689,114 @@ public class AntForestV2 extends ModelTask {
         }
     }
 
+    /** 多线程收取出现异常时自动降速：异常越多，单线路间隔倍率越大 */
+    private static void onMultiLineError(String reason) {
+        int errors = MULTI_LINE_ERROR_COUNT.incrementAndGet();
+        double scale = Math.min(4.0d, 1.0d + errors * 0.25d);
+        MULTI_LINE_PACE_SCALE = scale;
+        if (errors == 1 || errors % 5 == 0) {
+            Log.record("多线程收取出现异常[" + reason + "]#自动降低收取速度，间隔倍率x"
+                    + String.format(java.util.Locale.US, "%.2f", scale));
+        }
+    }
+
+    /**
+     * 只收能量时间 + 多线程开关：按线路数并发收取好友能量（最大10条线路）。
+     * 每条线路独立节流；出现异常自动降速。
+     */
+    private void collectFriendsEnergyMultiThread() {
+        java.util.concurrent.ExecutorService pool = null;
+        try {
+            JSONObject friendsObject = new JSONObject(AntForestRpcCall.queryEnergyRanking());
+            if (!MessageUtil.checkResultCode(TAG, friendsObject)) {
+                return;
+            }
+            FriendWatch.updateEnergySummation(friendsObject);
+            LinkedHashSet<String> ids = new LinkedHashSet<>();
+            JSONArray jaFriendRanking = friendsObject.optJSONArray("friendRanking");
+            if (jaFriendRanking != null) {
+                List<JSONObject> rankingList = new ArrayList<>();
+                for (int i = 0; i < jaFriendRanking.length(); i++) {
+                    JSONObject friend = jaFriendRanking.optJSONObject(i);
+                    if (friend != null) {
+                        rankingList.add(friend);
+                    }
+                }
+                Collections.sort(rankingList, (a, b) ->
+                        Boolean.compare(b.optBoolean("canCollectEnergy"), a.optBoolean("canCollectEnergy")));
+                for (JSONObject friend : rankingList) {
+                    String uid = friend.optString("userId", "");
+                    if (!uid.isEmpty() && !Objects.equals(uid, selfId)) {
+                        ids.add(uid);
+                    }
+                }
+            }
+            JSONArray totalDatas = friendsObject.optJSONArray("totalDatas");
+            if (totalDatas != null) {
+                for (int i = 0; i < totalDatas.length(); i++) {
+                    JSONObject friend = totalDatas.optJSONObject(i);
+                    if (friend == null) {
+                        continue;
+                    }
+                    String uid = friend.optString("userId", "");
+                    if (!uid.isEmpty() && !Objects.equals(uid, selfId)) {
+                        ids.add(uid);
+                    }
+                }
+            }
+            if (ids.isEmpty()) {
+                return;
+            }
+            final List<String> idList = new ArrayList<>(ids);
+            int lines = Math.max(1, Math.min(10, multiThreadCountInt));
+            MULTI_LINE_ERROR_COUNT.set(0);
+            MULTI_LINE_PACE_SCALE = 1.0d;
+            Log.record("多线程收取好友能量启动：线路" + lines + "，好友" + idList.size() + "位");
+            final java.util.concurrent.atomic.AtomicInteger cursor = new java.util.concurrent.atomic.AtomicInteger(0);
+            pool = java.util.concurrent.Executors.newFixedThreadPool(lines, r -> {
+                Thread thread = new Thread(r, "Sesame-ForestLine");
+                thread.setDaemon(true);
+                return thread;
+            });
+            List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+            for (int line = 1; line <= lines; line++) {
+                final int lineNo = line;
+                futures.add(pool.submit(() -> {
+                    io.github.lovesky.sesame.rpc.intervallimit.RpcIntervalLimit.setLineWorker(true);
+                    try {
+                        while (!hasErrorWait
+                                && !io.github.lovesky.sesame.util.RunGeneration.isStale()) {
+                            int index = cursor.getAndIncrement();
+                            if (index >= idList.size()) {
+                                break;
+                            }
+                            String uid = idList.get(index);
+                            try {
+                                collectFriendEnergy(uid, "ordinary");
+                            } catch (Throwable t) {
+                                onMultiLineError("线路" + lineNo + "异常");
+                                Log.i(TAG, "多线程收取线路" + lineNo + " err: " + t);
+                            }
+                        }
+                    } finally {
+                        io.github.lovesky.sesame.rpc.intervallimit.RpcIntervalLimit.setLineWorker(false);
+                    }
+                }));
+            }
+            pool.shutdown();
+            boolean finished = pool.awaitTermination(20, TimeUnit.MINUTES);
+            Log.record("多线程收取好友能量结束：线路" + lines + "，好友" + idList.size()
+                    + "位" + (finished ? "" : "(超时)") + "，降速倍率x"
+                    + String.format(java.util.Locale.US, "%.2f", MULTI_LINE_PACE_SCALE));
+        } catch (Throwable t) {
+            Log.err(TAG, "collectFriendsEnergyMultiThread err:", t);
+        } finally {
+            if (pool != null && !pool.isShutdown()) {
+                pool.shutdownNow();
+            }
+        }
+    }
+
     /**
      * 从能量榜收取全部好友。
      * <p>前 20 位直接用榜单自带的 friendRanking，其余按每 20 个一批走 fillUserRobFlag；
@@ -2108,22 +2252,42 @@ public class AntForestV2 extends ModelTask {
                 int tryCount = collectEnergyEntity.addTryCount();
                 int collected = 0;
                 long startTime;
-                synchronized (collectEnergyLockLimit) {
-                    long sleep;
+                boolean lineWorker = io.github.lovesky.sesame.rpc.intervallimit.RpcIntervalLimit.isLineWorker();
+                if (lineWorker) {
+                    // 多线程线路：各自独立节流，出现异常后按倍率降速
                     if (needDouble) {
                         collectEnergyEntity.unsetNeedDouble();
-                        sleep = doubleCollectIntervalEntity.getInterval() - System.currentTimeMillis() + collectEnergyLockLimit.get();
                     } else if (needRetry) {
                         collectEnergyEntity.unsetNeedRetry();
-                        sleep = retryIntervalInt - System.currentTimeMillis() + collectEnergyLockLimit.get();
-                    } else {
-                        sleep = collectIntervalEntity.getInterval() - System.currentTimeMillis() + collectEnergyLockLimit.get();
                     }
-                    if (sleep > 0) {
-                        TimeUtil.sleep(sleep);
+                    long interval = (long) (collectIntervalEntity.getInterval() * MULTI_LINE_PACE_SCALE);
+                    long last = LINE_LAST_COLLECT.get();
+                    if (last > 0) {
+                        long wait = last + interval - System.currentTimeMillis();
+                        if (wait > 0) {
+                            TimeUtil.sleep(wait);
+                        }
                     }
                     startTime = System.currentTimeMillis();
-                    collectEnergyLockLimit.setForce(startTime);
+                    LINE_LAST_COLLECT.set(startTime);
+                } else {
+                    synchronized (collectEnergyLockLimit) {
+                        long sleep;
+                        if (needDouble) {
+                            collectEnergyEntity.unsetNeedDouble();
+                            sleep = doubleCollectIntervalEntity.getInterval() - System.currentTimeMillis() + collectEnergyLockLimit.get();
+                        } else if (needRetry) {
+                            collectEnergyEntity.unsetNeedRetry();
+                            sleep = retryIntervalInt - System.currentTimeMillis() + collectEnergyLockLimit.get();
+                        } else {
+                            sleep = collectIntervalEntity.getInterval() - System.currentTimeMillis() + collectEnergyLockLimit.get();
+                        }
+                        if (sleep > 0) {
+                            TimeUtil.sleep(sleep);
+                        }
+                        startTime = System.currentTimeMillis();
+                        collectEnergyLockLimit.setForce(startTime);
+                    }
                 }
                 ApplicationHook.requestObject(rpcEntity, 0, 0);
                 long spendTime = System.currentTimeMillis() - startTime;
@@ -2131,6 +2295,9 @@ public class AntForestV2 extends ModelTask {
                     delayTimeMath.nextInteger((int) (spendTime / 3));
                 }
                 if (rpcEntity.getHasError()) {
+                    if (lineWorker) {
+                        onMultiLineError("网络异常");
+                    }
                     String errorCode = (String) XHelpers.callMethod(rpcEntity.getResponseObject(), "getString", "error");
                     if (Objects.equals("1004", errorCode)) {
                         if (BaseModel.getWaitWhenException().getValue() > 0) {
@@ -2165,6 +2332,9 @@ public class AntForestV2 extends ModelTask {
                     // 「手速太快/操作太频繁」类限流：立即重试只会再被拒绝，
                     // 等待 3~5 秒让服务端冷却，高峰期(7:00-7:30)等更久，避免把重试次数白白烧掉造成漏收
                     boolean rateLimited = resultDesc.contains("手速") || resultDesc.contains("太频繁") || resultDesc.contains("稍后再试");
+                    if (lineWorker) {
+                        onMultiLineError(rateLimited ? "限流" : ("错误" + resultCode));
+                    }
                     if (rateLimited) {
                         boolean peak = TimeUtil.isEnergyPeakTime();
                         long coolDown = peak ? 4500L + RandomUtil.nextInt(0, 3000) : 2500L + RandomUtil.nextInt(0, 2000);
@@ -2290,6 +2460,9 @@ public class AntForestV2 extends ModelTask {
                     }
                 }
             } catch (Exception e) {
+                if (io.github.lovesky.sesame.rpc.intervallimit.RpcIntervalLimit.isLineWorker()) {
+                    onMultiLineError("异常");
+                }
                 Log.err(TAG, "collectEnergy err:", e);
             } finally {
                 Statistics.save();
@@ -2297,7 +2470,7 @@ public class AntForestV2 extends ModelTask {
             }
         };
         taskCount.incrementAndGet();
-        if (joinThread) {
+        if (joinThread || io.github.lovesky.sesame.rpc.intervallimit.RpcIntervalLimit.isLineWorker()) {
             runnable.run();
         } else {
             addChildTask(new ChildModelTask("CE|" + collectEnergyEntity.getUserId() + "|" + runnable.hashCode(), "CE", runnable));

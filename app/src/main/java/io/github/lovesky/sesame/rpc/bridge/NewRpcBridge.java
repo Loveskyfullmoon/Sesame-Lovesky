@@ -200,8 +200,8 @@ public class NewRpcBridge implements RpcBridge {
                                 ApplicationHook.setOffline(true);
                                 NotificationUtil.updateStatusText("登录超时");
                                 if (BaseModel.getTimeoutRestart().getValue()) {
-                                    Log.record("尝试重新登录");
-                                    ApplicationHook.reLoginByBroadcast();
+                                    Log.record("登录超时：按首页重启方式重启支付宝");
+                                    ApplicationHook.timeoutRestart();
                                 }
                             }
                             return null;
@@ -316,8 +316,8 @@ public class NewRpcBridge implements RpcBridge {
                                 ApplicationHook.setOffline(true);
                                 NotificationUtil.updateStatusText("登录超时");
                                 if (BaseModel.getTimeoutRestart().getValue()) {
-                                    Log.record("尝试重新登录");
-                                    ApplicationHook.reLoginByBroadcast();
+                                    Log.record("登录超时：按首页重启方式重启支付宝");
+                                    ApplicationHook.timeoutRestart();
                                 }
                             }
                             return null;

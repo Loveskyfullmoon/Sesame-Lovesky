@@ -156,6 +156,7 @@ public class Status {
      * 读取当日整型标记（不存在时返回 0）
      */
     public static synchronized int getIntFlagToday(String tag) {
+        ensureLoadedForCurrentUid();
         Integer value = INSTANCE.intFlagLogList.get(tag);
         return value == null ? 0 : value;
     }
@@ -164,6 +165,7 @@ public class Status {
      * 写入当日整型标记（用于累计类额度，如芝麻粒换豆当日已兑换金豆数）
      */
     public static synchronized void setIntFlagToday(String tag, int value) {
+        ensureLoadedForCurrentUid();
         INSTANCE.intFlagLogList.put(tag, value);
         save();
     }

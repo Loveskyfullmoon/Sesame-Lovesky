@@ -45,10 +45,12 @@ public class UserIdMap {
     }
 
     /**
-     * uid -> 账号序号（从 1 开始）。首次遇到时分配「当前最大序号 + 1」并落盘，
-     * 只增不改、账号删除后序号不回收：否则历史日志里的「账号N」会指向别的账号。
+     * uid -> 账号序号（从 1 开始）。序号按账号生成时间排序：
+     * 删除账号后回收该序号并按剩余账号生成时间重新编号，新增账号同样按生成时间排在对应位置。
      */
     private static final Map<String, Integer> accountIndexMap = new ConcurrentHashMap<>();
+    /** uid -> 账号首次出现（生成）时间戳 */
+    private static final Map<String, Long> accountCreatedAtMap = new ConcurrentHashMap<>();
     private static volatile boolean accountIndexLoaded = false;
 
     private static synchronized void ensureAccountIndexLoaded() {
@@ -67,7 +69,78 @@ public class UserIdMap {
         } catch (Exception e) {
             Log.printStackTrace(e);
         }
+        try {
+            String body = FileUtil.readFromFile(FileUtil.getAccountCreatedAtFile());
+            if (!body.isEmpty()) {
+                Map<String, Long> loaded = JsonUtil.parseObject(body, new TypeReference<Map<String, Long>>() {
+                });
+                if (loaded != null) {
+                    accountCreatedAtMap.putAll(loaded);
+                }
+            }
+        } catch (Exception e) {
+            Log.printStackTrace(e);
+        }
+        // 老数据迁移：没有记录生成时间的账号按配置目录时间兜底，再按旧序号稳定排序
+        for (Map.Entry<String, Integer> entry : accountIndexMap.entrySet()) {
+            String uid = entry.getKey();
+            if (accountCreatedAtMap.containsKey(uid)) {
+                continue;
+            }
+            long fallback = 0L;
+            try {
+                java.io.File dir = new java.io.File(FileUtil.CONFIG_DIRECTORY_FILE, uid);
+                if (dir.exists()) {
+                    fallback = dir.lastModified();
+                }
+            } catch (Throwable ignored) {
+            }
+            if (fallback <= 0L) {
+                fallback = (entry.getValue() == null ? 1 : entry.getValue()) * 1_000_000L;
+            }
+            accountCreatedAtMap.put(uid, fallback);
+        }
         accountIndexLoaded = true;
+    }
+
+    private static void persistAccountIndexLocked() {
+        try {
+            FileUtil.write2File(JsonUtil.toJsonString(accountIndexMap), FileUtil.getAccountIndexFile());
+            FileUtil.write2File(JsonUtil.toJsonString(accountCreatedAtMap), FileUtil.getAccountCreatedAtFile());
+        } catch (Exception e) {
+            Log.printStackTrace(e);
+        }
+    }
+
+    /** 按账号生成时间升序重排 1..N，回收已删除账号留下的空号 */
+    private static void reorderAccountIndexesLocked() {
+        Map<String, Integer> oldIndexes = new HashMap<>(accountIndexMap);
+        List<String> uids = new ArrayList<>(oldIndexes.keySet());
+        // 生成时间缺失的用旧序号兜底，保证顺序稳定
+        for (String uid : uids) {
+            if (!accountCreatedAtMap.containsKey(uid)) {
+                Integer old = oldIndexes.get(uid);
+                accountCreatedAtMap.put(uid, (old == null ? 1 : old) * 1_000_000L);
+            }
+        }
+        Collections.sort(uids, (a, b) -> {
+            long ta = accountCreatedAtMap.getOrDefault(a, Long.MAX_VALUE);
+            long tb = accountCreatedAtMap.getOrDefault(b, Long.MAX_VALUE);
+            if (ta != tb) {
+                return ta < tb ? -1 : 1;
+            }
+            int ia = oldIndexes.getOrDefault(a, Integer.MAX_VALUE);
+            int ib = oldIndexes.getOrDefault(b, Integer.MAX_VALUE);
+            return Integer.compare(ia, ib);
+        });
+        accountIndexMap.clear();
+        int index = 1;
+        for (String uid : uids) {
+            accountIndexMap.put(uid, index++);
+        }
+        // 清理已不在账号列表里的生成时间记录
+        accountCreatedAtMap.keySet().retainAll(accountIndexMap.keySet());
+        persistAccountIndexLocked();
     }
 
     public static synchronized int getAccountIndex(String userId) {
@@ -79,19 +152,26 @@ public class UserIdMap {
         if (index != null) {
             return index;
         }
-        int next = 1;
-        for (Integer used : accountIndexMap.values()) {
-            if (used != null && used >= next) {
-                next = used + 1;
-            }
+        accountCreatedAtMap.putIfAbsent(userId, System.currentTimeMillis());
+        // 新账号按生成时间排序（通常排最后；如回收过空号也会连续编号）
+        accountIndexMap.put(userId, accountIndexMap.size() + 1);
+        reorderAccountIndexesLocked();
+        Integer assigned = accountIndexMap.get(userId);
+        return assigned == null ? 1 : assigned;
+    }
+
+    /**
+     * 账号被删除：移除该账号的序号/生成时间记录，并按剩余账号生成时间重新连续编号。
+     */
+    public static synchronized void onAccountDeleted(String userId) {
+        if (userId == null || userId.isEmpty()) {
+            return;
         }
-        accountIndexMap.put(userId, next);
-        try {
-            FileUtil.write2File(JsonUtil.toJsonString(accountIndexMap), FileUtil.getAccountIndexFile());
-        } catch (Exception e) {
-            Log.printStackTrace(e);
-        }
-        return next;
+        ensureAccountIndexLoaded();
+        accountIndexMap.remove(userId);
+        accountCreatedAtMap.remove(userId);
+        reorderAccountIndexesLocked();
+        Log.i("账号已删除并重新编号: " + userId);
     }
 
     /**

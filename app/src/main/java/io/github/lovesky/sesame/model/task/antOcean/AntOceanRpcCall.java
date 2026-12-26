@@ -298,8 +298,7 @@ public class AntOceanRpcCall {
      * <p>{@code uniqueId} 为此接口专用格式：毫秒时间戳 + "_" + 8 位十六进制，与其它接口不同。
      */
     public static String antfishFishAppraise(String imageId, String seasonId, String targetUserId) {
-        String uniqueId = System.currentTimeMillis() + "_" + String.format("%08x", RandomUtil.nextInt(0, Integer.MAX_VALUE));
         return ApplicationHook.requestString("alipay.antaifish.h5.fishAppraise",
-            "[{\"appraiseType\":\"LIKE\",\"imageId\":\"" + imageId + "\",\"seasonId\":\"" + seasonId + "\",\"source\":\"ANT_OCEAN\",\"targetUserId\":\"" + targetUserId + "\",\"uniqueId\":\"" + uniqueId + "\"}]");
+            "[{\"appraiseType\":\"LIKE\",\"imageId\":\"" + imageId + "\",\"seasonId\":\"" + seasonId + "\",\"source\":\"ANT_OCEAN\",\"targetUserId\":\"" + targetUserId + "\",\"uniqueId\":\"" + getAntfishUniqueId() + "\"}]");
     }
 }

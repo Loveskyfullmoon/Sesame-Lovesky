@@ -1291,14 +1291,12 @@ public class AntOcean extends ModelTask {
             // 2. 查询主页信息
             antfishQueryHomePage();
 
-            // 3. 点赞得能量
-            if (antfishAppraise.getValue()) {
-                antfishAppraiseFish();
-            }
-
-            // 4. 查询并处理任务
+            // 3/4. 查询并处理任务，随后点赞30次得能量（与 GR 一致：开启摸鱼任务后自动点赞，无需再单独开关）
             if (antfishAutoTask.getValue()) {
                 antfishHandleTasks();
+            }
+            if (antfishAppraise.getValue() || antfishAutoTask.getValue()) {
+                antfishAppraiseFish();
             }
 
             // 5. 执行摸鱼
@@ -1559,6 +1557,9 @@ public class AntOcean extends ModelTask {
      * <p>一次列表可批量评价：列表每页约 10 条，逐条评完再重拉，避免每条都拉一次列表。
      */
     private void antfishAppraiseFish() {
+        if (Status.hasFlagToday("Ocean::ANTFISH_LIKE_LIMIT")) {
+            return;
+        }
         try {
             int totalEnergy = 0;
             int count = 0;
@@ -1572,6 +1573,7 @@ public class AntOcean extends ModelTask {
                 }
                 // 剩余可评价次数：0 表示今日上限已到
                 if (jo.optInt("appraiseRewardRemainNum", -1) == 0) {
+                    Status.flagToday("Ocean::ANTFISH_LIKE_LIMIT");
                     break;
                 }
                 JSONArray fishList = jo.optJSONArray("fishList");
@@ -1624,8 +1626,14 @@ public class AntOcean extends ModelTask {
                     }
                     count++;
                     appraisedAny = true;
+                    // 本次点赞无奖励说明今日已达上限，打当日标记避免每轮重复点赞刷请求
+                    if (totalEnergy == 0 && count > 0) {
+                        Status.flagToday("Ocean::ANTFISH_LIKE_LIMIT");
+                        break outer;
+                    }
                     // 上限归零则本轮结束，不必再翻下一页
                     if (appraiseJo.optInt("appraiseRewardRemainNum", -1) == 0) {
+                        Status.flagToday("Ocean::ANTFISH_LIKE_LIMIT");
                         break outer;
                     }
                     TimeUtil.sleep(1000);

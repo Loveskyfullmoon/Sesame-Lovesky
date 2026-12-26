@@ -37,7 +37,7 @@ public final class DailyCash extends IsolatedRewardTask {
         BooleanModelField booleanModelField = new BooleanModelField("checkIn", "每日签到", false);
         this.checkIn = booleanModelField;
         modelFields.addField(booleanModelField);
-        BooleanModelField booleanModelField2 = new BooleanModelField("receiveCash", "累计满5元领取(每日最多一次)", false);
+        BooleanModelField booleanModelField2 = new BooleanModelField("receiveCash", "累计满10元凌晨0点自动兑换10元档(每日一次)", false);
         this.receiveCash = booleanModelField2;
         modelFields.addField(booleanModelField2);
     }
@@ -232,23 +232,36 @@ public final class DailyCash extends IsolatedRewardTask {
         }
         BigDecimal amount = new BigDecimal(total);
         Log.i(TAG, "累计金额=" + amount.toPlainString());
-        if (amount.compareTo(new BigDecimal("5")) < 0) {
-            Log.record(getName() + "：累计" + amount.toPlainString() + "元，未满5元暂不领取");
+        if (amount.compareTo(new BigDecimal("10")) < 0) {
+            Log.record(getName() + "：累计" + amount.toPlainString() + "元，未满10元暂不兑换");
             return;
         }
         if (!this.receiveCash.getValue().booleanValue()) {
-            Log.record(getName() + "：达到门槛，领取开关未开启");
+            Log.record(getName() + "：达到10元门槛，自动兑换开关未开启");
+            return;
+        }
+        Calendar shanghai = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"));
+        int hour = shanghai.get(Calendar.HOUR_OF_DAY);
+        if (hour != 0) {
+            // 未到凌晨0点：把下一次查询对齐到次日0点，实现「凌晨0点自动兑换」
+            shanghai.set(Calendar.HOUR_OF_DAY, 0);
+            shanghai.set(Calendar.MINUTE, 0);
+            shanghai.set(Calendar.SECOND, 0);
+            shanghai.set(Calendar.MILLISECOND, 0);
+            shanghai.add(Calendar.DAY_OF_MONTH, 1);
+            run.scheduleNextAt(shanghai.getTimeInMillis());
+            Log.record(getName() + "：累计" + amount.toPlainString() + "元已达10元，将于凌晨0点自动兑换10元档奖励");
             return;
         }
         if (run.onceToday("receiveCash", PREFIX + "receiveCash",
-                new JSONArray().put(args().put("cashAmount", "5.0").put("totalAmount", amount.toPlainString())).toString(),
+                new JSONArray().put(args().put("cashAmount", "10.0").put("totalAmount", amount.toPlainString())).toString(),
                 new IsolatedRewardTask.Allowed() {
                     @Override
                     public final boolean isAllowed() {
                         return DailyCash.this.receiveCash.getValue().booleanValue();
                     }
                 }) != null) {
-            Log.record(getName() + "：领取接口返回成功，请在官方页面核对到账");
+            Log.record(getName() + "：已兑换固定档位10元奖励(累计" + amount.toPlainString() + "元)，请在官方页面核对到账");
         }
     }
 }

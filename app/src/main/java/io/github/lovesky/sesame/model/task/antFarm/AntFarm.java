@@ -286,8 +286,9 @@ public class AntFarm extends ModelTask {
         modelFields.addField(sleepTime = new StringModelField("sleepTime", "小鸡睡觉 | 时间", "2001").setDependsOn("enableSleep"));
         modelFields.addField(sleepMinutes = new IntegerModelField("sleepMinutes", "小鸡睡觉 | 时长(分钟)", 10 * 59, 1, 10 * 60).setDependsOn("enableSleep"));
         modelFields.addField(recordFarmGame = new BooleanModelField("recordFarmGame", "小鸡乐园 | 游戏改分(星星球、登山赛、飞行赛、揍小鸡)", false));
-        modelFields.addField(enableLinkGameTask = new BooleanModelField("enableLinkGameTask",
-                "小鸡乐园 | 三毛/跳转任务增强(GR)", true));
+        // 庄园跳转任务增强开关已隐藏，固定默认增强
+        enableLinkGameTask = new BooleanModelField("enableLinkGameTask",
+                "小鸡乐园 | 三毛/跳转任务增强(GR)", true);
         List<String> farmGameTimeList = new ArrayList<>();
         farmGameTimeList.add("2200-2400");
         modelFields.addField(farmGameTime = new ListModelField.ListJoinCommaToStringModelField("farmGameTime", "小鸡乐园 " + "| 游戏时间(范围)", farmGameTimeList).setDependsOn("recordFarmGame"));
@@ -2212,7 +2213,6 @@ public class AntFarm extends ModelTask {
                         || (title + jo.optString("desc", "")).contains("玩游戏得")
                         || (title + jo.optString("desc", "")).contains("去玩");
                 if (taskStatus == TaskStatus.TODO && gameLike && !targetUrl.isEmpty()
-                        && Boolean.TRUE.equals(enableLinkGameTask.getValue())
                         && LinkTaskAlternative.handleGameTask(new LinkTaskAlternative.GameTask(
                         "AntFarmDoFarmTaskList", title, jo.optString("desc", ""), targetUrl,
                         taskStatus.name())

@@ -148,7 +148,7 @@ public final class OrchardChangeSeed {
         return t != 0 ? t : tierOfEnum(priceValue);
     }
 
-    private static double priceOf(JSONObject jo) {
+    static double priceOf(JSONObject jo) {
         if (jo == null) {
             return -1;
         }
@@ -414,7 +414,7 @@ public final class OrchardChangeSeed {
         return -1;
     }
 
-    private static JSONArray findArray(JSONObject jo, String key, int depth) {
+    static JSONArray findArray(JSONObject jo, String key, int depth) {
         if (jo == null || depth > 6) {
             return null;
         }

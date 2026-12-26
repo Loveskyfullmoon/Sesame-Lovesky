@@ -38,30 +38,114 @@ public class FileUtil {
     public static final String BACKUP_FILE_PREFIX = "config_v2_";
     public static final String BACKUP_FILE_EXT = ".json";
     
+    /** 配置文件总数：1、2 为按天备份滚动覆盖；3、4、5 为每次修改后自动备份覆盖 */
+    public static final int PROFILE_TOTAL = 5;
+    /** 前两个配置文件按天备份滚动覆盖 */
+    public static final int PROFILE_DAILY_COUNT = 2;
+
     /**
-     * 从 BaseModel 动态读取备份保留份数（核心修改）
-     *
-     * @return 配置中的备份份数，失败则返回默认值5
+     * 兼容旧调用：默认固定 5 个配置文件。
      */
     public static int getBackupMaxCountFromConfig() {
-        try {
-            //获取 BaseModel 实例（注意：原代码bakupConfigDays有拼写错误，建议修正为backupConfigDays）
-            Integer configCount = BaseModel.backupConfigDays.getValue();
-            
-            //校验配置值有效性（非正数则用默认值）
-            if (configCount != null && configCount > 0) {
-                // 限制最大备份数量，防止配置错误导致问题
-                int maxLimit = 26; // A-Z最多26个
-                return Math.min(configCount, maxLimit);
-            } else {
-                Log.error("BaseModel中备份份数配置无效（值：" + configCount + "），使用默认值" + 5);
-                return 5;
+        return PROFILE_TOTAL;
+    }
+
+    private static String normalizeProfileUserId(String userId) {
+        return StringUtil.isEmpty(userId) || "默认".equals(userId) ? "默认" : userId;
+    }
+
+    /** 指定用户的第 slot 个配置文件（slot: 1~5） */
+    public static File getBackupProfileFile(String userId, int slot) {
+        String safeUserId = normalizeProfileUserId(userId);
+        return new File(getBackupDirectoryFile(),
+                BACKUP_FILE_PREFIX + safeUserId + "_P" + slot + BACKUP_FILE_EXT);
+    }
+
+    /** 在 [fromSlot, toSlot] 范围内取下一个滚动覆盖文件：优先未占用的空槽，其次最早修改的槽 */
+    public static File findNextProfileFile(String userId, int fromSlot, int toSlot) {
+        for (int slot = fromSlot; slot <= toSlot; slot++) {
+            File file = getBackupProfileFile(userId, slot);
+            if (!file.exists()) {
+                return file;
             }
-        } catch (Exception e) {
-            // 捕获所有异常（BaseModel实例获取失败/方法调用失败等）
-            Log.error("读取BaseModel备份配置失败，使用默认值" + 5);
-            Log.printStackTrace("FileUtil.getBackupMaxCountFromConfig", e);
-            return 5;
+        }
+        File oldest = null;
+        long oldestTime = Long.MAX_VALUE;
+        for (int slot = fromSlot; slot <= toSlot; slot++) {
+            File file = getBackupProfileFile(userId, slot);
+            long time = file.lastModified();
+            if (time < oldestTime) {
+                oldestTime = time;
+                oldest = file;
+            }
+        }
+        return oldest != null ? oldest : getBackupProfileFile(userId, fromSlot);
+    }
+
+    /** 配置文件方案标识：1/2 按天滚动，3/4/5 修改滚动 */
+    public static String profileSlotName(int slot) {
+        if (slot <= PROFILE_DAILY_COUNT) {
+            return "配置" + slot + "（按天备份）";
+        }
+        return "配置" + slot + "（修改自动备份）";
+    }
+
+    /**
+     * 每次修改后自动备份：把当前配置写入 3、4、5 号配置文件中最早的一个（滚动覆盖）。
+     */
+    public static void backupConfigV2ModifyProfile(String userId) {
+        try {
+            File originalFile = StringUtil.isEmpty(userId) ? getDefaultConfigV2File() : getConfigV2File(userId);
+            if (!originalFile.exists() || originalFile.length() == 0) {
+                return;
+            }
+            File target = findNextProfileFile(userId, PROFILE_DAILY_COUNT + 1, PROFILE_TOTAL);
+            copyReplace(originalFile, target);
+            Log.record("修改备份🔄配置" + target.getName() + "#用户:"
+                    + (StringUtil.isEmpty(userId) ? "default" : io.github.lovesky.sesame.util.idMap.UserIdMap.getAccountLabel(userId)));
+        } catch (Throwable t) {
+            Log.printStackTrace(FileUtil.class.getSimpleName(), t);
+        }
+    }
+
+    /**
+     * 把指定配置文件恢复到当前账号配置（恢复前先把当前配置存入修改备份，避免误点丢失）。
+     */
+    public static boolean restoreBackupProfile(String userId, int slot) {
+        try {
+            if (slot < 1 || slot > PROFILE_TOTAL) {
+                return false;
+            }
+            File source = getBackupProfileFile(userId, slot);
+            if (!source.exists() || source.length() == 0) {
+                return false;
+            }
+            backupConfigV2ModifyProfile(userId);
+            File target = StringUtil.isEmpty(userId) ? getDefaultConfigV2File() : getConfigV2File(userId);
+            copyReplace(source, target);
+            return true;
+        } catch (Throwable t) {
+            Log.printStackTrace(FileUtil.class.getSimpleName(), t);
+            return false;
+        }
+    }
+
+    private static void copyReplace(File source, File target) throws IOException {
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Files.copy(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } else {
+            try (InputStream in = new FileInputStream(source);
+                 OutputStream out = new FileOutputStream(target)) {
+                byte[] buffer = new byte[8192];
+                int len;
+                while ((len = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, len);
+                }
+            }
         }
     }
     
@@ -92,14 +176,9 @@ public class FileUtil {
      * @param userId 用户ID（空则为默认用户）
      */
     public static boolean isConfigV2BackedUpTodayForUser(String userId) {
-        String safeUserId = StringUtil.isEmpty(userId) ? "default" : userId;
-        File backupDir = getBackupDirectoryFile();
-        int maxCount = getBackupMaxCountFromConfig(); // 动态获取份数
-        
-        // 遍历所有可能的备份后缀（A/B/C...）
-        for (int i = 0; i < maxCount; i++) {
-            String suffix = getBackupSuffix(i);
-            File backupFile = new File(backupDir, BACKUP_FILE_PREFIX + safeUserId + "_" + suffix + BACKUP_FILE_EXT);
+        // 仅检查前两个「按天备份」配置文件
+        for (int slot = 1; slot <= PROFILE_DAILY_COUNT; slot++) {
+            File backupFile = getBackupProfileFile(userId, slot);
             if (backupFile.exists() && isFileModifiedToday(backupFile)) {
                 return true; // 当天已有备份
             }
@@ -191,49 +270,50 @@ public class FileUtil {
      * @param userId 用户ID（空则为默认用户）
      */
     public static void backupConfigV2WithRolling(String userId) {
-        BACKUP_MAX_COUNT = getBackupMaxCountFromConfig();
         // 1. 校验：当天已备份则跳过
         if (isConfigV2BackedUpTodayForUser(userId)) {
-            Log.record(FileUtil.class.getSimpleName()+"#用户[" + (StringUtil.isEmpty(userId) ? "default" : userId) + "]当天已备份，跳过");
             return;
         }
-        
         // 2. 获取原配置文件
         File originalFile = StringUtil.isEmpty(userId) ? getDefaultConfigV2File() : getConfigV2File(userId);
         if (!originalFile.exists()) {
             Log.error("原配置文件不存在，跳过备份: " + originalFile.getPath());
             return;
         }
-        
-        // 3. 找到该用户下一个要使用的备份文件（按A→B→C顺序）
-        File targetFile = findNextBackupFileForUser(userId); // 替换为新的方法
-        
-        // 5. 执行备份（覆盖目标文件）
+        // 3. 前两个配置文件按天滚动覆盖（优先空槽，其次覆盖最早的）
+        File targetFile = findNextProfileFile(userId, 1, PROFILE_DAILY_COUNT);
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Files.copy(originalFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
-            Log.record("备份成功🔄配置覆盖滚动" + BACKUP_MAX_COUNT + "次循环#用户:" + (StringUtil.isEmpty(userId) ? "default" : io.github.lovesky.sesame.util.idMap.UserIdMap.getAccountLabel(userId)) + "#备份文件:" + getBackupDirectoryFile().getPath() + "/" + targetFile.getName());
-        } catch (IOException e) {
+            copyReplace(originalFile, targetFile);
+            Log.record("按天备份🔄" + targetFile.getName() + "#用户:"
+                    + (StringUtil.isEmpty(userId) ? "default" : io.github.lovesky.sesame.util.idMap.UserIdMap.getAccountLabel(userId)));
+        } catch (Exception e) {
             Log.printStackTrace(FileUtil.class.getSimpleName(), e);
             Log.error("备份失败|用户: " + (StringUtil.isEmpty(userId) ? "default" : userId) + "|原因: " + e.getMessage());
         }
     }
-    
+
     /**
-     * 查找最新的备份文件
+     * 查找最新的备份文件（优先新 5 个配置文件，兼容旧 A/B/C 命名）
      * @param userId 用户ID
      * @return 最新的备份文件
      */
     public static File findLatestBackupFile(String userId) {
         String safeUserId = StringUtil.isEmpty(userId) ? "default" : userId;
         File backupDir = getBackupDirectoryFile();
-        int maxCount = getBackupMaxCountFromConfig();
-        
         File latestFile = null;
         long latestTime = 0;
-        
-        for (int i = 0; i < maxCount; i++) {
+        for (int slot = 1; slot <= PROFILE_TOTAL; slot++) {
+            File file = getBackupProfileFile(userId, slot);
+            if (file.exists()) {
+                long fileTime = file.lastModified();
+                if (fileTime > latestTime) {
+                    latestTime = fileTime;
+                    latestFile = file;
+                }
+            }
+        }
+        // 兼容旧版本备份文件 config_v2_<uid>_A..Z.json
+        for (int i = 0; i < 26; i++) {
             String suffix = getBackupSuffix(i);
             File file = new File(backupDir, BACKUP_FILE_PREFIX + safeUserId + "_" + suffix + BACKUP_FILE_EXT);
             if (file.exists()) {
@@ -244,7 +324,6 @@ public class FileUtil {
                 }
             }
         }
-        
         return latestFile;
     }
     
@@ -382,6 +461,11 @@ public class FileUtil {
      */
     public static File getAccountIndexFile() {
         return getFile(MAIN_DIRECTORY_FILE, "accountIndex.json");
+    }
+
+    /** 账号生成时间映射（uid -> 首次出现时间戳），用于按生成时间重排账号序号 */
+    public static File getAccountCreatedAtFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "accountCreatedAt.json");
     }
     
     public static File getSelfIdFile(String userId) {
@@ -1201,6 +1285,27 @@ public class FileUtil {
         File legacyFile = new File(CONFIG_DIRECTORY_FILE, "config_v2-" + userId + ".json");
         if (legacyFile.exists() && !legacyFile.delete()) {
             ok = false;
+        }
+        // 兼容旧 A-Z 备份文件（新 P1-P5 已在上方按前缀一并删除）
+        if (backups != null) {
+            for (int i = 0; i < 26; i++) {
+                File legacyBackup = new File(getBackupDirectoryFile(),
+                        BACKUP_FILE_PREFIX + userId + "_" + getBackupSuffix(i) + BACKUP_FILE_EXT);
+                if (legacyBackup.exists() && !legacyBackup.delete()) {
+                    ok = false;
+                }
+            }
+        }
+        // 删除该账号残留的全局登记信息：账号序号/生成时间、全局配置模式标记
+        try {
+            io.github.lovesky.sesame.util.idMap.UserIdMap.onAccountDeleted(userId);
+        } catch (Throwable t) {
+            Log.printStackTrace(TAG, t);
+        }
+        try {
+            io.github.lovesky.sesame.data.AppConfig.INSTANCE.removeAccountConfigMode(userId);
+        } catch (Throwable t) {
+            Log.printStackTrace(TAG, t);
         }
         return ok;
     }

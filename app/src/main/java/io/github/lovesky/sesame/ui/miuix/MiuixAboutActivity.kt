@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.lovesky.sesame.R
+import io.github.lovesky.sesame.data.AppConfig
 import io.github.lovesky.sesame.data.ViewAppInfo
 import io.github.lovesky.sesame.util.ToastUtil
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -93,12 +98,35 @@ fun AboutScreen(activity: MiuixAboutActivity) {
                 fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "作者 QQ: 674102324",
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
             Spacer(Modifier.height(24.dp))
+            var autoUpdate by remember { mutableStateOf(AppConfig.INSTANCE.autoUpdate) }
             CardColumn {
                 ArrowPreference(
                     title = "应用更新说明",
                     onClick = { showUpdateLog(activity) }
                 )
+                BooleanSwitch(
+                    title = "自动更新软件",
+                    checked = autoUpdate,
+                    summary = "每天自动检查 GitHub 仓库新版本，发现后弹窗提示并自动下载安装"
+                ) { enabled ->
+                    autoUpdate = enabled
+                    AppConfig.INSTANCE.autoUpdate = enabled
+                    if (enabled) {
+                        // 开启后立即检查一次
+                        AppConfig.INSTANCE.lastUpdateCheckDate = ""
+                    }
+                    AppConfig.save()
+                    if (enabled) {
+                        UpdateChecker.checkNow(activity)
+                    }
+                }
                 ArrowPreference(
                     title = "授权说明",
                     onClick = { showLicenseDialog(activity) }
@@ -112,32 +140,12 @@ fun AboutScreen(activity: MiuixAboutActivity) {
                     onClick = { showDisclaimerDialog(activity) }
                 )
                 ArrowPreference(
-                    title = "芝麻粒-M",
-                    onClick = { openWebUrl(activity, "https://github.com/lovesky/Sesame-M") }
+                    title = "隐私政策",
+                    onClick = { showPrivacyPolicyDialog(activity) }
                 )
                 ArrowPreference(
-                    title = "芝麻粒-Lovesky",
-                    onClick = { openWebUrl(activity, "https://github.com/Loveskyfullmoon/Sesame-Lovesky") }
-                )
-                ArrowPreference(
-                    title = "芝麻粒-GR",
-                    onClick = { openWebUrl(activity, "https://github.com/Dragon813/Sesame-GR/releases") }
-                )
-                ArrowPreference(
-                    title = "芝麻粒-Xu",
-                    onClick = { openWebUrl(activity, "https://github.com/yu1989324402/Xu") }
-                )
-                ArrowPreference(
-                    title = "芝麻粒-AG",
-                    onClick = { openWebUrl(activity, "https://github.com/Sesame-AG/Sesame-AG/actions/workflows/android.yml") }
-                )
-                ArrowPreference(
-                    title = "芝麻粒-XR",
-                    onClick = { openWebUrl(activity, "https://github.com/Xposed-Modules-Repo/com.leo.xposed.xradiant/releases") }
-                )
-                ArrowPreference(
-                    title = "芝麻粒XR频道",
-                    onClick = { openWebUrl(activity, "https://pd.qq.com/s/68wjgvgsd") }
+                    title = "其他同类软件",
+                    onClick = { showOtherSoftwareDialog(activity) }
                 )
             }
             Spacer(Modifier.height(20.dp))
@@ -147,20 +155,62 @@ fun AboutScreen(activity: MiuixAboutActivity) {
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(20.dp))
+            CardColumn {
+                ArrowPreference(
+                    title = "捐赠",
+                    summary = "请作者喝杯奶茶，支持软件持续更新",
+                    onClick = {
+                        activity.startActivity(Intent(activity, MiuixDonateActivity::class.java))
+                    }
+                )
+            }
         }
     }
 }
 
+private val otherSoftwareLinks = listOf(
+    "芝麻粒-M" to "https://github.com/lovesky/Sesame-M",
+    "芝麻粒-Lovesky" to "https://github.com/Loveskyfullmoon/Sesame-Lovesky",
+    "芝麻粒-GR" to "https://github.com/Dragon813/Sesame-GR/releases",
+    "芝麻粒-Xu" to "https://github.com/yu1989324402/Xu",
+    "芝麻粒-AG" to "https://github.com/Sesame-AG/Sesame-AG/actions/workflows/android.yml",
+    "芝麻粒-XR" to "https://github.com/Xposed-Modules-Repo/com.leo.xposed.xradiant/releases",
+    "芝麻粒XR频道" to "https://pd.qq.com/s/68wjgvgsd"
+)
+
+private fun showOtherSoftwareDialog(activity: MiuixBaseActivity) {
+    android.app.AlertDialog.Builder(activity)
+        .setTitle("其他同类软件")
+        .setItems(otherSoftwareLinks.map { it.first }.toTypedArray()) { _, which ->
+            openWebUrl(activity, otherSoftwareLinks[which].second)
+        }
+        .setNegativeButton("关闭", null)
+        .show()
+}
+
+private fun showPrivacyPolicyDialog(activity: MiuixBaseActivity) {
+    android.app.AlertDialog.Builder(activity)
+        .setTitle(PrivacyPolicy.TITLE)
+        .setMessage(PrivacyPolicy.CONTENT)
+        .setPositiveButton("知道了", null)
+        .show()
+}
+
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.6.8 更新说明")
+        .setTitle("1.6.9 更新说明")
         .setMessage(
-            "1. 版本 1.6.8 正式版（versionCode 2026122521，基于 1.6.7 正式版）\n" +
-                    "2. 全新樱粉二次元玻璃主题：渐变背景、透明卡片、柔和边框与阴影统一应用到首页和二级页面\n" +
-                    "3. 设置 → 功能设置 → 皮肤设置：3 套预设、6 种主题色、玻璃透明度、卡片圆角与背景装饰，修改即时生效并自动保存\n" +
-                    "4. 首页、日志、配置、设置改为悬浮透明胶囊导航，选中状态更清晰\n" +
-                    "5. 开关与勾选框明确区分选中/未选中；长按账号、设置输入与各类弹窗统一透明玻璃样式，支持深色模式\n" +
-                    "6. 保留 1.6.7 全部任务功能与配置结构，可覆盖安装；本次只调整界面与皮肤，不改变任务执行逻辑和已知功能边界"
+            "1. 版本 1.6.9（基于 1.6.8 正式版），升级保留原有皮肤与全部账号、任务配置\n" +
+                    "2. 关于应用新增「自动更新软件」开关（每天检查 GitHub 最新正式版，弹窗展示更新内容，确认后下载安装）；底部新增捐赠窗口；版本号下显示作者 QQ；同类软件链接合并到「其他同类软件」\n" +
+                    "3. 首次安装启动新增隐私政策确认弹窗；自动加好友旧默认手机号前缀自动脱敏清空\n" +
+                    "4. 基础设置新增「配置文件备份/恢复(选择配置文件)」：5 个配置文件（1/2 按天备份，3/4/5 每次修改自动备份），点击可恢复并自动先保存当前配置\n" +
+                    "5. 修复芝麻树等模块开关打开后折叠的设置项没有立即展开，需要重新进入才能看到的问题\n" +
+                    "6. 修复自动拉起小游戏做任务时占用前台：容器全尺寸移出屏幕、支付宝不在前台时跳过真实容器试玩\n" +
+                    "7. 只收能量时间(范围)内仅执行森林收能量并暂停其他模块；森林新增「多线程收取能量」（1-10 线路，仅只收能量时间生效，异常自动降速）\n" +
+                    "8. 好友管理：单向好友(对方已删你)合并到「查看异常好友名单」并支持长按删除；每日对比森林/通讯录并入「单向好友管理」开关；移除已失效的视频红包钱包模块\n" +
+                    "9. 好家无忧卡改用新协议：开启即自动签到并完成任务；包裹游历支持自动订阅「裹力橙领取提醒」、补发及浏览任务；实体红包任务入口改到支付有礼页面，新增每日抽好礼、每日金币夺宝、做任务得红包、合成美食得红包四项功能（内置限频防风控）\n" +
+                    "10. 农场施肥档位合并（1-219，含 204/219 突破）、游戏任务增强(GR)固定启用；芝麻树成熟后每日提醒兑换礼品；天天赚现金满 10 元可凌晨 0 点自动兑换；超时重启与首页重启规则一致；各模块游戏任务与厂商适配补全修复"
         )
         .setPositiveButton("知道了", null)
         .show()

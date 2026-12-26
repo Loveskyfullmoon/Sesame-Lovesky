@@ -34,12 +34,21 @@ public class AppConfig {
     private Boolean darkMode = false;
     private Boolean followSystem = true;
 
-    // 全局皮肤：所有 Compose 页面共用，设置页修改后即时预览并持久化
+    // 全局皮肤：所有 Compose 页面共用，设置页修改后即时预览并持久化。
+    // 升级兼容：字段名与默认值保持不变，readerForUpdating 在旧配置缺少这些字段时沿用默认值，
+    // 已有配置里的皮肤值会原样保留，不得在版本迁移中重置。
     private String skinPreset = "sakura";
     private Integer skinAccent = 0;
     private Integer skinSurfaceOpacity = 76;
     private Integer skinCornerRadius = 24;
     private Boolean skinDecorations = true;
+
+    /** 关于页「自动更新软件」开关：开启后每天检查 GitHub 最新正式版 */
+    private Boolean autoUpdate = false;
+    /** 上次自动检查更新的日期（yyyy-MM-dd），用于每天只检查一次 */
+    private String lastUpdateCheckDate = "";
+    /** 首次启动隐私政策是否已同意；同意后才进入主界面 */
+    private Boolean privacyAgreed = false;
 
     private Boolean enableForestLog = true;
     private Boolean enableGoldenBeansLog = true;
@@ -213,6 +222,15 @@ public class AppConfig {
     public Boolean getSkinDecorations() { return skinDecorations == null || skinDecorations; }
     public void setSkinDecorations(Boolean value) { skinDecorations = value; }
 
+    public Boolean getAutoUpdate() { return autoUpdate != null && autoUpdate; }
+    public void setAutoUpdate(Boolean value) { autoUpdate = value; }
+
+    public String getLastUpdateCheckDate() { return lastUpdateCheckDate == null ? "" : lastUpdateCheckDate; }
+    public void setLastUpdateCheckDate(String value) { lastUpdateCheckDate = value == null ? "" : value; }
+
+    public Boolean getPrivacyAgreed() { return privacyAgreed != null && privacyAgreed; }
+    public void setPrivacyAgreed(Boolean value) { privacyAgreed = value; }
+
     public Boolean getEnableForestLog() { return enableForestLog; }
     public void setEnableForestLog(Boolean value) { enableForestLog = value; }
 
@@ -333,6 +351,21 @@ public class AppConfig {
             modes.remove(key);
         }
         INSTANCE.setAccountConfigModes(modes);
+    }
+
+    /** 删除账号时清理该账号在全局配置里的残留登记（如全局配置模式标记） */
+    public static void removeAccountConfigMode(String userId) {
+        try {
+            java.util.Map<String, String> modes = INSTANCE.getAccountConfigModes();
+            if (modes == null || userId == null || userId.isEmpty()) {
+                return;
+            }
+            if (modes.remove(userId) != null) {
+                INSTANCE.setAccountConfigModes(modes);
+                save();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public static synchronized void unload() {

@@ -214,6 +214,29 @@ class MiuixMainActivity : MiuixBaseActivity() {
         setAppContent {
             MainScreen(this)
         }
+        showPrivacyDialogIfNeeded()
+    }
+
+    /** 首次安装启动时弹出隐私政策：同意后进入使用，拒绝则直接关闭软件。 */
+    private fun showPrivacyDialogIfNeeded() {
+        if (AppConfig.INSTANCE.privacyAgreed) return
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(PrivacyPolicy.TITLE)
+            .setMessage(PrivacyPolicy.CONTENT)
+            .setCancelable(false)
+            .setPositiveButton("同意并继续") { d, _ ->
+                AppConfig.INSTANCE.privacyAgreed = true
+                AppConfig.save()
+                d.dismiss()
+            }
+            .setNegativeButton("拒绝并退出") { d, _ ->
+                d.dismiss()
+                finishAffinity()
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.show()
     }
 
     override fun onResume() {
@@ -226,6 +249,12 @@ class MiuixMainActivity : MiuixBaseActivity() {
             handler.postDelayed(titleRunner, 3000)
         }
         checkPermissionAndRefresh()
+        if (AppConfig.INSTANCE.privacyAgreed) {
+            // 从「允许安装未知应用」设置页返回后自动继续安装已下载的更新包
+            UpdateChecker.installPendingIfReady(this)
+            // 开启自动更新后每天最多检查一次 GitHub 最新正式版
+            UpdateChecker.maybeCheckDaily(this)
+        }
     }
 
     /**
@@ -989,6 +1018,7 @@ fun ConfigTab(activity: MiuixMainActivity) {
         val list = ArrayList<AccountConfigItem>()
         list.add(AccountConfigItem(null, "默认", null, false))
         list.add(AccountConfigItem("global", "全局配置", "所有模块共用一份，账号切到全局模式时生效", false))
+        val accountItems = ArrayList<AccountConfigItem>()
         try {
             val dir = FileUtil.CONFIG_DIRECTORY_FILE
             dir.listFiles()?.forEach { configDir ->
@@ -1005,12 +1035,15 @@ fun ConfigTab(activity: MiuixMainActivity) {
                     val invalid = userEntity == null
                             || userEntity.account.isNullOrEmpty()
                             || !FileUtil.getSelfIdFile(userId).exists()
-                    list.add(AccountConfigItem(userId, label, summary, invalid))
+                    accountItems.add(AccountConfigItem(userId, label, summary, invalid))
                 }
             }
+            // 按账号生成时间（即重排后的账号序号）排序展示
+            accountItems.sortBy { UserIdMap.getAccountIndex(it.userId ?: "") }
         } catch (e: Exception) {
             Log.printStackTrace(e)
         }
+        list.addAll(accountItems)
         list
     }
 

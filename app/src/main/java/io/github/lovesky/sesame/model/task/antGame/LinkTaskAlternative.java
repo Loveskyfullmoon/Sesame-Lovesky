@@ -711,9 +711,9 @@ public final class LinkTaskAlternative {
                                     + ")，结果=" + (vendorOk ? "成功" : "失败")
                             : "无适配(sdk=" + MiniGameVendorReporter.sdkName(appId) + "，未实现协议)"));
             MessageUtil.logByTaskList(task.listTitle, "游戏任务🔗链接模拟[" + task.name() + "]");
-            //4.1 无厂商协议的森林乐园试玩任务：拉起真实 H5 游戏容器运行，完成后自动领奖
+            // 无厂商协议的森林乐园试玩任务（如龙迹之城）：不拉起任何窗口，静默跳过，避免抢占前台
             if (leyuanTrial && !vendorSupported && !task.skipVendorReport) {
-                startLeyuanRealPlayReporter(task, appId, chInfo, sceneId);
+                Log.record("森林乐园⏭️试玩任务[" + task.name() + "]#无厂商协议，静默跳过，不拉起窗口");
             }
             //5. 组件任务固定奖励：阶梯任务 / 走格子任务
             receiveComponentPrizes(componentResp, appId, chInfo, task.listTitle);
@@ -1060,136 +1060,6 @@ public final class LinkTaskAlternative {
             return "1.0.92";
         }
         return "";
-    }
-
-    /**
-     * 无厂商协议的乐园试玩任务：用真实 H5 容器打开游戏页面隐形运行约 3 分钟，
-     * 待服务端判定 FINISHED 后自动领奖并关闭容器。
-     * <p>实测直接模拟 submitUserPlayDurationAction / game_play 不会让任务完成，
-     * 必须让真实容器页面自己上报游玩事件；多个试玩任务串行执行，避免容器互相覆盖。
-     */
-    private static void startLeyuanRealPlayReporter(final GameTask task, final String appId,
-                                                    final String chInfo, final String sceneId) {
-        final String taskType = task.bizKey == null ? "" : task.bizKey;
-        final String sceneCode = firstNonEmpty(task.taskSceneCode, LEYUAN_TASK_SCENE);
-        if (taskType.isEmpty()) {
-            return;
-        }
-        final String activeKey = sceneCode + "|" + taskType + "|" + appId + "|" + chInfo;
-        if (!LEYUAN_PLAY_ACTIVE.add(activeKey)) {
-            Log.i(TAG, "乐园试玩⏭️[" + task.name() + "]#已有真实试玩线程运行中");
-            return;
-        }
-        Thread thread = new Thread(() -> {
-            try {
-                synchronized (LEYUAN_REAL_PLAY_LOCK) {
-                    Context context = ApplicationHook.getContext();
-                    if (context == null) {
-                        Log.record("森林乐园⏳试玩任务[" + task.title + "]#无法获取容器上下文");
-                        return;
-                    }
-                    Log.record("森林乐园🎮试玩任务[" + task.title + "]#拉起真实游戏容器 appId=" + appId
-                            + " 场景=" + sceneId);
-                    SesameSportsWindow.beginStealth(LEYUAN_REAL_PLAY_HIDE_LIFETIME_MS);
-                    boolean launched = false;
-                    try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(task.targetUrl));
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        intent.setPackage(context.getPackageName());
-                        context.startActivity(intent);
-                        launched = true;
-                    } catch (Throwable t) {
-                        Log.err(TAG, "乐园试玩拉起游戏失败[" + task.title + "]:", t);
-                    }
-                    if (!launched) {
-                        SesameSportsWindow.endStealth();
-                        return;
-                    }
-                    long startAt = System.currentTimeMillis();
-                    long nextQueryAt = startAt + LEYUAN_REAL_PLAY_FIRST_QUERY_MS;
-                    String lastStatus = "UNKNOWN";
-                    int claimFailures = 0;
-                    try {
-                        while (true) {
-                            long now = System.currentTimeMillis();
-                            if (now >= nextQueryAt) {
-                                if (now - startAt > LEYUAN_REAL_PLAY_MAX_MS) {
-                                    break;
-                                }
-                                JSONObject current = queryLeyuanTask(sceneCode, taskType);
-                                if (current != null) {
-                                    String status = current.optString("taskStatus", "");
-                                    lastStatus = status;
-                                    if ("RECEIVED".equals(status)) {
-                                        Log.record("森林乐园✅试玩任务[" + task.title + "]#已完成并领取");
-                                        return;
-                                    }
-                                    if ("FINISHED".equals(status)) {
-                                        int need = current.optInt("awardCount")
-                                                - current.optInt("alreadyReceiveAwardCount");
-                                        if (need <= 0) {
-                                            Log.record("森林乐园✅试玩任务[" + task.title + "]#已完成无待领奖励");
-                                            return;
-                                        }
-                                        String rights = String.valueOf(current.optInt("rightsTimes"));
-                                        String awardKey = "forest::optionalplay::award::" + sceneCode
-                                                + "/" + taskType + "#" + rights;
-                                        if (Status.hasFlagToday(awardKey)) {
-                                            Log.record("森林乐园✅试玩任务[" + task.title + "]#当日已领奖");
-                                            return;
-                                        }
-                                        String source = firstNonEmpty(current.optString("source"),
-                                                "ch_appcenter__chsub_9patch");
-                                        JSONObject r = new JSONObject(
-                                                AntForestRpcCall.receiveTaskAwardopengreen(
-                                                        source, sceneCode, taskType));
-                                        if (MessageUtil.checkSuccess(TAG, r)) {
-                                            Status.flagToday(awardKey);
-                                            int inc = r.optInt("incAwardCount");
-                                            String awardType = current.optString("awardType", "能量");
-                                            JSONObject cfg = r.optJSONObject("taskConfigResultVO");
-                                            if (cfg != null) {
-                                                awardType = cfg.optString("awardType", awardType);
-                                            }
-                                            if ("能量".equals(awardType)
-                                                    || "ENERGY".equalsIgnoreCase(awardType)) {
-                                                Log.forest("森林乐园🎖️领取[" + task.title
-                                                        + "]奖励[" + inc + "g能量]");
-                                                Statistics.addData(Statistics.DataType.COLLECTED, inc);
-                                            } else {
-                                                Log.forest("森林乐园🎖️领取[" + task.title
-                                                        + "]奖励[" + awardType + "*" + inc + "]");
-                                            }
-                                            return;
-                                        }
-                                        claimFailures++;
-                                        Log.record("森林乐园⚠️试玩任务[" + task.title
-                                                + "]#已完成但领奖未成功(" + claimFailures + ")："
-                                                + brief(r.toString()));
-                                        if (claimFailures >= 3) {
-                                            return;
-                                        }
-                                    }
-                                }
-                                nextQueryAt = System.currentTimeMillis()
-                                        + LEYUAN_REAL_PLAY_POLL_INTERVAL_MS;
-                            }
-                            Thread.sleep(1000L);
-                        }
-                        Log.forest("森林乐园⏳试玩任务[" + task.title
-                                + "]#真实试玩等待超时，状态=" + lastStatus);
-                    } finally {
-                        SesameSportsWindow.endStealth();
-                    }
-                }
-            } catch (Throwable t) {
-                Log.err(TAG, "乐园试玩真实容器流程异常[" + task.title + "]:", t);
-            } finally {
-                LEYUAN_PLAY_ACTIVE.remove(activeKey);
-            }
-        }, "Sesame-LeyuanPlay-" + appId);
-        thread.setDaemon(true);
-        thread.start();
     }
 
     private static JSONObject queryLeyuanTask(String sceneCode, String taskType) {
