@@ -181,6 +181,40 @@ public class FriendCleanupModel extends ModelTask {
         }
     }
 
+    /**
+     * 读取好友清理规则，供「单删好友批量删除」复用：{每日最多删除, 至少保留好友数, 重试间隔分钟, 最多重试次数}
+     */
+    public static int[] getBatchDeleteRules() {
+        int[] defaults = new int[]{0, 20, 2, 3};
+        try {
+            ModelFields fields = ConfigV2.INSTANCE.getModelFieldsMap().get("FriendCleanupModel");
+            if (fields == null) {
+                return defaults;
+            }
+            return new int[]{
+                    intField(fields, "maxPerDay", defaults[0]),
+                    intField(fields, "keepMin", defaults[1]),
+                    intField(fields, "retryIntervalMin", defaults[2]),
+                    intField(fields, "retryCount", defaults[3])
+            };
+        } catch (Throwable t) {
+            return defaults;
+        }
+    }
+
+    private static int intField(ModelFields fields, String code, int def) {
+        try {
+            Object field = fields.get(code);
+            if (field == null) {
+                return def;
+            }
+            Object v = ((io.github.lovesky.sesame.data.ModelField<?>) field).getValue();
+            return v instanceof Number ? ((Number) v).intValue() : def;
+        } catch (Throwable ignored) {
+            return def;
+        }
+    }
+
     /** 待删除名单长按「加入白名单」：写入好友清理白名单并落盘 */
     public static boolean addWhiteList(String userId) {
         try {

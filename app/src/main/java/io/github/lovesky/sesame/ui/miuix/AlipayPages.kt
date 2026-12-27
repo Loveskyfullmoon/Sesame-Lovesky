@@ -71,8 +71,6 @@ internal fun alipayPageForModel(modelCode: String?): String? {
     return when (modelCode) {
         // 动物运动会（其他分组）
         "AntAnimalGuess" -> alipayApp("2021002175686098")
-        // 种花大作战（其他分组）
-        "PlantingFlowers" -> alipayApp("2021005162668238")
         // 体育游乐记
         "SesameSports" ->
             "alipays://platformapi/startapp?appId=2018073060792690&page=pages/dog-play-page/index"

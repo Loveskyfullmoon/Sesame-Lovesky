@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -33,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +71,7 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
     var opacity by remember { mutableFloatStateOf((config.skinSurfaceOpacity ?: AppSkinTheme.DEFAULT_OPACITY).toFloat()) }
     var cornerRadius by remember { mutableFloatStateOf((config.skinCornerRadius ?: AppSkinTheme.DEFAULT_CORNER_RADIUS).toFloat()) }
     var decorations by remember { mutableStateOf(config.skinDecorations != false) }
+    var selectedFont by remember { mutableStateOf(config.skinFont) }
     val dark = AppSkinTheme.isDark()
     val palette = AppSkinTheme.palette(dark)
 
@@ -299,6 +304,70 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
                 }
             }
 
+            SmallTitle(text = "字体", modifier = Modifier.padding(top = 18.dp))
+            CardColumn {
+                AppFonts.options.forEach { option ->
+                    val selected = selectedFont == option.id
+                    val previewFamily = option.family ?: FontFamily.Default
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedFont = option.id
+                                config.skinFont = option.id
+                                saveSelection()
+                            }
+                            .padding(horizontal = 18.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    palette.accent.copy(alpha = if (selected) 0.20f else 0.08f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BasicText(
+                                text = "字",
+                                style = TextStyle(
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = previewFamily,
+                                    color = if (selected) palette.accent else MiuixTheme.colorScheme.onBackground
+                                )
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            BasicText(
+                                text = option.title,
+                                style = TextStyle(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = previewFamily,
+                                    color = MiuixTheme.colorScheme.onBackground
+                                )
+                            )
+                            Text(
+                                text = option.subtitle,
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = "已选择",
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             SmallTitle(text = "玻璃与形状", modifier = Modifier.padding(top = 18.dp))
             CardColumn {
                 SliderPreference(
@@ -343,18 +412,20 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
             CardColumn(modifier = Modifier.padding(top = 18.dp)) {
                 ArrowPreference(
                     title = "恢复默认皮肤",
-                    summary = "樱粉梦境、樱花粉、${AppSkinTheme.DEFAULT_OPACITY}% 不透明度、${AppSkinTheme.DEFAULT_CORNER_RADIUS} dp 圆角",
+                    summary = "樱粉梦境、樱花粉、原始字体、${AppSkinTheme.DEFAULT_OPACITY}% 不透明度、${AppSkinTheme.DEFAULT_CORNER_RADIUS} dp 圆角",
                     onClick = {
                         selectedPreset = AppSkinTheme.DEFAULT_PRESET
                         selectedAccent = 0
                         opacity = AppSkinTheme.DEFAULT_OPACITY.toFloat()
                         cornerRadius = AppSkinTheme.DEFAULT_CORNER_RADIUS.toFloat()
                         decorations = true
+                        selectedFont = "default"
                         config.skinPreset = AppSkinTheme.DEFAULT_PRESET
                         config.skinAccent = 0
                         config.skinSurfaceOpacity = AppSkinTheme.DEFAULT_OPACITY
                         config.skinCornerRadius = AppSkinTheme.DEFAULT_CORNER_RADIUS
                         config.skinDecorations = true
+                        config.skinFont = "default"
                         saveSelection()
                     }
                 )

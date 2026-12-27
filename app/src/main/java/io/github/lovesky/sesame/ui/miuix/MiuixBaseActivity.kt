@@ -56,22 +56,57 @@ private val RoundedCnFontFamily = FontFamily(
     )
 )
 
-private fun TextStyles.withRoundedFont(): TextStyles = copy(
-    main = main.copy(fontFamily = RoundedCnFontFamily),
-    paragraph = paragraph.copy(fontFamily = RoundedCnFontFamily),
-    body1 = body1.copy(fontFamily = RoundedCnFontFamily),
-    body2 = body2.copy(fontFamily = RoundedCnFontFamily),
-    button = button.copy(fontFamily = RoundedCnFontFamily),
-    footnote1 = footnote1.copy(fontFamily = RoundedCnFontFamily),
-    footnote2 = footnote2.copy(fontFamily = RoundedCnFontFamily),
-    headline1 = headline1.copy(fontFamily = RoundedCnFontFamily),
-    headline2 = headline2.copy(fontFamily = RoundedCnFontFamily),
-    subtitle = subtitle.copy(fontFamily = RoundedCnFontFamily),
-    title1 = title1.copy(fontFamily = RoundedCnFontFamily),
-    title2 = title2.copy(fontFamily = RoundedCnFontFamily),
-    title3 = title3.copy(fontFamily = RoundedCnFontFamily),
-    title4 = title4.copy(fontFamily = RoundedCnFontFamily)
+/** 站酷快乐体（OFL）：软萌圆润，适合樱粉等可爱主题 */
+private val ZcoolKuaileFontFamily = FontFamily(Font(R.font.zcool_kuaile, weight = FontWeight.Normal))
+/** 站酷小薇体（OFL）：清雅文艺，适合简约卡片 */
+private val ZcoolXiaoweiFontFamily = FontFamily(Font(R.font.zcool_xiaowei, weight = FontWeight.Normal))
+/** 站酷庆科黄油体（OFL）：厚实饱满，适合标题与活动页 */
+private val ZcoolHuangyouFontFamily = FontFamily(Font(R.font.zcool_huangyou, weight = FontWeight.Normal))
+/** 马善政毛笔楷书（OFL）：国风手写，适合古风与节日主题 */
+private val MaShanZhengFontFamily = FontFamily(Font(R.font.ma_shan_zheng, weight = FontWeight.Normal))
+
+private fun TextStyles.withFontFamily(family: FontFamily): TextStyles = copy(
+    main = main.copy(fontFamily = family),
+    paragraph = paragraph.copy(fontFamily = family),
+    body1 = body1.copy(fontFamily = family),
+    body2 = body2.copy(fontFamily = family),
+    button = button.copy(fontFamily = family),
+    footnote1 = footnote1.copy(fontFamily = family),
+    footnote2 = footnote2.copy(fontFamily = family),
+    headline1 = headline1.copy(fontFamily = family),
+    headline2 = headline2.copy(fontFamily = family),
+    subtitle = subtitle.copy(fontFamily = family),
+    title1 = title1.copy(fontFamily = family),
+    title2 = title2.copy(fontFamily = family),
+    title3 = title3.copy(fontFamily = family),
+    title4 = title4.copy(fontFamily = family)
 )
+
+/** 皮肤设置里可选的界面字体；family = null 表示恢复 Miuix/系统原始字体 */
+data class AppFontOption(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val family: FontFamily?
+)
+
+object AppFonts {
+    val options: List<AppFontOption> = listOf(
+        AppFontOption("default", "系统默认（最初字体）", "内置方圆体之前的原始界面字体", null),
+        AppFontOption("rounded", "阿里妈妈方圆体 VF", "圆润现代 · 支持多字重变化", RoundedCnFontFamily),
+        AppFontOption("kuaile", "站酷快乐体", "软萌俏皮 · 适合樱粉主题", ZcoolKuaileFontFamily),
+        AppFontOption("xiaowei", "站酷小薇体", "清雅文艺 · 适合简约卡片", ZcoolXiaoweiFontFamily),
+        AppFontOption("huangyou", "站酷庆科黄油体", "厚实饱满 · 适合标题与活动页", ZcoolHuangyouFontFamily),
+        AppFontOption("mashanzheng", "马善政毛笔楷书", "国风手写 · 适合古风与节日", MaShanZhengFontFamily)
+    )
+
+    fun familyById(id: String?): FontFamily? = options.firstOrNull { it.id == id }?.family
+
+    fun applyTo(base: TextStyles, id: String?): TextStyles {
+        val family = familyById(id) ?: return base
+        return base.withFontFamily(family)
+    }
+}
 
 open class MiuixBaseActivity : AppCompatActivity() {
 
@@ -103,8 +138,9 @@ open class MiuixBaseActivity : AppCompatActivity() {
             }
             MiuixTheme(controller) {
                 val baseStyles = MiuixTheme.textStyles
-                val roundedStyles = remember(baseStyles) { baseStyles.withRoundedFont() }
-                MiuixTheme(colors = MiuixTheme.colorScheme, textStyles = roundedStyles) {
+                val fontId = AppConfig.INSTANCE.skinFont
+                val styled = remember(baseStyles, fontId) { AppFonts.applyTo(baseStyles, fontId) }
+                MiuixTheme(colors = MiuixTheme.colorScheme, textStyles = styled) {
                     AppSkinBackground {
                         content()
                     }

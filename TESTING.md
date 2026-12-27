@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.7.0-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.7.1-arm64-v8a.apk
 adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
@@ -228,6 +228,26 @@ Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI
 升级兼容：1.6.8 → 1.7.0 覆盖安装保留皮肤、账号与配置；强停支付宝重开后显示 1.7.0 (2026122718)
 崩溃检查：logcat 无 FATAL EXCEPTION
 ```
+
+### 14. 1.7.1 重点回归
+
+```text
+性能/黑屏：未开调试日志/抓包时冷启动支付宝正常进入首页无黑屏；设置页/首页停留 18 秒无 Background concurrent GC 回收日志
+日志：写满后裁剪到一半并原地覆盖；300ms 合批后日志延迟出现属正常；分类 500 条/总记录 1000 条
+单删好友批量删除：异常名单页顶部开关默认关；强停支付宝时打开约 8 秒自动复位并提示未检测到响应；名单数量不变；配置写回 false
+字体：皮肤设置 → 字体包含系统默认（最初字体）+ 阿里妈妈方圆体 VF + 四款站酷/马善政字体；默认 skinFont=default；切换即时生效并持久化；恢复默认皮肤同步恢复字体
+异常账号删除：非标准目录名标红 → 长按强制删除成功并局部刷新；失败提示具体原因；残留目录改隐藏墓碑
+下架活动：搜索 supportAgriScratch / competition / ancientTreeOnlyWeek 无匹配；ancientTree 仅匹配「碳中和 | 古树医生」；庄园每日捐蛋保留
+移除种花：搜索 plantingFlowers 无匹配；APK 无 PlantingFlowers 条目
+二级花瓣：皮肤设置二级页 18 秒无后台 GC；静态卡通场景与花瓣/光点均显示正常
+配置序号：原账号2~6 自动整理为账号1~5；新增临时账号显示账号6；删除后回收回 1~5
+升级兼容：覆盖安装保留原配置；强停支付宝重开后首页显示 已激活 1.7.1 (2026122719)
+崩溃检查：logcat 无 FATAL EXCEPTION
+```
+
+## 手册维护规则（跟随正式版发布）
+
+每次正式版发布必须同步重写当前有效的 `docs/<版本>-模块功能与设置手册.md`：清除旧版本内容与已下架/已移除功能，逐项说明每个开关的用途、默认值与建议值，把本版新问题和解决办法补进常见问题，并同步更新 README、CHANGELOG、docs 索引与应用内更新说明；不再等待用户重复说明。
 
 ## 发版前
 

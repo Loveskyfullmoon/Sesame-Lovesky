@@ -23,6 +23,17 @@ public final class ModelConfig implements Serializable {
 
     private final ModelFields fields = new ModelFields();
 
+    /** 模型整体是否隐藏（已下线活动） */
+    private boolean hidden;
+
+    public boolean isHidden() {
+        return hidden;
+    }
+
+    public void setHidden(boolean hidden) {
+        this.hidden = hidden;
+    }
+
     public ModelConfig() {
         //dataType = TypeUtil.getTypeArgument(this.getClass().getGenericSuperclass(), 0);
     }
@@ -32,6 +43,7 @@ public final class ModelConfig implements Serializable {
         this.code = model.getClass().getSimpleName();
         this.name = model.getName();
         this.group = model.getGroup();
+        this.hidden = model.isHidden();
         BooleanModelField enableField = model.getEnableField();
         fields.put(enableField.getCode(), enableField);
         ModelFields modelFields = model.getFields();

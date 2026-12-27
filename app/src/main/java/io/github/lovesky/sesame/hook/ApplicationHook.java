@@ -59,6 +59,7 @@ import io.github.lovesky.sesame.model.extensions.TestRpc;
 import io.github.lovesky.sesame.model.normal.base.BaseModel;
 import io.github.lovesky.sesame.model.task.antForest.AntForestV2;
 import io.github.lovesky.sesame.model.task.friend.FriendAddRunner;
+import io.github.lovesky.sesame.model.task.friend.FriendManageModel;
 import io.github.lovesky.sesame.model.task.antMember.AntMemberRpcCall;
 import io.github.lovesky.sesame.model.task.manual.ManualTaskRunner;
 import io.github.lovesky.sesame.rpc.bridge.NewRpcBridge;
@@ -666,15 +667,32 @@ public class ApplicationHook extends XposedModule {
                     try {
                         AlipayMiniMarkHelper.init(classLoader);
                         AuthCodeHelper.init(classLoader);
-                        // 小程序抓包（游戏等小程序数据）：与日志页「抓包记录」共用开关
-                        MiniProgramCaptureHook.install(classLoader, processName);
+                        // 小程序抓包（游戏等小程序数据）：与日志页「抓包记录」共用开关。
+                        // 默认关闭抓包时不再在 Application.attach 里同步挂载几十个 OkHttp/WebView 回调，
+                        // 避免每次网络请求都经过抓包回调、以及启动瞬间大量反射 hook 拖慢支付宝（黑屏/卡顿）。
+                        // 开启抓包后由 reloadConfig 广播即时安装；启动时若已开启，下面延迟补装一次。
                         // 全通道抓包已覆盖 OkHttp/WebSocket/H5/HttpURLConnection/WebView，旧的两个补丁不再挂载，避免重复记录
                         // 捕获宿主真实 MtopBuilder，供芝麻粒游乐记/体育游乐记主动发 MTOP 请求
                         // 不在启动期直接 hook ClassLoader.loadClass：这是全进程最热的方法，
                         // 挂上去后每一万次类加载都要多走一遍 hook 回调，在 FPA/LSPatch 的
                         // Vector 引擎下足以把支付宝启动拖死（表现为黑屏 + 进程被 SIGKILL）。
-                        ensureMtopBuilderLocated(classLoader);
-                        installMtopCaptureHooks(classLoader);
+                        // 把非启动必需的抓包/MTOP 反射 hook 移出 attach 主路径，等首屏出来后再挂。
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            try {
+                                if (isCaptureEnabled()) {
+                                    MiniProgramCaptureHook.install(classLoader, processName);
+                                    ensureCaptureClassLoadHooks();
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }, 1500L);
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            try {
+                                ensureMtopBuilderLocated(classLoader);
+                                installMtopCaptureHooks(classLoader);
+                            } catch (Throwable ignored) {
+                            }
+                        }, 2000L);
                         // 宿主 MTOP / HTTP 埋点观察点只用于抓包排障：默认关闭（抓包记录未开时不挂，
                         // 避免启动期反射 MTOP 服务与全局 URL.openConnection hook 拖慢宿主）。
                         new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -1038,17 +1056,22 @@ public class ApplicationHook extends XposedModule {
                             context = (Context) param.args[0];
                             classLoader = remoteClassLoader;
                             AppConfig.load();
-                            MiniProgramCaptureHook.install(remoteClassLoader, processName);
-                            RpcDebugHook.hookDiagnostics(remoteClassLoader);
+                            if (isCaptureEnabled()) {
+                                MiniProgramCaptureHook.install(remoteClassLoader, processName);
+                                RpcDebugHook.hookDiagnostics(remoteClassLoader);
+                            }
                             // 子进程启动时配置可能还没加载完：复制 GR 的轮询补偿，
                             // 避免「开了抓包但 :nebula 里的小游戏没有记录」。
+                            // 抓包关闭时不安装任何回调；轮询间隔放慢到 10 秒，降低子进程常驻开销。
                             new Thread(() -> {
                                 for (int i = 0; i < 6; i++) {
                                     try {
-                                        Thread.sleep(5000L);
+                                        Thread.sleep(10000L);
                                         AppConfig.load();
-                                        MiniProgramCaptureHook.install(remoteClassLoader, processName);
-                            RpcDebugHook.hookDiagnostics(remoteClassLoader);
+                                        if (isCaptureEnabled()) {
+                                            MiniProgramCaptureHook.install(remoteClassLoader, processName);
+                                            RpcDebugHook.hookDiagnostics(remoteClassLoader);
+                                        }
                                     } catch (InterruptedException e) {
                                         return;
                                     } catch (Throwable ignored) {
@@ -2075,6 +2098,7 @@ public class ApplicationHook extends XposedModule {
                         // 配置页"执行"按钮会带 group（ModelGroup 的 code）：BASE＝全部任务，
                         // 其余只跑该分组的任务；不带 group 时保持原行为（整轮执行）。
                         String groupCode = intent.getStringExtra("group");
+                        String modelCode = intent.getStringExtra("model");
                         boolean force = intent.getBooleanExtra("force", false);
                         BroadcastReceiver.PendingResult r2 = goAsync();
                         new Thread(() -> {
@@ -2083,7 +2107,10 @@ public class ApplicationHook extends XposedModule {
                                 // enableField，而配置刚在 UI 侧改过（保存触发的 restart 广播可能还没到）。
                                 // 不重载会出现「刚开启的模块点了执行却不跑」。
                                 ConfigV2.load(UserIdMap.getCurrentUid());
-                                if (StringUtil.isEmpty(groupCode)) {
+                                if ("FriendManageModel".equals(modelCode)) {
+                                    // 异常好友名单页的批量删除开关：即时执行一次并自动关闭开关
+                                    FriendManageModel.runBatchDeleteNow();
+                                } else if (StringUtil.isEmpty(groupCode)) {
                                     initHandler(false);
                                 } else if (ModelGroup.BASE == ModelGroup.getByCode(groupCode)) {
                                     ModelTask.stopAllTask();
@@ -2202,6 +2229,18 @@ public class ApplicationHook extends XposedModule {
      *
      * @return true 表示可信，继续处理
      */
+    /** 抓包（调试日志 / 游戏抓包）当前是否开启：未开启时不安装任何抓包 hook，避免拖慢宿主 */
+    private static boolean isCaptureEnabled() {
+        try {
+            AppConfig cfg = AppConfig.INSTANCE;
+            return Boolean.TRUE.equals(cfg.getEnableDebugLog())
+                    || (Boolean.TRUE.equals(cfg.getGameAutoCapture())
+                    && Boolean.TRUE.equals(cfg.getGameCaptureActive()));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static boolean isTrustedBroadcastSender(Context context, BroadcastReceiver receiver) {
         try {
             // 发送方 uid 只有 Android 14+ 的 getSentFromUid 能取到；低版本无从判定，放行保持原行为

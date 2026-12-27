@@ -49,7 +49,12 @@ public abstract class Model {
     }
 
     public final Boolean isEnable() {
-        return enableField.getValue();
+        return !isHidden() && Boolean.TRUE.equals(enableField.getValue());
+    }
+
+    /** 已下线活动（等待重新开启）的模型整体隐藏且默认不执行；恢复时把对应 OfflineFeatures 常量改为 true */
+    public boolean isHidden() {
+        return false;
     }
 
     public ModelType getType() {
@@ -140,7 +145,7 @@ public abstract class Model {
                 Log.printStackTrace(e);
             }
             try {
-                if (model.getEnableField().getValue()) {
+                if (!model.isHidden() && model.getEnableField().getValue()) {
                     model.boot(classLoader);
                 }
             } catch (Exception e) {

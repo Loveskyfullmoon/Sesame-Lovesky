@@ -15,6 +15,7 @@ import io.github.lovesky.sesame.entity.AlipayUser;
 import io.github.lovesky.sesame.entity.FriendRelationCheck;
 import io.github.lovesky.sesame.entity.UserEntity;
 import io.github.lovesky.sesame.model.task.antForest.AntForestRpcCall;
+import io.github.lovesky.sesame.model.task.antForest.FriendCleanup;
 import io.github.lovesky.sesame.rpc.intervallimit.FixedOrRangeIntervalLimit;
 import io.github.lovesky.sesame.rpc.intervallimit.RpcIntervalLimit;
 import io.github.lovesky.sesame.util.Log;
@@ -44,6 +45,10 @@ import java.util.Set;
 public class FriendManageModel extends ModelTask {
 
     private static final String TAG = "FriendManageModel";
+    private static final String FIELD_BATCH_DELETE = "batchDeleteSingle";
+
+    /** 单删好友批量开关：默认关闭；打开后执行一次删除异常名单全部账号，完成自动关闭 */
+    private BooleanModelField batchDeleteSingle;
 
     @Override
     public String getName() {
@@ -70,6 +75,13 @@ public class FriendManageModel extends ModelTask {
     @Override
     public ModelFields getFields() {
         ModelFields fields = new ModelFields();
+        // 开关只在「异常好友名单」页顶部展示（点击即执行一次并自动关闭），
+        // 字段仍保留在配置里持久化，但在通用字段列表隐藏，避免两处开关互相覆盖。
+        fields.addField(batchDeleteSingle = new BooleanModelField(FIELD_BATCH_DELETE,
+                "单删好友 | 批量删除异常名单", false)
+                .setHidden(true)
+                .setDescription("默认关闭；打开后执行一次删除「查看异常好友名单」里的全部账号，"
+                        + "受好友清理的每日最多删除、至少保留好友数、删除失败重试间隔/次数规则限制，执行完自动关闭"));
         fields.addField(new EmptyModelField("viewRelationList", "查看异常好友名单", this::openRelationList));
         return fields;
     }
@@ -86,12 +98,78 @@ public class FriendManageModel extends ModelTask {
             if (StringUtil.isEmpty(selfId)) {
                 return;
             }
-            if (!Status.hasFlagToday("FriendManage::relationCheck")) {
+            boolean batchExecuted = false;
+            try {
+                if (batchDeleteSingle != null && Boolean.TRUE.equals(batchDeleteSingle.getValue())) {
+                    batchExecuted = executeBatchDelete(selfId, batchDeleteSingle);
+                }
+            } catch (Throwable t) {
+                Log.err(TAG, "batch delete err:", t);
+            }
+            // 本轮刚批量删过好友：先跳过新一轮对比，避免缓存尚未刷新又把已删好友扫回名单
+            if (!batchExecuted && !Status.hasFlagToday("FriendManage::relationCheck")) {
                 checkRelationOnce(selfId);
             }
         } catch (Throwable t) {
             Log.err(TAG, "check relation err:", t);
         }
+    }
+
+    /**
+     * 供广播即时触发：按配置里的批量开关执行一次删除（不要求模型总开关开启，
+     * 用户点击异常名单页开关时应立即生效），执行完自动把开关写回关闭。
+     */
+    public static void runBatchDeleteNow() {
+        try {
+            String selfId = UserIdMap.getCurrentUid();
+            if (StringUtil.isEmpty(selfId)) {
+                Log.record("单删好友批量删除⏭当前账号未识别，跳过");
+                return;
+            }
+            ModelFields fields = ConfigV2.INSTANCE.getModelFieldsMap().get("FriendManageModel");
+            Object field = fields == null ? null : fields.get(FIELD_BATCH_DELETE);
+            if (!(field instanceof BooleanModelField)) {
+                return;
+            }
+            BooleanModelField sw = (BooleanModelField) field;
+            if (!Boolean.TRUE.equals(sw.getValue())) {
+                Log.record("单删好友批量删除⏭开关未打开，跳过");
+                return;
+            }
+            executeBatchDelete(selfId, sw);
+        } catch (Throwable t) {
+            Log.err(TAG, "runBatchDeleteNow err:", t);
+        }
+    }
+
+    /**
+     * 执行一次批量删除并落盘关闭开关。
+     *
+     * @return true 表示真正执行了删除（哪怕名单为空也返回 false，让后续对比照常进行）
+     */
+    private static boolean executeBatchDelete(String selfId, BooleanModelField sw) {
+        boolean executed = false;
+        try {
+            List<FriendRelationCheck> targets = FriendRelationCheck.loadMerged().list;
+            if (targets == null || targets.isEmpty()) {
+                Log.record("单删好友批量删除⏭异常好友名单为空，无需删除");
+            } else {
+                int[] rules = FriendCleanupModel.getBatchDeleteRules();
+                executed = FriendCleanup.runBatchDelete(targets, rules[0], rules[1], rules[2], rules[3]);
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "executeBatchDelete err:", t);
+        } finally {
+            // 执行结束（成功/名单为空/异常）一律自动关闭开关并落盘，避免开关卡在打开状态
+            try {
+                sw.setObjectValue(false);
+                ConfigV2.save(selfId, false);
+                Log.record("单向好友管理：批量删除开关已自动关闭");
+            } catch (Throwable t) {
+                Log.err(TAG, "reset batch switch err:", t);
+            }
+        }
+        return executed;
     }
 
     /**
@@ -117,6 +195,7 @@ public class FriendManageModel extends ModelTask {
                 return;
             }
             Set<String> whiteList = friendCleanupWhiteList();
+            Set<String> hidden = FriendRelationCheck.load().hidden;
             Set<String> forestIds = fetchForestFriendIds(selfId);
             int forestCount = forestIds.size();
             List<FriendRelationCheck> result = new ArrayList<>();
@@ -125,7 +204,8 @@ public class FriendManageModel extends ModelTask {
             int single = 0;
             for (UserEntity user : contacts) {
                 String uid = user.getUserId();
-                if (whiteList.contains(uid) || forestIds.contains(uid)) {
+                if (whiteList.contains(uid) || forestIds.contains(uid)
+                        || (hidden != null && hidden.contains(uid))) {
                     continue;
                 }
                 String name = user.getShowName();
@@ -299,6 +379,10 @@ public class FriendManageModel extends ModelTask {
             intent.setClassName(context.getPackageName(),
                     "io.github.lovesky.sesame.ui.miuix.MiuixFriendManageActivity");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            String uid = UserIdMap.getCurrentUid();
+            if (!StringUtil.isEmpty(uid)) {
+                intent.putExtra("userId", uid);
+            }
             context.startActivity(intent);
         } catch (Throwable t) {
             Log.err(TAG, "openRelationList err:", t);

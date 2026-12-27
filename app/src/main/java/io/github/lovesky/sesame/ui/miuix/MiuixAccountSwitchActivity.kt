@@ -129,7 +129,7 @@ fun AccountSwitchScreen(activity: MiuixAccountSwitchActivity) {
         }
         try {
             FileUtil.CONFIG_DIRECTORY_FILE.listFiles()?.forEach { dir ->
-                if (dir.isDirectory && !byUid.containsKey(dir.name) && dir.name != "global") {
+                if (dir.isDirectory && !dir.name.startsWith(".") && !byUid.containsKey(dir.name) && dir.name != "global") {
                     byUid[dir.name] = AccountRow(dir.name, accountLabel(dir.name, "", ""), "", false)
                 }
             }

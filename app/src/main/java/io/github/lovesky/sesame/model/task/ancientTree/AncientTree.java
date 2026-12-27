@@ -29,6 +29,12 @@ public class AncientTree extends ModelTask {
         return "古树";
     }
 
+    /** 古树活动已下架：隐藏该模型且默认不执行，等待活动重新开启后恢复 */
+    @Override
+    public boolean isHidden() {
+        return !io.github.lovesky.sesame.data.OfflineFeatures.ANCIENT_TREE_ENABLED;
+    }
+
     @Override
     public ModelGroup getGroup() {
         return ModelGroup.PROTECT;
@@ -49,6 +55,9 @@ public class AncientTree extends ModelTask {
 
     @Override
     public Boolean check() {
+        if (isHidden()) {
+            return false;
+        }
         if (!TaskCommon.IS_ENERGY_TIME && TaskCommon.IS_AFTER_8AM) {
             if (!ancientTreeOnlyWeek.getValue()) {
                 return true;
@@ -60,6 +69,9 @@ public class AncientTree extends ModelTask {
 
     @Override
     public void run() {
+        if (isHidden()) {
+            return;
+        }
         try {
             Log.record("开始检测古树保护"); ancientTree(ancientTreeCityCodeList.getValue());
         } catch (Throwable t) {

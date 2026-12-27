@@ -321,7 +321,7 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                 // ============ 配置分组目录 ============
                 CardColumn {
                     ModelGroup.values().forEach { g ->
-                        if (Model.getGroupModelConfig(g).isNotEmpty()) {
+                        if (Model.getGroupModelConfig(g).values.any { !it.isHidden && it.fields.isNotEmpty() }) {
                             ArrowPreference(title = g.getName(), onClick = {
                                 activity.startActivity(
                                     Intent(activity, MiuixGroupFieldsActivity::class.java).apply {
@@ -374,6 +374,7 @@ private fun buildFieldHits(query: String): List<FieldHit> {
     val result = ArrayList<FieldHit>()
     ModelGroup.values().forEach { group ->
         Model.getGroupModelConfig(group).values.forEach { modelConfig ->
+            if (modelConfig.isHidden) return@forEach
             val visible = modelConfig.fields.values.filter { it.isVisible(modelConfig) }
             visible.forEach { field ->
                 if (fieldMatchesSearch(query, field)) {

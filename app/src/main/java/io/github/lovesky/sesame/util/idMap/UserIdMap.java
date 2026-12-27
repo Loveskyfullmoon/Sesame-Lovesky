@@ -180,6 +180,46 @@ public class UserIdMap {
     }
 
     /**
+     * 按当前实际存在的账号集合自动整理账号序号：
+     * 清理已不存在账号残留的序号与生成时间，给新账号按配置目录时间补生成时间，
+     * 再按生成时间升序连续编号 1..N 并持久化，避免配置页出现跳号/乱序。
+     */
+    public static synchronized void reconcileAccountIndexes(Collection<String> activeUids) {
+        ensureAccountIndexLoaded();
+        Set<String> active = new LinkedHashSet<>();
+        if (activeUids != null) {
+            for (String uid : activeUids) {
+                if (uid != null && !uid.isEmpty()) {
+                    active.add(uid);
+                }
+            }
+        }
+        accountIndexMap.keySet().retainAll(active);
+        accountCreatedAtMap.keySet().retainAll(active);
+        int nextTemp = accountIndexMap.size() + 1;
+        for (String uid : active) {
+            if (!accountCreatedAtMap.containsKey(uid)) {
+                long fallback = 0L;
+                try {
+                    java.io.File dir = new java.io.File(FileUtil.CONFIG_DIRECTORY_FILE, uid);
+                    if (dir.exists()) {
+                        fallback = dir.lastModified();
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (fallback <= 0L) {
+                    fallback = System.currentTimeMillis();
+                }
+                accountCreatedAtMap.put(uid, fallback);
+            }
+            if (!accountIndexMap.containsKey(uid)) {
+                accountIndexMap.put(uid, nextTemp++);
+            }
+        }
+        reorderAccountIndexesLocked();
+    }
+
+    /**
      * 日志与界面统一使用的账号简称，如「账号2」；uid 为空或分配失败时返回 null。
      * <p>已分配过的走无锁快路径（一次 map 查询），适合每条日志调用。
      */
@@ -446,7 +486,7 @@ public class UserIdMap {
             java.io.File[] dirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles();
             if (dirs != null) {
                 for (java.io.File dir : dirs) {
-                    if (dir == null || !dir.isDirectory()) {
+                    if (dir == null || !dir.isDirectory() || dir.getName().startsWith(".")) {
                         continue;
                     }
                     String body = FileUtil.readFromFile(FileUtil.getFriendIdMapFile(dir.getName()));

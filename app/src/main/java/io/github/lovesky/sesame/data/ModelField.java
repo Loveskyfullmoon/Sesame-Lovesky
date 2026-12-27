@@ -110,6 +110,21 @@ public class ModelField<T> implements Serializable {
     @JsonIgnore
     private String dependsOn;
 
+    /** 已下线活动的字段在配置页整体隐藏（字段仍保留以便配置兼容与活动恢复后直接显示） */
+    @JsonIgnore
+    private boolean hidden;
+
+    public boolean isHidden() {
+        return hidden;
+    }
+
+    public <F extends ModelField<T>> F setHidden(boolean hidden) {
+        this.hidden = hidden;
+        @SuppressWarnings("unchecked")
+        F f = (F) this;
+        return f;
+    }
+
     /**
      * 声明依赖的父字段 code：本字段仅在父字段“激活”时才在配置界面显示。
      * 用泛型自返回以支持链式调用（如 {@code new XxxField(...).setDependsOn("parent")}）。
@@ -134,6 +149,7 @@ public class ModelField<T> implements Serializable {
      */
     @JsonIgnore
     public boolean isVisible(ModelConfig config) {
+        if (hidden) return false;
         if (dependsOn == null || dependsOn.isEmpty()) return true;
         ModelField<?> parent = config != null ? config.getModelField(dependsOn) : null;
         // 沿依赖链逐级向上判断：链条上任一环未激活，本字段就不显示。

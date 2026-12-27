@@ -77,8 +77,10 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -1254,24 +1256,27 @@ private fun DashboardCards(activity: MiuixMainActivity) {
     } catch (t: Throwable) {
         ""
     }
-    var dashTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    // 仪表盘数据每 3 秒刷新：日志读取与正则解析放到 IO 线程，避免在主线程做文件读导致界面卡顿与掉帧
+    var dash by remember { mutableStateOf<HomeDashboard?>(null) }
+    val statsVersion = activity.statisticsVersion
+    LaunchedEffect(accountLabel, accountName, statsVersion) {
         while (true) {
+            val loaded = withContext(Dispatchers.IO) {
+                try { HomeDashboard.load(accountLabel, accountName) } catch (t: Throwable) { null }
+            }
+            dash = loaded
             delay(3000)
-            dashTick++
         }
     }
-    val dash = remember(activity.statisticsVersion, accountLabel, dashTick) {
-        try { HomeDashboard.load(accountLabel, accountName) } catch (t: Throwable) { null }
-    }
-    if (dash == null) {
+    val current = dash
+    if (current == null) {
         StatusRow("仪表盘", "待获取")
         return
     }
-    StatusRow("PK 榜", if (dash.hasPk()) dash.pkRankName + " LV" + dash.pkLevel + " 第" + dash.pkRank + "名" else "待获取")
-    StatusRow("1v1 挑战", if (dash.hasPvp()) dash.pvpSelfName + " " + dash.pvpSelfEnergy + "g VS " + dash.pvpRivalName + " " + dash.pvpRivalEnergy + "g" else "待获取")
-    StatusRow("组队合种", if (dash.hasTeam()) "今日 " + dash.teamTodayWater + "g / 队伍 " + (if (dash.teamTotalWater >= 0) dash.teamTotalWater.toString() + "g" else "—") + " / " + dash.teamTreeCount + "棵" else "待获取")
-    StatusRow("芭芭农场", if (dash.hasFarm()) dash.farmSeed + " " + dash.farmStage else "待获取")
+    StatusRow("PK 榜", if (current.hasPk()) current.pkRankName + " LV" + current.pkLevel + " 第" + current.pkRank + "名" else "待获取")
+    StatusRow("1v1 挑战", if (current.hasPvp()) current.pvpSelfName + " " + current.pvpSelfEnergy + "g VS " + current.pvpRivalName + " " + current.pvpRivalEnergy + "g" else "待获取")
+    StatusRow("组队合种", if (current.hasTeam()) "今日 " + current.teamTodayWater + "g / 队伍 " + (if (current.teamTotalWater >= 0) current.teamTotalWater.toString() + "g" else "—") + " / " + current.teamTreeCount + "棵" else "待获取")
+    StatusRow("芭芭农场", if (current.hasFarm()) current.farmSeed + " " + current.farmStage else "待获取")
 }
 
 @Composable
@@ -1560,7 +1565,8 @@ private data class AccountConfigItem(
 @Composable
 fun ConfigTab(activity: MiuixMainActivity) {
     val context = LocalContext.current
-    val items = remember {
+    var listVersion by remember { mutableIntStateOf(0) }
+    val items = remember(listVersion) {
         // (userId, 标题, 副标题)：标题固定为「账号N」保证单行不换行，昵称/账号放副标题
         val list = ArrayList<AccountConfigItem>()
         list.add(AccountConfigItem(null, "默认", null, false))
@@ -1568,24 +1574,34 @@ fun ConfigTab(activity: MiuixMainActivity) {
         val accountItems = ArrayList<AccountConfigItem>()
         try {
             val dir = FileUtil.CONFIG_DIRECTORY_FILE
+            val configDirs = ArrayList<java.io.File>()
             dir.listFiles()?.forEach { configDir ->
-                if (configDir.isDirectory) {
-                    val userId = configDir.name
-                    UserIdMap.loadSelf(userId)
-                    val userEntity = UserIdMap.get(userId)
-                    val label = UserIdMap.getAccountLabel(userId) ?: userId
-                    // 副标题优先显示「昵称:账号」；昵称缺失时只显示账号，不再出现字面 "null"
-                    val summary = userEntity?.let { ue ->
-                        ue.showName?.let { name -> "$name: ${ue.account}" } ?: (ue.account ?: userId)
-                    } ?: userId
-                    // 账号已退出/被支付宝删除：没有 self.json 或没有账号资料，标红提示删除
-                    val invalid = userEntity == null
-                            || userEntity.account.isNullOrEmpty()
-                            || !FileUtil.getSelfIdFile(userId).exists()
-                    accountItems.add(AccountConfigItem(userId, label, summary, invalid))
+                // 忽略隐藏目录：删除失败后的 .deleted_* 墓碑目录不能被当成账号再显示
+                if (configDir.isDirectory && !configDir.name.startsWith(".") && configDir.name != "global") {
+                    configDirs.add(configDir)
                 }
             }
-            // 按账号生成时间（即重排后的账号序号）排序展示
+            // 按真实存在的账号目录自动整理序号（清理遗留断号、补齐新账号并连续编号 1..N）
+            UserIdMap.reconcileAccountIndexes(configDirs.map { it.name })
+            configDirs.forEach { configDir ->
+                val userId = configDir.name
+                UserIdMap.loadSelf(userId)
+                val userEntity = UserIdMap.get(userId)
+                val label = UserIdMap.getAccountLabel(userId) ?: userId
+                // 副标题优先显示「昵称:账号」；昵称缺失时只显示账号，不再出现字面 "null"
+                val summary = userEntity?.let { ue ->
+                    ue.showName?.let { name -> "$name: ${ue.account}" } ?: (ue.account ?: userId)
+                } ?: userId
+                // 账号已退出/被支付宝删除：没有 self.json 或没有账号资料，标红提示删除。
+                // 直接看账号目录下的 self.json：不能走 FileUtil.getSelfIdFile(userId)，
+                // 非白名单目录名会被回退到主目录，把别的文件误判成该账号的登录态。
+                val selfFile = java.io.File(configDir, "self.json")
+                val invalid = userEntity == null
+                        || userEntity.account.isNullOrEmpty()
+                        || !selfFile.exists()
+                accountItems.add(AccountConfigItem(userId, label, summary, invalid))
+            }
+            // 按整理后的账号序号排序展示
             accountItems.sortBy { UserIdMap.getAccountIndex(it.userId ?: "") }
         } catch (e: Exception) {
             Log.printStackTrace(e)
@@ -1687,9 +1703,10 @@ fun ConfigTab(activity: MiuixMainActivity) {
                         ToastUtil.show(context, "已删除账号配置")
                         deleteTarget = null
                         deleteStage = 0
-                        activity.recreate()
+                        listVersion++
                     } else {
-                        ToastUtil.show(context, "删除失败")
+                        val reason = FileUtil.getLastDeleteError()
+                        ToastUtil.show(context, if (reason.isEmpty()) "删除失败" else "删除失败：$reason")
                     }
                 } catch (t: Throwable) {
                     ToastUtil.show(context, "删除失败：" + t.message)

@@ -42,6 +42,11 @@ public class AppConfig {
     private Integer skinSurfaceOpacity = 76;
     private Integer skinCornerRadius = 24;
     private Boolean skinDecorations = true;
+    /**
+     * 界面字体：default = 内置阿里妈妈方圆体之前的原始字体；rounded = 阿里妈妈方圆体 VF；
+     * 其余见 AppFonts.options（站酷快乐体 / 站酷小薇体 / 站酷庆科黄油体 / 马善政毛笔楷书）。
+     */
+    private String skinFont = "default";
 
     /** 关于页「自动更新软件」开关：开启后每天检查 GitHub 最新正式版 */
     private Boolean autoUpdate = false;
@@ -221,6 +226,9 @@ public class AppConfig {
 
     public Boolean getSkinDecorations() { return skinDecorations == null || skinDecorations; }
     public void setSkinDecorations(Boolean value) { skinDecorations = value; }
+
+    public String getSkinFont() { return skinFont == null || skinFont.isEmpty() ? "default" : skinFont; }
+    public void setSkinFont(String value) { skinFont = value == null || value.isEmpty() ? "default" : value; }
 
     public Boolean getAutoUpdate() { return autoUpdate != null && autoUpdate; }
     public void setAutoUpdate(Boolean value) { autoUpdate = value; }

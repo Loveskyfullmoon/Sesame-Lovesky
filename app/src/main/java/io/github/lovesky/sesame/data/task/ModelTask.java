@@ -253,7 +253,7 @@ public abstract class ModelTask extends Model {
             }
         }
         try {
-            if (!isEnable() || !check()) {
+            if (!isEnable() || isHidden() || !check()) {
                 return false;
             }
             // 只收能量时间(范围)内：除蚂蚁森林收集好友能量外不执行任何其它活动
@@ -335,7 +335,7 @@ public abstract class ModelTask extends Model {
             int count = 0;
             for (Model model : getModelArray()) {
                 if (model != null && ModelType.TASK == model.getType()
-                        && Boolean.TRUE.equals(model.getEnableField().getValue())) {
+                        && !model.isHidden() && Boolean.TRUE.equals(model.getEnableField().getValue())) {
                     if (count++ > 0) {
                         enabled.append("、");
                     }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +23,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -60,10 +61,13 @@ object SkinThemeState {
         private set
 
     /**
-     * 全局连续动画时钟（秒）：由 [AppSkinBackground] 逐帧写入，只在绘制阶段读取，
+     * 全局连续动画时钟（秒）：由 [AppSkinBackground] 定时写入，只在绘制阶段读取，
      * 用于驱动花瓣、光点、玻璃边缘折射等动效，避免无限动画周期重置造成跳变。
      */
     var clock by mutableFloatStateOf(0f)
+
+    /** 低帧率时钟（秒）：仅驱动光晕呼吸/缩放，避免高频刷新整屏图层 */
+    var glowClock by mutableFloatStateOf(0f)
 
     fun notifyChanged() {
         revision++
@@ -357,7 +361,9 @@ fun Modifier.floatGlass(
         )
         if (decorate) {
             val liquid = liquidState.value.coerceIn(0f, 1f)
-            val clock = SkinThemeState.clock
+            // 空闲时不读取全局动画时钟：否则每张卡片都会跟着 60fps 时钟逐帧重绘，
+            // 列表里几十张卡片叠加就是界面持续掉帧的主因。滚动时 liquid>0 才读取时钟做动态折射。
+            val clock = if (liquid > 0.01f) SkinThemeState.clock else 0f
             // 中层卡片花纹：角落星芒、花瓣水印与细碎光点，低透明度不抢内容
             drawGlassCardPattern(
                 accent = accent,
@@ -669,14 +675,29 @@ fun AppSkinBackground(content: @Composable () -> Unit) {
     val dark = AppSkinTheme.isDark()
     val palette = remember(revision, dark) { AppSkinTheme.palette(dark) }
     val decorations = AppConfig.INSTANCE.skinDecorations != false
-    // 连续帧时钟：取代会周期性归零的无限动画，花瓣/光点全程连续无跳变
-    LaunchedEffect(Unit) {
-        var startNanos = 0L
+    // 连续帧时钟：取代会周期性归零的无限动画，花瓣/光点全程连续无跳变。
+    // 背景装饰只需要约 24fps：全屏卡通场景/花瓣路径每帧重建开销较大，限帧后仍保持柔和动画，
+    // 但 CPU/GPU 绘制压力下降一半以上；关闭背景装饰时不再驱动时钟，避免无意义的帧回调。
+    LaunchedEffect(decorations) {
+        if (!decorations) {
+            SkinThemeState.clock = 0f
+            SkinThemeState.glowClock = 0f
+            return@LaunchedEffect
+        }
+        // 用 delay 定时更新而不是 withFrameNanos 逐帧回调：后者会以 60fps 唤醒 Compose 帧调度，
+        // 即使不重绘也会产生大量临时对象。花瓣层单独以约 30fps 刷新保证掉落顺滑；
+        // 静态卡通场景不参与刷新，光晕呼吸单独使用 5fps 时钟，避免整屏图层高频重绘。
+        val startNanos = System.nanoTime()
+        var lastGlowStep = -1L
         while (true) {
-            withFrameNanos { frameNanos ->
-                if (startNanos == 0L) startNanos = frameNanos
-                SkinThemeState.clock = (frameNanos - startNanos) / 1_000_000_000f
+            val elapsed = System.nanoTime() - startNanos
+            SkinThemeState.clock = elapsed / 1_000_000_000f
+            val glowStep = elapsed / 200_000_000L
+            if (glowStep != lastGlowStep) {
+                lastGlowStep = glowStep
+                SkinThemeState.glowClock = glowStep * 0.2f
             }
+            delay(33L)
         }
     }
     val petalSpecs = remember { createPetalSpecs() }
@@ -694,25 +715,64 @@ fun AppSkinBackground(content: @Composable () -> Unit) {
                 )
             )
     ) {
-        // 光晕层单独绘制，呼吸只通过图层透明度/缩放完成，不重绘昂贵径向渐变
-        Canvas(
+        // 光晕层单独绘制，呼吸只通过图层透明度/缩放完成；径向渐变 Brush 缓存到 drawWithCache，
+        // 避免图层每帧重录时反复创建 Shader 造成 GC
+        Spacer(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val clock = SkinThemeState.clock
+                    val clock = SkinThemeState.glowClock
                     alpha = 0.86f + 0.14f * ((sin(clock * 0.42f) + 1f) * 0.5f)
                     scaleX = 1f + 0.015f * sin(clock * 0.31f)
                     scaleY = 1f + 0.015f * cos(clock * 0.27f)
                 }
-        ) {
-            drawGlowOrbs(palette, dark, 0.5f)
-        }
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val clock = SkinThemeState.clock
-            val phase = clock * 0.7f
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val accent = palette.accent
+                    val lilac = lerp(accent, Color(0xFF8F7BFF), 0.55f)
+                    val c1 = Offset(w * 0.89f, h * 0.075f)
+                    val r1 = w * 0.64f
+                    val b1 = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = if (dark) 0.26f else 0.24f), Color.Transparent),
+                        center = c1, radius = r1
+                    )
+                    val c2 = Offset(w * 0.065f, h * 0.54f)
+                    val r2 = w * 0.58f
+                    val b2 = Brush.radialGradient(
+                        colors = listOf(lilac.copy(alpha = if (dark) 0.20f else 0.17f), Color.Transparent),
+                        center = c2, radius = r2
+                    )
+                    val c3 = Offset(w * 0.845f, h * 0.88f)
+                    val r3 = w * 0.54f
+                    val b3 = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = if (dark) 0.06f else 0.58f), Color.Transparent),
+                        center = c3, radius = r3
+                    )
+                    val c4 = Offset(w * 0.185f, h * 0.12f)
+                    val r4 = w * 0.44f
+                    val b4 = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.10f), Color.Transparent),
+                        center = c4, radius = r4
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = b1, radius = r1, center = c1)
+                        drawCircle(brush = b2, radius = r2, center = c2)
+                        drawCircle(brush = b3, radius = r3, center = c3)
+                        drawCircle(brush = b4, radius = r4, center = c4)
+                    }
+                }
+        )
+        if (decorations) {
             // 最底层：二次元卡通小场景（Q版猫猫、兔兔、云朵、星星、爱心、草坡）
-            if (decorations) {
-                drawCuteBottomScene(palette, dark, phase)
+            // 静态绘制一次，不读取动画时钟，花瓣刷新时不再重复绘制整屏场景
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCuteBottomScene(palette, dark, 0f)
+            }
+            // 花瓣与光点独立层：约 30fps 平滑掉落，只重绘这一层，二级页面也能保持顺滑
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val clock = SkinThemeState.clock
+                val phase = clock * 0.7f
                 drawFallingPetals(petalSpecs, palette, dark, clock, phase)
                 drawFloatingMotes(moteSpecs, palette, dark, clock, phase)
             }
@@ -997,6 +1057,59 @@ private fun DrawScope.drawCuteBottomScene(
 
 private fun deltaAlpha(dark: Boolean): Float = if (dark) 0.26f else 0.38f
 
+// 背景卡通场景每帧重绘：路径模板只创建一次，配合 withTransform 平移/缩放，
+// 避免每帧 new Path 造成大量分配与频繁 GC（界面空闲时也会持续卡顿的根因之一）。
+private val catTailTemplate: Path by lazy {
+    Path().apply {
+        moveTo(-0.70f, 0.92f)
+        quadraticTo(-1.38f, 0.72f, -1.16f, 0.08f)
+    }
+}
+private val catLeftEarTemplate: Path by lazy {
+    Path().apply {
+        moveTo(-0.76f, -0.26f)
+        quadraticTo(-0.92f, -1.22f, -0.30f, -0.70f)
+        close()
+    }
+}
+private val catRightEarTemplate: Path by lazy {
+    Path().apply {
+        moveTo(0.76f, -0.26f)
+        quadraticTo(0.92f, -1.22f, 0.30f, -0.70f)
+        close()
+    }
+}
+private val catMouthTemplate: Path by lazy {
+    Path().apply {
+        moveTo(-0.16f, 0.28f)
+        quadraticTo(0f, 0.42f, 0.16f, 0.28f)
+    }
+}
+private val bunnyMouthTemplate: Path by lazy {
+    Path().apply {
+        moveTo(-0.15f, 0.30f)
+        quadraticTo(0f, 0.46f, 0.15f, 0.30f)
+    }
+}
+private val heartTemplate: Path by lazy {
+    Path().apply {
+        moveTo(0f, 0.85f)
+        cubicTo(-1.45f, -0.10f, -0.80f, -1.18f, 0f, -0.38f)
+        cubicTo(0.80f, -1.18f, 1.45f, -0.10f, 0f, 0.85f)
+        close()
+    }
+}
+private val sparkleTemplate: Path by lazy {
+    Path().apply {
+        moveTo(0f, -1f)
+        quadraticTo(0f, 0f, 1f, 0f)
+        quadraticTo(0f, 0f, 0f, 1f)
+        quadraticTo(0f, 0f, -1f, 0f)
+        quadraticTo(0f, 0f, 0f, -1f)
+        close()
+    }
+}
+
 private fun DrawScope.drawCuteCat(
     centerX: Float,
     centerY: Float,
@@ -1012,36 +1125,21 @@ private fun DrawScope.drawCuteCat(
         topLeft = Offset(centerX - radius * 0.78f, centerY + radius * 0.18f),
         size = Size(radius * 1.56f, radius * 1.18f)
     )
-    // 尾巴
-    val tail = Path().apply {
-        moveTo(centerX - radius * 0.70f, centerY + radius * 0.92f)
-        quadraticTo(
-            centerX - radius * 1.38f,
-            centerY + radius * 0.72f,
-            centerX - radius * 1.16f,
-            centerY + radius * 0.08f
+    // 尾巴与耳朵（圆角三角）：使用缓存模板缩放绘制
+    withTransform({
+        translate(left = centerX, top = centerY)
+        scale(scaleX = radius, scaleY = radius, pivot = Offset.Zero)
+    }) {
+        drawPath(
+            path = catTailTemplate,
+            color = body,
+            style = Stroke(width = 0.26f, cap = StrokeCap.Round)
         )
+        drawPath(catLeftEarTemplate, body)
+        drawPath(catRightEarTemplate, body)
+        drawPath(catLeftEarTemplate, earInner, style = Stroke(width = 0.06f))
+        drawPath(catRightEarTemplate, earInner, style = Stroke(width = 0.06f))
     }
-    drawPath(
-        path = tail,
-        color = body,
-        style = Stroke(width = radius * 0.26f, cap = StrokeCap.Round)
-    )
-    // 耳朵（圆角三角）
-    val leftEar = Path().apply {
-        moveTo(centerX - radius * 0.76f, centerY - radius * 0.26f)
-        quadraticTo(centerX - radius * 0.92f, centerY - radius * 1.22f, centerX - radius * 0.30f, centerY - radius * 0.70f)
-        close()
-    }
-    val rightEar = Path().apply {
-        moveTo(centerX + radius * 0.76f, centerY - radius * 0.26f)
-        quadraticTo(centerX + radius * 0.92f, centerY - radius * 1.22f, centerX + radius * 0.30f, centerY - radius * 0.70f)
-        close()
-    }
-    drawPath(leftEar, body)
-    drawPath(rightEar, body)
-    drawPath(leftEar, earInner, style = Stroke(width = radius * 0.06f))
-    drawPath(rightEar, earInner, style = Stroke(width = radius * 0.06f))
     // 头
     drawCircle(color = body, radius = radius, center = Offset(centerX, centerY))
     // 眼睛：弯弯笑眼
@@ -1069,11 +1167,12 @@ private fun DrawScope.drawCuteCat(
     drawCircle(color = blush, radius = radius * 0.16f, center = Offset(centerX + radius * 0.62f, centerY + radius * 0.18f))
     // 鼻子与嘴巴
     drawCircle(color = blush, radius = radius * 0.07f, center = Offset(centerX, centerY + radius * 0.14f))
-    val mouth = Path().apply {
-        moveTo(centerX - radius * 0.16f, centerY + radius * 0.28f)
-        quadraticTo(centerX, centerY + radius * 0.42f, centerX + radius * 0.16f, centerY + radius * 0.28f)
+    withTransform({
+        translate(left = centerX, top = centerY)
+        scale(scaleX = radius, scaleY = radius, pivot = Offset.Zero)
+    }) {
+        drawPath(catMouthTemplate, detail, style = Stroke(width = 0.07f, cap = StrokeCap.Round))
     }
-    drawPath(mouth, detail, style = Stroke(width = radius * 0.07f, cap = StrokeCap.Round))
     // 胡须
     val whisker = Stroke(width = radius * 0.055f, cap = StrokeCap.Round)
     drawLine(detail, Offset(centerX - radius * 0.78f, centerY + radius * 0.10f), Offset(centerX - radius * 1.14f, centerY + radius * 0.02f), whisker.width, StrokeCap.Round)
@@ -1130,11 +1229,12 @@ private fun DrawScope.drawCuteBunny(
     drawCircle(color = blush, radius = radius * 0.15f, center = Offset(centerX + radius * 0.60f, centerY + radius * 0.20f))
     // 嘴巴
     drawCircle(color = blush, radius = radius * 0.065f, center = Offset(centerX, centerY + radius * 0.16f))
-    val mouth = Path().apply {
-        moveTo(centerX - radius * 0.15f, centerY + radius * 0.30f)
-        quadraticTo(centerX, centerY + radius * 0.46f, centerX + radius * 0.15f, centerY + radius * 0.30f)
+    withTransform({
+        translate(left = centerX, top = centerY)
+        scale(scaleX = radius, scaleY = radius, pivot = Offset.Zero)
+    }) {
+        drawPath(bunnyMouthTemplate, detail, style = Stroke(width = 0.065f, cap = StrokeCap.Round))
     }
-    drawPath(mouth, detail, style = Stroke(width = radius * 0.065f, cap = StrokeCap.Round))
 }
 
 private fun DrawScope.drawCuteCloud(
@@ -1168,21 +1268,12 @@ private fun DrawScope.drawCuteCloud(
 }
 
 private fun DrawScope.drawHeart(center: Offset, radius: Float, color: Color) {
-    val path = Path().apply {
-        moveTo(center.x, center.y + radius * 0.85f)
-        cubicTo(
-            center.x - radius * 1.45f, center.y - radius * 0.10f,
-            center.x - radius * 0.80f, center.y - radius * 1.18f,
-            center.x, center.y - radius * 0.38f
-        )
-        cubicTo(
-            center.x + radius * 0.80f, center.y - radius * 1.18f,
-            center.x + radius * 1.45f, center.y - radius * 0.10f,
-            center.x, center.y + radius * 0.85f
-        )
-        close()
+    withTransform({
+        translate(left = center.x, top = center.y)
+        scale(scaleX = radius, scaleY = radius, pivot = Offset.Zero)
+    }) {
+        drawPath(heartTemplate, color)
     }
-    drawPath(path, color)
 }
 
 private fun DrawScope.drawPawPrint(center: Offset, radius: Float, color: Color) {
@@ -1199,75 +1290,42 @@ private fun DrawScope.drawPawPrint(center: Offset, radius: Float, color: Color) 
 
 @Composable
 fun SakuraBloom(modifier: Modifier = Modifier, color: Color) {
-    // 转动图案：外圈花瓣/光点顺时针旋转，内圈反向旋转，中心花芯呼吸闪烁
-    val transition = rememberInfiniteTransition(label = "sakura-spin")
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "outer-spin"
-    )
-    val counterSpin by transition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 24000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "inner-spin"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.84f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1700, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "core-pulse"
-    )
-    Canvas(modifier = modifier) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val unit = size.minDimension
-        // 外圈轨道弧线
-        drawArc(
-            color = color.copy(alpha = 0.30f),
-            startAngle = spin,
-            sweepAngle = 250f,
-            useCenter = false,
-            topLeft = Offset(center.x - unit * 0.47f, center.y - unit * 0.47f),
-            size = Size(unit * 0.94f, unit * 0.94f),
-            style = Stroke(width = unit * 0.035f, cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = Color.White.copy(alpha = 0.55f),
-            startAngle = -spin * 0.6f + 140f,
-            sweepAngle = 110f,
-            useCenter = false,
-            topLeft = Offset(center.x - unit * 0.41f, center.y - unit * 0.41f),
-            size = Size(unit * 0.82f, unit * 0.82f),
-            style = Stroke(width = unit * 0.022f, cap = StrokeCap.Round)
-        )
-        // 外圈六芒星：两个三角叠加成交叠六角星（厚度投影 + 径向渐变 + 亮边 + 尖端星芒），持续顺时针旋转
-        withTransform({ rotate(spin, pivot = center) }) {
+    // 转动图案：外圈花瓣/光点顺时针旋转，内圈反向旋转，中心花芯呼吸闪烁。
+    // 原实现 60fps 动画 + 每帧重建 Path/径向渐变 Shader，造成持续 GC；现改为约 16fps，
+    // 并把几何路径与渐变 Brush 缓存到 drawWithCache，帧间只读取旋转/呼吸角度。
+    var spin by remember { mutableFloatStateOf(0f) }
+    var counterSpin by remember { mutableFloatStateOf(360f) }
+    var pulse by remember { mutableFloatStateOf(0.84f) }
+    LaunchedEffect(Unit) {
+        val startNanos = System.nanoTime()
+        while (true) {
+            val t = (System.nanoTime() - startNanos) / 1_000_000_000f
+            spin = (t * 360f / 16f) % 360f
+            counterSpin = 360f - ((t * 360f / 24f) % 360f)
+            val phase = ((t * 1000f / 1700f) % 2f)
+            val tri = if (phase <= 1f) phase else 2f - phase
+            pulse = 0.84f + 0.16f * tri
+            delay(62L)
+        }
+    }
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val unit = size.minDimension
             val starR = unit * 0.395f
-            fun triangle(startDeg: Float, radius: Float): Path {
+            fun triangle(startDeg: Float): Path {
                 val path = Path()
                 for (i in 0..2) {
                     val a = Math.toRadians((startDeg + i * 120f).toDouble())
-                    val px = center.x + cos(a).toFloat() * radius
-                    val py = center.y + sin(a).toFloat() * radius
+                    val px = center.x + cos(a).toFloat() * starR
+                    val py = center.y + sin(a).toFloat() * starR
                     if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
                 }
                 path.close()
                 return path
             }
-            val triUp = triangle(-90f, starR)
-            val triDown = triangle(-30f, starR)
-            val triUpShadow = triangle(-90f, starR)
-            val triDownShadow = triangle(-30f, starR)
+            val triUp = triangle(-90f)
+            val triDown = triangle(-30f)
             val starBrush = Brush.radialGradient(
                 colorStops = arrayOf(
                     0f to Color.White.copy(alpha = 0.92f),
@@ -1278,116 +1336,115 @@ fun SakuraBloom(modifier: Modifier = Modifier, color: Color) {
                 center = center,
                 radius = unit * 0.46f
             )
-            // 星形柔光底 + 厚度投影
-            drawCircle(
-                color = color.copy(alpha = 0.18f * pulse),
-                radius = unit * 0.43f,
-                center = center
+            val petalTopLeft = Offset(center.x - unit * 0.100f, center.y - unit * 0.335f)
+            val petalSize = Size(unit * 0.200f, unit * 0.310f)
+            val petalBrush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to Color.White.copy(alpha = 0.96f),
+                    0.26f to lerp(color, Color.White, 0.36f).copy(alpha = 0.96f),
+                    0.66f to color.copy(alpha = 0.92f),
+                    1f to lerp(color, Color.Black, 0.10f).copy(alpha = 0.86f)
+                ),
+                center = Offset(center.x, center.y - unit * 0.23f),
+                radius = unit * 0.24f
             )
-            withTransform({ translate(left = unit * 0.012f, top = unit * 0.020f) }) {
-                drawPath(triUpShadow, color = color.copy(alpha = 0.24f))
-                drawPath(triDownShadow, color = color.copy(alpha = 0.24f))
-            }
-            drawPath(triUp, brush = starBrush)
-            drawPath(triDown, brush = starBrush)
-            // 亮边勾勒六芒星轮廓
-            drawPath(triUp, color = Color.White.copy(alpha = 0.86f), style = Stroke(width = unit * 0.022f))
-            drawPath(triDown, color = Color.White.copy(alpha = 0.86f), style = Stroke(width = unit * 0.022f))
-            // 六个尖端星芒
-            repeat(6) { i ->
-                val a = Math.toRadians((-90f + i * 60f).toDouble())
-                val tip = Offset(
-                    center.x + cos(a).toFloat() * starR,
-                    center.y + sin(a).toFloat() * starR
+            onDrawBehind {
+                // 外圈轨道弧线
+                drawArc(
+                    color = color.copy(alpha = 0.30f),
+                    startAngle = spin,
+                    sweepAngle = 250f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - unit * 0.47f, center.y - unit * 0.47f),
+                    size = Size(unit * 0.94f, unit * 0.94f),
+                    style = Stroke(width = unit * 0.035f, cap = StrokeCap.Round)
                 )
-                drawCircle(
-                    color = color.copy(alpha = 0.28f * pulse),
-                    radius = unit * 0.045f * pulse,
-                    center = tip
+                drawArc(
+                    color = Color.White.copy(alpha = 0.55f),
+                    startAngle = -spin * 0.6f + 140f,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - unit * 0.41f, center.y - unit * 0.41f),
+                    size = Size(unit * 0.82f, unit * 0.82f),
+                    style = Stroke(width = unit * 0.022f, cap = StrokeCap.Round)
                 )
-                drawSparkle(tip, unit * 0.038f * pulse, Color.White.copy(alpha = 0.88f))
-            }
-        }
-        // 内圈五片立体花瓣：厚度投影 + 渐变花瓣 + 水润高光 + 描边，逆时针旋转
-        withTransform({ rotate(counterSpin, pivot = center) }) {
-            repeat(5) { index ->
-                withTransform({ rotate(index * 72f, pivot = center) }) {
-                    val petalTopLeft = Offset(center.x - unit * 0.100f, center.y - unit * 0.335f)
-                    val petalSize = Size(unit * 0.200f, unit * 0.310f)
-                    // 花瓣厚度投影
-                    drawOval(
-                        color = color.copy(alpha = 0.30f),
-                        topLeft = Offset(petalTopLeft.x, petalTopLeft.y + unit * 0.022f),
-                        size = petalSize
+                // 外圈六芒星（厚度投影 + 径向渐变 + 亮边 + 尖端星芒）
+                withTransform({ rotate(spin, pivot = center) }) {
+                    drawCircle(
+                        color = color.copy(alpha = 0.18f * pulse),
+                        radius = unit * 0.43f,
+                        center = center
                     )
-                    // 立体渐变花瓣主体（饱和樱粉，与浅色六芒星拉开层次）
-                    drawOval(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0f to Color.White.copy(alpha = 0.96f),
-                                0.26f to lerp(color, Color.White, 0.36f).copy(alpha = 0.96f),
-                                0.66f to color.copy(alpha = 0.92f),
-                                1f to lerp(color, Color.Black, 0.10f).copy(alpha = 0.86f)
-                            ),
-                            center = Offset(center.x, center.y - unit * 0.23f),
-                            radius = unit * 0.24f
-                        ),
-                        topLeft = petalTopLeft,
-                        size = petalSize
+                    withTransform({ translate(left = unit * 0.012f, top = unit * 0.020f) }) {
+                        drawPath(triUp, color = color.copy(alpha = 0.24f))
+                        drawPath(triDown, color = color.copy(alpha = 0.24f))
+                    }
+                    drawPath(triUp, brush = starBrush)
+                    drawPath(triDown, brush = starBrush)
+                    drawPath(triUp, color = Color.White.copy(alpha = 0.86f), style = Stroke(width = unit * 0.022f))
+                    drawPath(triDown, color = Color.White.copy(alpha = 0.86f), style = Stroke(width = unit * 0.022f))
+                    repeat(6) { i ->
+                        val a = Math.toRadians((-90f + i * 60f).toDouble())
+                        val tip = Offset(
+                            center.x + cos(a).toFloat() * starR,
+                            center.y + sin(a).toFloat() * starR
+                        )
+                        drawCircle(
+                            color = color.copy(alpha = 0.28f * pulse),
+                            radius = unit * 0.045f * pulse,
+                            center = tip
+                        )
+                        drawSparkle(tip, unit * 0.038f * pulse, Color.White.copy(alpha = 0.88f))
+                    }
+                }
+                // 内圈五片立体花瓣，逆时针旋转
+                withTransform({ rotate(counterSpin, pivot = center) }) {
+                    repeat(5) { index ->
+                        withTransform({ rotate(index * 72f, pivot = center) }) {
+                            drawOval(
+                                color = color.copy(alpha = 0.30f),
+                                topLeft = Offset(petalTopLeft.x, petalTopLeft.y + unit * 0.022f),
+                                size = petalSize
+                            )
+                            drawOval(brush = petalBrush, topLeft = petalTopLeft, size = petalSize)
+                            drawOval(
+                                color = Color.White.copy(alpha = 0.70f),
+                                topLeft = Offset(center.x - unit * 0.048f, center.y - unit * 0.305f),
+                                size = Size(unit * 0.096f, unit * 0.135f)
+                            )
+                            drawOval(
+                                color = Color.White.copy(alpha = 0.78f),
+                                topLeft = petalTopLeft,
+                                size = petalSize,
+                                style = Stroke(width = unit * 0.016f)
+                            )
+                        }
+                    }
+                }
+                // 中心花蕊
+                drawCircle(color = color.copy(alpha = 0.18f * pulse), radius = unit * 0.130f * pulse, center = center)
+                drawCircle(color = Color(0xFFFFE4A8).copy(alpha = 0.96f), radius = unit * 0.066f * pulse, center = center)
+                drawCircle(color = Color.White.copy(alpha = 0.82f), radius = unit * 0.028f * pulse, center = center)
+                // 绕轨旋转的三颗小星点
+                repeat(3) { index ->
+                    val angle = Math.toRadians((spin * 1.4f + index * 120f).toDouble())
+                    val orbit = unit * (if (index % 2 == 0) 0.455f else 0.49f)
+                    val offset = Offset(
+                        center.x + cos(angle).toFloat() * orbit,
+                        center.y + sin(angle).toFloat() * orbit
                     )
-                    // 水润高光
-                    drawOval(
-                        color = Color.White.copy(alpha = 0.70f),
-                        topLeft = Offset(center.x - unit * 0.048f, center.y - unit * 0.305f),
-                        size = Size(unit * 0.096f, unit * 0.135f)
-                    )
-                    // 立体亮边描边
-                    drawOval(
-                        color = Color.White.copy(alpha = 0.78f),
-                        topLeft = petalTopLeft,
-                        size = petalSize,
-                        style = Stroke(width = unit * 0.016f)
-                    )
+                    drawSparkle(offset, unit * (0.026f + index * 0.007f), Color.White.copy(alpha = 0.78f))
                 }
             }
         }
-        // 中心花蕊：呼吸光晕 + 金色花芯
-        drawCircle(
-            color = color.copy(alpha = 0.18f * pulse),
-            radius = unit * 0.130f * pulse,
-            center = center
-        )
-        drawCircle(
-            color = Color(0xFFFFE4A8).copy(alpha = 0.96f),
-            radius = unit * 0.066f * pulse,
-            center = center
-        )
-        drawCircle(
-            color = Color.White.copy(alpha = 0.82f),
-            radius = unit * 0.028f * pulse,
-            center = center
-        )
-        // 绕轨旋转的三颗小星点
-        repeat(3) { index ->
-            val angle = Math.toRadians((spin * 1.4f + index * 120f).toDouble())
-            val orbit = unit * (if (index % 2 == 0) 0.455f else 0.49f)
-            val offset = Offset(
-                center.x + cos(angle).toFloat() * orbit,
-                center.y + sin(angle).toFloat() * orbit
-            )
-            drawSparkle(offset, unit * (0.026f + index * 0.007f), Color.White.copy(alpha = 0.78f))
-        }
-    }
+    )
 }
 
 internal fun DrawScope.drawSparkle(center: Offset, radius: Float, color: Color) {
-    val path = Path().apply {
-        moveTo(center.x, center.y - radius)
-        quadraticTo(center.x, center.y, center.x + radius, center.y)
-        quadraticTo(center.x, center.y, center.x, center.y + radius)
-        quadraticTo(center.x, center.y, center.x - radius, center.y)
-        quadraticTo(center.x, center.y, center.x, center.y - radius)
-        close()
+    withTransform({
+        translate(left = center.x, top = center.y)
+        scale(scaleX = radius, scaleY = radius, pivot = Offset.Zero)
+    }) {
+        drawPath(sparkleTemplate, color)
     }
-    drawPath(path, color)
 }

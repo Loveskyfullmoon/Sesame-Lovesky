@@ -280,6 +280,16 @@ public class AntFarm extends ModelTask {
         modelFields.addField(competitionStealRank = new BooleanModelField("competitionStealRank", "爱心鸡结号 | 偷榜", false).setDependsOn("competition"));
         modelFields.addField(competitionStealMinutes = new IntegerModelField("competitionStealMinutes", "爱心鸡结号 | 偷榜提前分钟数", 30, 0, 240).setDependsOn("competitionStealRank"));
         modelFields.addField(competitionStealLimit = new IntegerModelField("competitionStealLimit", "爱心鸡结号 | 偷榜捐献上限(0不限)", 0, 0, 1000).setDependsOn("competitionStealRank"));
+        if (!io.github.lovesky.sesame.data.OfflineFeatures.CHICKEN_COMPETITION_ENABLED) {
+            // 爱心鸡结号活动已下架：隐藏全部相关设置且默认不执行，等待活动重新开启后恢复
+            competition.setHidden(true);
+            competitionReceiveTask.setHidden(true);
+            competitionDonate.setHidden(true);
+            competitionDonateAmount.setHidden(true);
+            competitionStealRank.setHidden(true);
+            competitionStealMinutes.setHidden(true);
+            competitionStealLimit.setHidden(true);
+        }
         modelFields.addField(family = new BooleanModelField("family", "亲密家庭 | 开启", false));
         modelFields.addField(familyOptions = new SelectModelField("familyOptions", "亲密家庭 | 选项", new LinkedHashSet<>(), CustomOption::getAntFarmFamilyOptions).setDependsOn("family"));
         modelFields.addField(notInviteList = new SelectModelField("notInviteList", "亲密家庭 | 不邀请列表", new LinkedHashSet<>(), AlipayUser::getList).setDependsOn("family"));
@@ -504,7 +514,7 @@ public class AntFarm extends ModelTask {
             // 捐蛋每天一次，S2 优先：competition() 返回 true 表示"今天的捐蛋已由 S2 完成"（或今天已捐过），
             // 此时不再做公益；返回 false 表示 S2 没捐成（无活动/未开自动捐蛋/没蛋/取不到项目/请求失败），
             // 回退公益捐蛋，保证这一天至少捐出一次。
-            if (competition.getValue()) {
+            if (io.github.lovesky.sesame.data.OfflineFeatures.CHICKEN_COMPETITION_ENABLED && competition.getValue()) {
                 if (!competition()) {
                     if (donationType.getValue() != DonationType.ZERO) {
                         donation();

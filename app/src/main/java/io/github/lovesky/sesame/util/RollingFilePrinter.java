@@ -12,7 +12,6 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -33,17 +32,21 @@ import java.util.regex.Pattern;
  * <p>实现要点：
  * <ul>
  *   <li>后台单线程落盘，并把短时间内的突发日志合并成一批，减少文件读写次数；</li>
- *   <li>未超上限时只在文件末尾追加；超上限时一次性回收到上限的 95%（500→475、1000→950），
- *       随后继续追加，文件始终不超过上限，又不必每条日志都重写整份文件；</li>
- *   <li>裁剪时先写临时文件再原子替换，查看器不会读到写了一半的内容；</li>
+ *   <li>未超上限时只在文件末尾追加；超上限时一次性回收到上限的 50%（500→250、1000→500），
+ *       随后继续追加。回收到一半而不是 95% 很关键：95% 时文件写满后几乎每批日志都要重写
+ *       整份文件，在外部存储上会造成持续 I/O 风暴，拖慢宿主（支付宝）；回收到 50% 后
+ *       每轮裁剪之间至少还能追加半份文件，写放大降到最低；</li>
+ *   <li>裁剪时直接覆盖原文件，不再写临时文件再重命名：Android/media 外部存储上每次
+ *       rename 都会触发 MediaProvider 更新数据库（并频繁报重命名失败），直接覆盖可避免
+ *       额外的建文件 + 重命名扫描开销；</li>
  *   <li>同一日志文件可能被宿主多个进程写入：用同目录隐藏的 {@code .<baseName>.lock}
  *       做跨进程文件锁，并通过长度/修改时间校验进程内缓存，避免相互覆盖。</li>
  * </ul>
  */
 public final class RollingFilePrinter implements Printer {
 
-    /** 后台合并写入的等待窗口：把这段窗口内的日志一次落盘 */
-    private static final long COALESCE_MS = 100L;
+    /** 后台合并写入的等待窗口：把这段窗口内的日志一次落盘（适当放大以减少外部存储写入次数） */
+    private static final long COALESCE_MS = 300L;
     /** 超过该大小的文件一定已超出条数上限，首次裁剪直接读尾部，避免把几十 MB 旧日志整个读进内存 */
     private static final long LARGE_FILE_BYTES = 2L * 1024 * 1024;
     /** 读文件尾部时首次读取的字节数，不够再翻倍 */
@@ -70,8 +73,8 @@ public final class RollingFilePrinter implements Printer {
         this.folder = new File(folderPath);
         this.baseName = baseName;
         this.maxEntries = Math.max(1, maxEntries);
-        int reserve = Math.max(1, this.maxEntries / 20);
-        this.trimTarget = Math.max(1, this.maxEntries - reserve);
+        // 回收到上限的一半：避免写满后每来一批日志就重写整份文件（外部存储 I/O 风暴）
+        this.trimTarget = Math.max(1, this.maxEntries / 2);
         this.flattener = new PatternFlattener(pattern);
     }
 
@@ -262,15 +265,10 @@ public final class RollingFilePrinter implements Printer {
         if (parent != null && !parent.exists()) {
             parent.mkdirs();
         }
-        File tmp = new File(parent, "." + target.getName() + ".tmp");
-        try (FileOutputStream out = new FileOutputStream(tmp)) {
+        // 直接覆盖原文件：外部存储（Android/media）上建 .tmp 再 rename 会多一次建文件、
+        // 一次重命名与 MediaProvider 数据库更新，日志高频滚动时反而是主要卡顿来源。
+        try (FileOutputStream out = new FileOutputStream(target, false)) {
             out.write(data);
-        }
-        try {
-            Files.move(tmp.toPath(), target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (Throwable t) {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

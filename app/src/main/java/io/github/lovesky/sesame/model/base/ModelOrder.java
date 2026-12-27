@@ -29,7 +29,6 @@ import io.github.lovesky.sesame.model.task.dailyCash.DailyCash;
 import io.github.lovesky.sesame.model.task.promoprodRewards.PromoprodRewards;
 import io.github.lovesky.sesame.model.task.goldenbeans.goldenbeans;
 import io.github.lovesky.sesame.model.task.protectEcology.ProtectEcology;
-import io.github.lovesky.sesame.model.task.plantingFlowers.PlantingFlowers;
 import io.github.lovesky.sesame.model.task.sesameTree.SesameTree;
 import io.github.lovesky.sesame.model.task.other.OtherTask;
 import lombok.Getter;
@@ -63,7 +62,6 @@ public class ModelOrder {
         clazzList.add(DailyCash.class);
         clazzList.add(PromoprodRewards.class);
         clazzList.add(goldenbeans.class);
-        clazzList.add(PlantingFlowers.class);
         clazzList.add(SesameTree.class);
         clazzList.add(OtherTask.class);
         // 手动任务固定放在其他分组最下方（默认关闭时折叠，仅保留模块开关）

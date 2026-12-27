@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.github.lovesky.sesame.entity.FriendCleanupPending;
+import io.github.lovesky.sesame.entity.FriendRelationCheck;
 import io.github.lovesky.sesame.entity.FriendWatch;
 import io.github.lovesky.sesame.entity.UserEntity;
 import io.github.lovesky.sesame.hook.ApplicationHook;
@@ -312,6 +313,127 @@ public final class FriendCleanup {
             saveState(state);
         } catch (Throwable t) {
             Log.err(TAG, "friendCleanup err:", t);
+        }
+    }
+
+    /**
+     * 「单删好友」批量删除：一次性删除「查看异常好友名单」里的全部账号。
+     * <p>与好友清理共用同一份每日删除计数 / 当日失败名单 / 至少保留好友数 / 失败重试间隔与次数，
+     * 因此两个入口不会各自绕过每日上限。
+     *
+     * @return 是否完成了一轮执行（当前账号未识别等异常返回 false）
+     */
+    public static boolean runBatchDelete(List<FriendRelationCheck> targets,
+                                         int maxPerDay, int keepMin,
+                                         int retryIntervalMin, int retryCount) {
+        JSONObject state = null;
+        try {
+            String selfId = UserIdMap.getCurrentUid();
+            if (StringUtil.isEmpty(selfId)) {
+                Log.record("单删好友批量删除⏭当前账号未识别，跳过");
+                return false;
+            }
+            String today = TimeUtil.getDateStr();
+            state = loadState(selfId);
+            state.put("batchDeleteRunning", true);
+            state.put("batchDeleteStartTime", System.currentTimeMillis());
+            state.put("batchDeleteUid", selfId);
+            saveState(state);
+
+            Set<String> failedToday = loadFailedToday(state, today);
+            int deletedToday = today.equals(state.optString(STATE_DELETED_DATE, ""))
+                    ? state.optInt(STATE_DELETED_COUNT, 0) : 0;
+
+            List<UserEntity> friends = new ArrayList<>();
+            for (UserEntity user : UserIdMap.getUserEntityCollection()) {
+                if (user != null && !StringUtil.isEmpty(user.getUserId())
+                        && !selfId.equals(user.getUserId())) {
+                    friends.add(user);
+                }
+            }
+            Map<String, UserEntity> friendMap = new HashMap<>();
+            for (UserEntity friend : friends) {
+                friendMap.put(friend.getUserId(), friend);
+            }
+            int remainingFriends = friends.size();
+            int success = 0;
+            int failed = 0;
+            int attempted = 0;
+            int skipped = 0;
+            int planned = targets == null ? 0 : targets.size();
+            Log.record("单删好友批量删除🧹开始：异常名单" + planned + "人，当前好友" + remainingFriends
+                    + "人；规则：每日最多" + (maxPerDay > 0 ? maxPerDay + "人" : "不限")
+                    + " / 至少保留" + keepMin + "人 / 失败最多重试" + retryCount
+                    + "次（间隔" + retryIntervalMin + "分钟）");
+            if (targets != null) {
+                for (FriendRelationCheck entry : targets) {
+                    if (entry == null || StringUtil.isEmpty(entry.userId)
+                            || selfId.equals(entry.userId)) {
+                        continue;
+                    }
+                    if (failedToday.contains(entry.userId)) {
+                        skipped++;
+                        continue;
+                    }
+                    if (remainingFriends - success <= keepMin) {
+                        Log.record("单删好友批量删除⏹已达到至少保留" + keepMin + "人的下限，停止删除");
+                        break;
+                    }
+                    if (maxPerDay > 0 && deletedToday + attempted >= maxPerDay) {
+                        Log.record("单删好友批量删除⏹已达到每日删除上限" + maxPerDay + "人，剩余下次继续");
+                        break;
+                    }
+                    attempted++;
+                    UserEntity friend = friendMap.get(entry.userId);
+                    Candidate candidate = new Candidate();
+                    candidate.userId = entry.userId;
+                    String userName = StringUtil.isEmpty(entry.name) ? entry.userId : entry.name;
+                    candidate.name = userName;
+                    candidate.displayName = userName;
+                    if (friend != null) {
+                        if (!StringUtil.isEmpty(friend.getShowName())) {
+                            candidate.name = friend.getShowName();
+                            candidate.displayName = friend.getShowName();
+                        }
+                        candidate.account = friend.getAccount();
+                    }
+                    boolean ok = deleteWithRetry(candidate, retryIntervalMin, retryCount);
+                    if (ok) {
+                        success++;
+                        try {
+                            FriendRelationCheck.remove(entry.userId);
+                        } catch (Throwable ignored) {
+                        }
+                        Log.record("单删好友批量删除🗑已删除[" + candidate.name + "]");
+                    } else {
+                        failed++;
+                        failedToday.add(entry.userId);
+                    }
+                    TimeUtil.sleep(1200L + RandomUtil.nextInt(0, 800));
+                }
+            }
+            saveFailedToday(state, today, failedToday);
+            deletedToday += success;
+            state.put(STATE_DELETED_DATE, today);
+            state.put(STATE_DELETED_COUNT, deletedToday);
+            state.put("batchDeleteRunning", false);
+            state.put("batchDeleteFinishedTime", System.currentTimeMillis());
+            state.put("batchDeleteSummary", "成功" + success + "，失败" + failed + "，跳过" + skipped);
+            saveState(state);
+            Log.record("单删好友批量删除🧹本轮结束：尝试" + attempted + "，成功" + success
+                    + "，失败" + failed + "，跳过" + skipped + "，今日累计" + deletedToday);
+            return true;
+        } catch (Throwable t) {
+            Log.err(TAG, "runBatchDelete err:", t);
+            try {
+                if (state != null) {
+                    state.put("batchDeleteRunning", false);
+                    state.put("batchDeleteFinishedTime", System.currentTimeMillis());
+                    saveState(state);
+                }
+            } catch (Throwable ignored) {
+            }
+            return false;
         }
     }
 

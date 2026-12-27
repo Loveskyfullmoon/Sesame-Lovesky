@@ -263,6 +263,9 @@ public class AntOrchard extends ModelTask {
                 .setDependsOn("orchardAutoPlantSeedSource")
                 .setDescription("仅在种子来源选择「支付宝种子」时生效：按列表顺序（苹果→梨子→柠檬→芒果→大蒜头…）找第一个勾选且有库存的种子种下"));
         modelFields.addField(supportAgriScratch = new BooleanModelField("supportAgriScratch", "助农刮刮卡 | 自动刮卡与领奖", false));
+        if (!io.github.lovesky.sesame.data.OfflineFeatures.AGRI_SCRATCH_ENABLED) {
+            supportAgriScratch.setHidden(true);
+        }
         return modelFields;
     }
 
@@ -423,8 +426,8 @@ public class AntOrchard extends ModelTask {
             // 农场广告类肥料：静默领取，不在记录页/日志中输出
             collectOrchardAdFertilizer();
 
-            // 助农刮刮卡（独立开关）
-            if (supportAgriScratch.getValue()) {
+            // 助农刮刮卡（活动已下架：隐藏且默认不执行，等待活动重新开启后恢复）
+            if (io.github.lovesky.sesame.data.OfflineFeatures.AGRI_SCRATCH_ENABLED && supportAgriScratch.getValue()) {
                 handleSupportAgriScratch();
             }
 

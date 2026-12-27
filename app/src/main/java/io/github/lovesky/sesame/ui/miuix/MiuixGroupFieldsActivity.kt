@@ -203,6 +203,7 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
     // 每次输入都重建整份扁平行，77 字段的组里就表现为「输入框打一个字就消失」。
     val dependencyCodes = remember(group) {
         val codes = Model.getGroupModelConfig(group).values
+            .filter { !it.isHidden }
             .flatMap { it.fields.values }
             .mapNotNull { it.dependsOn?.takeIf { code -> code.isNotEmpty() } }
             .toMutableSet()
@@ -213,7 +214,7 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
     // 字段对象由 ConfigV2 单例持有，引用稳定；仅当分组或依赖版本变化时才重建。
     val rows = remember(group, depVersion) {
         val list = ArrayList<GroupFieldsRow>()
-        val modelConfigs = Model.getGroupModelConfig(group).values.filter { it.fields.isNotEmpty() }
+        val modelConfigs = Model.getGroupModelConfig(group).values.filter { !it.isHidden && it.fields.isNotEmpty() }
         // 分组独立后单模型组的小节标题与顶栏组名重复；多模型组才需要标题区分
         val showHeader = modelConfigs.size > 1
         modelConfigs.forEach { mc ->

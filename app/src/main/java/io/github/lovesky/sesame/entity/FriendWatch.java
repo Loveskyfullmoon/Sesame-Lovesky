@@ -574,7 +574,7 @@ public class FriendWatch extends IdAndName {
             return new ArrayList<>();
         }
         for (File dir : dirs) {
-            if (dir == null || !dir.isDirectory()) {
+            if (dir == null || !dir.isDirectory() || dir.getName().startsWith(".")) {
                 continue;
             }
             for (FriendWatch fw : getListForUid(dir.getName())) {

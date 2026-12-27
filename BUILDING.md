@@ -33,8 +33,8 @@ $env:SESAME_KS_PASS = "<本地签名口令>"
 $env:SESAME_KEY_PASS = "<本地密钥口令>"
 cd "D:\path\to\Sesame-Lovesky"
 pwsh -File scripts\build-release.ps1 `
-  -Version 1.7.0 `
-  -VersionCode 2026122718
+  -Version 1.7.1 `
+  -VersionCode 2026122719
 ```
 
 脚本会自动解析：
@@ -105,13 +105,25 @@ android.overridePathCheck=true
 
 ## 产物归档
 
-发版后在本机仓库外的归档目录按版本归档，至少包含：
+发版后在本机仓库外的归档目录按版本归档，标准 16 文件：
 
 ```text
-Sesame-Lovesky-<版本>.apk
-Sesame-Lovesky-<版本>-src.zip
-Sesame-Lovesky-<版本>.patch
-<版本>-优化与修复说明.md
+Sesame-Lovesky-<版本>-arm64-v8a.apk
+Sesame-Lovesky-<版本>-armeabi-v7a.apk
+Sesame-Lovesky-<版本>-universal.apk
+Sesame-Lovesky-<版本>-SHA256.txt
+<版本>-模块功能与设置手册.md
 <版本>-模块功能与实现.md
-SHA256.txt
+<版本>-优化与修复说明.md
+<版本>-验证记录.md
+<版本>-脱敏说明.md
+RELEASE.md
+COMMIT.txt
+DISCLAIMER.md
+SECURITY.md
+src.zip
+<版本>.patch
+<版本>-ARCHIVE-SHA256.txt
 ```
+
+每次正式版还必须同步重写当前有效手册（清除旧内容、逐开关说明用途与建议值、补充新问题与解决办法）并同步 GitHub 仓库、README、CHANGELOG、docs 索引、应用内更新说明与 Release。
