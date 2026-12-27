@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.6.9-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.7.0-arm64-v8a.apk
 adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
@@ -210,7 +210,7 @@ Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI
 崩溃检查：logcat 无 FATAL EXCEPTION；XHelpers 可选类探测日志不等于任务失败
 ```
 
-### 13. 1.6.9 重点回归
+### 13. 1.7.0 重点回归
 
 ```text
 界面：全部页面圆润字体；底部悬浮导航四项切换与液态指示；卡片玻璃光边/花纹/流光；首页与皮肤页旋转六芒星+五瓣花；最底层卡通场景不拦截点击
@@ -225,7 +225,7 @@ Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI
 农场：助农刮刮卡领档与刮卡日志、肥料与卡券分别统计；219 档位道具不足降级 204
 森林：1V1 竞猜选「全部关闭」后不再请求；救援队已完结不再空等额度；能量雨等待 5–10 秒随机
 误拉黑释放：首次运行出现「黑名单治理🧹释放误拉黑任务」，用户手动拉黑项不受影响
-升级兼容：1.6.8 → 1.6.9 覆盖安装保留皮肤、账号与配置；强停支付宝重开后显示 1.6.9 (2026122717)
+升级兼容：1.6.8 → 1.7.0 覆盖安装保留皮肤、账号与配置；强停支付宝重开后显示 1.7.0 (2026122718)
 崩溃检查：logcat 无 FATAL EXCEPTION
 ```
 

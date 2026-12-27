@@ -199,9 +199,9 @@ private fun showPrivacyPolicyDialog(activity: MiuixBaseActivity) {
 
 private fun showUpdateLog(activity: MiuixBaseActivity) {
     android.app.AlertDialog.Builder(activity)
-        .setTitle("1.6.9 更新说明")
+        .setTitle("1.7.0 更新说明")
         .setMessage(
-            "1. 版本 1.6.9 正式版（基于 1.6.8 正式版），可直接覆盖安装，保留原有皮肤、账号与任务配置\n" +
+            "1. 版本 1.7.0 正式版（基于 1.6.9 正式版），可直接覆盖安装，保留原有皮肤、账号与任务配置\n" +
                     "2. 全新樱粉玻璃界面：全部页面改用圆润中文字体，底部悬浮胶囊导航与液态滚动指示，卡片带玻璃光边、花纹与滚动流光，旋转六芒星+五瓣花装饰，最底层加入二次元卡通小场景\n" +
                     "3. 皮肤设置升级：玻璃不透明度 0%-100%、卡片圆角 0-50 dp，新增深色模式「跟随系统设置」，恢复默认皮肤为樱粉梦境/樱花粉/76%/28 dp\n" +
                     "4. 立体卡通控件：开关改为糖果渐变 3D 球体（水润高光+弹簧动画），开/关状态同步优化；「进入」胶囊、日志工具栏与模块设置页操作按钮统一为立体卡通按钮\n" +

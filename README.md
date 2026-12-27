@@ -4,13 +4,13 @@
 
 > 基于芝麻粒生态的个人维护分支，适配支付宝的 LSPosed / LSPatch / NPatch / FPA 模块。
 
-- 当前正式版：**芝麻粒-Lovesky 1.6.9**（2026-12-27，versionCode `2026122717`）
+- 当前正式版：**芝麻粒-Lovesky 1.7.0**（2026-12-27，versionCode `2026122718`）
 - 包名：`io.github.lovesky.sesame`（配置目录 `sesame-Lovesky`）
 - 最低系统：Android 8.0（API 26）；FPA 3.8 需 Android 11+
 - 发布页：<https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases>
-- **新手请先看：[1.6.9 模块功能与设置手册](docs/1.6.9-模块功能与设置手册.md)**（从安装到每个开关、常见安装/设置问题与解决办法都在里面）
+- **新手请先看：[1.7.0 模块功能与设置手册](docs/1.7.0-模块功能与设置手册.md)**（从安装到每个开关、常见安装/设置问题与解决办法都在里面）
 
-## 1.6.9 更新要点
+## 1.7.0 更新要点
 
 **界面与体验**
 
@@ -31,27 +31,27 @@
 - 森林、庄园、农场、海洋、物种、新村、金豆等游戏任务统一走厂商协议 + 游戏行为上报，补全 130+ 游戏映射、多阶段任务与状态复核；自动释放历史误拉黑的可自动任务。
 - 保留 1.6.9 前版能力：关于页自动更新 / 捐赠窗口 / 隐私政策、5 槽位配置备份、森林多线程与只收能量时间、好家无忧卡新协议、包裹游历裹力橙订阅补发、实体红包支付有礼四功能、单向好友合并异常名单、农场施肥 1–219 档位、芝麻树成熟提醒、天天赚现金 0 点兑换等；移除失效的视频红包钱包与旧消费金模块。
 
-完整说明：[1.6.9 优化与修复说明](docs/1.6.9-优化与修复说明.md) · [1.6.9 模块功能与设置手册](docs/1.6.9-模块功能与设置手册.md) · [1.6.9 模块功能与实现](docs/1.6.9-模块功能与实现.md) · [1.6.9 验证记录](docs/1.6.9-验证记录.md) · [1.6.9 脱敏说明](docs/1.6.9-脱敏说明.md)
+完整说明：[1.7.0 优化与修复说明](docs/1.7.0-优化与修复说明.md) · [1.7.0 模块功能与设置手册](docs/1.7.0-模块功能与设置手册.md) · [1.7.0 模块功能与实现](docs/1.7.0-模块功能与实现.md) · [1.7.0 验证记录](docs/1.7.0-验证记录.md) · [1.7.0 脱敏说明](docs/1.7.0-脱敏说明.md)
 
 ## 下载与安装
 
 | 文件 | 适用设备 |
 | --- | --- |
-| [Sesame-Lovesky-1.6.9-arm64-v8a.apk](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.6.9/Sesame-Lovesky-1.6.9-arm64-v8a.apk) | 大多数现代 64 位手机（推荐） |
-| [Sesame-Lovesky-1.6.9-armeabi-v7a.apk](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.6.9/Sesame-Lovesky-1.6.9-armeabi-v7a.apk) | 32 位旧设备 |
-| [Sesame-Lovesky-1.6.9-universal.apk](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.6.9/Sesame-Lovesky-1.6.9-universal.apk) | 不确定架构时使用 |
-| [Sesame-Lovesky-1.6.9-SHA256.txt](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.6.9/Sesame-Lovesky-1.6.9-SHA256.txt) | 校验文件 |
+| [Sesame-Lovesky-1.7.0-arm64-v8a.apk](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.7.0/Sesame-Lovesky-1.7.0-arm64-v8a.apk) | 大多数现代 64 位手机（推荐） |
+| [Sesame-Lovesky-1.7.0-armeabi-v7a.apk](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.7.0/Sesame-Lovesky-1.7.0-armeabi-v7a.apk) | 32 位旧设备 |
+| [Sesame-Lovesky-1.7.0-universal.apk](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.7.0/Sesame-Lovesky-1.7.0-universal.apk) | 不确定架构时使用 |
+| [Sesame-Lovesky-1.7.0-SHA256.txt](https://github.com/Loveskyfullmoon/Sesame-Lovesky/releases/download/v1.7.0/Sesame-Lovesky-1.7.0-SHA256.txt) | 校验文件 |
 
 1. 安装对应架构的 APK（三个包同签名，可互相覆盖升级，保留配置）。
 2. 在 LSPosed / LSPatch / NPatch / FPA 中启用模块，作用域**只勾选「支付宝」**。
 3. 首次打开模块 App 同意隐私政策；随后**强制停止并重新打开支付宝**，框架才会加载新模块。
-4. 回到模块 App 首页，显示 `已激活 1.6.9 (2026122717)` 即安装成功；若未激活，请查看手册最后一节「常见安装问题、设置问题与解决办法」。
+4. 回到模块 App 首页，显示 `已激活 1.7.0 (2026122718)` 即安装成功；若未激活，请查看手册最后一节「常见安装问题、设置问题与解决办法」。
 5. FPA 3.8 需要 Android 11+；Android 8.0 设备请使用 LSPatch / NPatch。
 6. 不要同时启用其他同源芝麻粒模块，也不要使用任何未开源修改版。
 
 ## 主要功能
 
-配置页按分组与模块管理任务，详细开关、建议值与新手配置见 [1.6.9 模块功能与设置手册](docs/1.6.9-模块功能与设置手册.md)。
+配置页按分组与模块管理任务，详细开关、建议值与新手配置见 [1.7.0 模块功能与设置手册](docs/1.7.0-模块功能与设置手册.md)。
 
 | 分组 | 主要模块与能力 |
 | --- | --- |
@@ -68,12 +68,12 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [1.6.9 模块功能与设置手册](docs/1.6.9-模块功能与设置手册.md) | **新手完整手册**：安装步骤、界面说明、全部模块开关、皮肤设置、第一次推荐配置、常见安装/设置/任务问题与解决办法 |
-| [1.6.9 优化与修复说明](docs/1.6.9-优化与修复说明.md) | 1.6.9 全部更新清单、升级兼容与已知边界 |
-| [1.6.9 模块功能与实现](docs/1.6.9-模块功能与实现.md) | 关键实现与代码位置 |
-| [1.6.9 验证记录](docs/1.6.9-验证记录.md) | 构建产物哈希、真机验证结论与脱敏核对 |
-| [1.6.9 脱敏说明](docs/1.6.9-脱敏说明.md) | 公开与本地边界、脱敏规则与本轮扫描结果 |
-| [1.6.3 详细操作指导](docs/1.6.3-详细操作指导.md) | 逐页面、逐模块操作路径参考（旧界面描述，以 1.6.9 实际界面为准） |
+| [1.7.0 模块功能与设置手册](docs/1.7.0-模块功能与设置手册.md) | **新手完整手册**：安装步骤、界面说明、全部模块开关、皮肤设置、第一次推荐配置、常见安装/设置/任务问题与解决办法 |
+| [1.7.0 优化与修复说明](docs/1.7.0-优化与修复说明.md) | 1.7.0 全部更新清单、升级兼容与已知边界 |
+| [1.7.0 模块功能与实现](docs/1.7.0-模块功能与实现.md) | 关键实现与代码位置 |
+| [1.7.0 验证记录](docs/1.7.0-验证记录.md) | 构建产物哈希、真机验证结论与脱敏核对 |
+| [1.7.0 脱敏说明](docs/1.7.0-脱敏说明.md) | 公开与本地边界、脱敏规则与本轮扫描结果 |
+| [1.6.3 详细操作指导](docs/1.6.3-详细操作指导.md) | 逐页面、逐模块操作路径参考（旧界面描述，以 1.7.0 实际界面为准） |
 | [1.5.37 FPA 与 ABI 适配说明](docs/1.5.37-FPA与ABI适配说明.md) | 三个 ABI 包选择与 FPA 版本要求 |
 | [历史版本文档索引](docs/README.md) | 全部历史版本文档目录 |
 | [SECURITY.md](SECURITY.md) · [DISCLAIMER.md](DISCLAIMER.md) | 安全发布边界与免责声明 |
@@ -82,6 +82,6 @@
 
 - 本项目仅供学习研究，禁止商业使用、售卖或二次修改后闭源发布；完整条款见 [DISCLAIMER.md](DISCLAIMER.md)。
 - 使用第三方框架修改支付宝存在账号风控、封禁或资产风险，由使用者自行承担；模块不伪造任何任务或奖励结果，事件规则任务需在官方页面真实完成。
-- 签名、口令、账号配置、设备标识、原始抓包、真实日志与本机路径仅保留本地，不进入仓库与 Release，详见 [SECURITY.md](SECURITY.md) 与 [1.6.9 脱敏说明](docs/1.6.9-脱敏说明.md)。
+- 签名、口令、账号配置、设备标识、原始抓包、真实日志与本机路径仅保留本地，不进入仓库与 Release，详见 [SECURITY.md](SECURITY.md) 与 [1.7.0 脱敏说明](docs/1.7.0-脱敏说明.md)。
 - 本项目基于 Sesame-GR、Sesame-TK、XQuickEnergy 等同源项目与 Miuix、libxposed 开发，遵循 GPL-3.0；许可证与第三方声明见 [licenses/](licenses/)。
 - 感谢芝麻粒生态的维护者与贡献者们（TKaxv-7S、Dragon813、LazyImmortal、Fansirsqi 等）的无私付出。
