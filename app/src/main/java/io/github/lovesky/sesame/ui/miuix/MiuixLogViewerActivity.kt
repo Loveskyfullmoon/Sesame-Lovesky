@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,7 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -587,20 +593,52 @@ fun LogScreen(activity: MiuixLogViewerActivity, logType: LogType) {
     }
 }
 
-/** Tag 过滤 Chip:圆角小药片,选中时高亮 */
+/** Tag 过滤 Chip:细腻毛玻璃小胶囊,选中时高亮 */
 @Composable
 private fun TagChip(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) MiuixTheme.colorScheme.primaryContainer
-        else MiuixTheme.colorScheme.surfaceContainer
+    val shape = RoundedCornerShape(percent = 50)
+    val accent = MiuixTheme.colorScheme.primary
+    val bgBrush = if (selected) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.58f),
+                accent.copy(alpha = 0.24f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.68f),
+                MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.48f)
+            )
+        )
+    }
+    val borderBrush = if (selected) {
+        Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.90f), accent.copy(alpha = 0.48f), Color.White.copy(alpha = 0.38f))
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.62f), accent.copy(alpha = 0.16f), Color.White.copy(alpha = 0.28f))
+        )
+    }
     val fg = if (selected) MiuixTheme.colorScheme.onPrimaryContainer
         else MiuixTheme.colorScheme.onSurfaceVariantSummary
     Row(
         Modifier
             .height(30.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(bg)
+            .shadow(
+                elevation = if (selected) 6.dp else 2.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = accent.copy(alpha = 0.20f),
+                spotColor = accent.copy(alpha = 0.16f)
+            )
+            .clip(shape)
+            .background(bgBrush)
+            .border(1.dp, borderBrush, shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -622,8 +660,7 @@ fun LogEntryCard(entry: LogEntry, compact: Boolean = false) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(MiuixTheme.colorScheme.surfaceContainer)
+                .floatGlass(shape = AppSkinTheme.listRowShape, strong = false, elevation = 0.dp)
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -645,8 +682,7 @@ fun LogEntryCard(entry: LogEntry, compact: Boolean = false) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .floatGlass(shape = AppSkinTheme.listCardShape, strong = false, elevation = 0.dp)
             .padding(12.dp)
     ) {
         Row(
@@ -704,8 +740,8 @@ fun RunEntryCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MiuixTheme.colorScheme.surfaceContainer)
+            // 一轮日志可能包含数百条内容高度极大，关闭投影避免生成超大离屏位图
+            .floatGlass(shape = AppSkinTheme.listCardShape, strong = false, elevation = 0.dp)
             .padding(12.dp)
     ) {
         Row(
@@ -769,10 +805,40 @@ fun LogTopBar(
     onOpen: (() -> Unit)? = null,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
+    val topShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+    val accent = MiuixTheme.colorScheme.primary
+    val dark = AppSkinTheme.isDark()
     Column(
         Modifier
             .fillMaxWidth()
-            .background(MiuixTheme.colorScheme.surface)
+            .shadow(
+                elevation = 12.dp,
+                shape = topShape,
+                clip = false,
+                ambientColor = accent.copy(alpha = if (dark) 0.30f else 0.18f),
+                spotColor = accent.copy(alpha = if (dark) 0.26f else 0.16f)
+            )
+            .clip(topShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (dark) 0.88f else 0.86f),
+                        MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (dark) 0.72f else 0.62f)
+                    )
+                ),
+                topShape
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (dark) 0.30f else 0.85f),
+                        accent.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = if (dark) 0.10f else 0.35f)
+                    )
+                ),
+                shape = topShape
+            )
             .statusBarsPadding()
     ) {
         Row(
@@ -801,67 +867,110 @@ fun LogTopBar(
             )
             actions()
             if (onImport != null) {
-                IconButton(onClick = onImport) {
+                CuteActionButton(
+                    contentDescription = "导入",
+                    onClick = onImport,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    colors = listOf(Color(0xFF67B6FF), Color(0xFF3E7FE6))
+                ) {
                     // 导入图标:把 Upload 旋转 180°(朝下)与导出(朝上)区分
                     Icon(
                         imageVector = Icons.Filled.Upload,
-                        contentDescription = "导入",
-                        tint = MiuixTheme.colorScheme.onBackground,
-                        modifier = Modifier.rotate(180f)
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .rotate(180f)
                     )
                 }
             }
             if (onExport != null) {
-                IconButton(onClick = onExport) {
+                CuteActionButton(
+                    contentDescription = "导出",
+                    onClick = onExport,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    colors = listOf(Color(0xFF5FDFB8), Color(0xFF2FA889))
+                ) {
                     Icon(
                         imageVector = Icons.Filled.Upload,
-                        contentDescription = "导出",
-                        tint = MiuixTheme.colorScheme.onBackground
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
             if (onClear != null) {
-                IconButton(onClick = onClear) {
+                CuteActionButton(
+                    contentDescription = "删除",
+                    onClick = onClear,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    colors = listOf(Color(0xFFFF9A9A), Color(0xFFE5526B))
+                ) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
-                        contentDescription = "删除",
-                        tint = MiuixTheme.colorScheme.onBackground
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
             if (onShare != null) {
-                IconButton(onClick = onShare) {
+                CuteActionButton(
+                    contentDescription = "分享",
+                    onClick = onShare,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    colors = listOf(Color(0xFFB996FF), Color(0xFF7C5AE0))
+                ) {
                     Icon(
                         imageVector = Icons.Filled.Share,
-                        contentDescription = "分享",
-                        tint = MiuixTheme.colorScheme.onBackground
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
             if (onExecute != null) {
-                IconButton(onClick = onExecute) {
+                CuteActionButton(
+                    contentDescription = "执行",
+                    onClick = onExecute,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    colors = listOf(lerp(accent, Color.White, 0.30f), accent)
+                ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "执行",
-                        tint = MiuixTheme.colorScheme.onBackground
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
             if (onForceExecute != null) {
-                IconButton(onClick = onForceExecute) {
+                CuteActionButton(
+                    contentDescription = "强制执行",
+                    onClick = onForceExecute,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    colors = listOf(Color(0xFFFFC46B), Color(0xFFF06A4B))
+                ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "强制执行",
-                        tint = MiuixTheme.colorScheme.error
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
             if (onOpen != null) {
-                IconButton(onClick = onOpen) {
+                CuteActionButton(
+                    contentDescription = "打开支付宝页面",
+                    onClick = onOpen,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    colors = listOf(Color(0xFF8FC2FF), Color(0xFF5B7FF0))
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = "打开支付宝页面",
-                        tint = MiuixTheme.colorScheme.onBackground
+                        imageVector = Icons.Filled.Link,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -906,6 +1015,9 @@ private const val LOG_REFRESH_INTERVAL_MS = 1000L
 // forest/farm/goldenbeans/other: 19:37:33.150 森林签到...
 private val TIME_REGEX = Regex("^(\\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+(?:(\\w+):\\s*)?(.*)$")
 
+/** 头部指纹长度：日志按条数滚动覆盖会重写文件，用头部字节识别文件内容是否已被替换 */
+private const val HEAD_FINGERPRINT_BYTES = 128
+
 /**
  * 日志增量读取器：记住已解析到的文件偏移,只解析新增的字节。
  *
@@ -927,6 +1039,9 @@ private class LogTailReader {
     private var currentFile: File? = null
     private var snapshot: List<LogEntry> = emptyList()
 
+    /** 上次读取时文件头部的字节指纹:日志被滚动重写(裁剪了最早的条目)后会变化 */
+    private var headFingerprint: ByteArray = ByteArray(0)
+
     /** 读取新增内容并返回条目快照;无新增时返回上一次的同一个实例 */
     fun poll(target: File): List<LogEntry> {
         if (target != currentFile) {
@@ -935,11 +1050,13 @@ private class LogTailReader {
             initialized = false
         }
         val length = if (target.exists()) target.length() else 0L
-        if (!initialized || length < consumed) {
-            // 首次打开,或文件被清空/轮转:整份重读尾部
+        val head = readHead(target)
+        if (!initialized || length < consumed || !head.contentEquals(headFingerprint)) {
+            // 首次打开、文件被清空/轮转,或日志按条数滚动覆盖后头部已变化:整份重读尾部
             reset()
             loadTail(target)
             initialized = true
+            headFingerprint = readHead(target)
             return publish()
         }
         if (length == consumed) {
@@ -950,6 +1067,24 @@ private class LogTailReader {
         appendLines(pending + appended.second)
         pending = ""
         return publish()
+    }
+
+    private fun readHead(target: File): ByteArray {
+        if (!target.exists()) return ByteArray(0)
+        return try {
+            RandomAccessFile(target, "r").use { raf ->
+                val len = minOf(raf.length(), HEAD_FINGERPRINT_BYTES.toLong()).toInt()
+                if (len <= 0) {
+                    ByteArray(0)
+                } else {
+                    val buf = ByteArray(len)
+                    raf.readFully(buf)
+                    buf
+                }
+            }
+        } catch (_: Throwable) {
+            ByteArray(0)
+        }
     }
 
     /** 强制整份重读(如日志被清空后) */

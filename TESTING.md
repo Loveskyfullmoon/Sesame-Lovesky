@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.6.8-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.6.9-arm64-v8a.apk
 adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
@@ -210,6 +210,25 @@ Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI
 崩溃检查：logcat 无 FATAL EXCEPTION；XHelpers 可选类探测日志不等于任务失败
 ```
 
+### 13. 1.6.9 重点回归
+
+```text
+界面：全部页面圆润字体；底部悬浮导航四项切换与液态指示；卡片玻璃光边/花纹/流光；首页与皮肤页旋转六芒星+五瓣花；最底层卡通场景不拦截点击
+皮肤：不透明度 0%–100%、圆角 0–50 dp 可调并持久化；深色模式手动切换与跟随系统；恢复默认（樱粉梦境/樱花粉/76%/28 dp）
+控件：立体开关开启/关闭动画与点击响应；模块开关行「进入」胶囊不遮挡开关；日志页与模块页卡通按钮功能正常
+日志：分类日志滚动保留 500 条、总记录 1000 条；日志页内容变更后能刷新；导入/导出/删除/分享可用
+保活：模块启用后进程内出现「self-kill guard installed」或拦截日志；禁用模块/退出后自动撤销租约
+授权码：:lite 进程出现「authcode worker started」，主进程能读到桥结果
+定时：定时唤醒列表第一项（默认 0650）可正常排期
+游戏任务：庄园多阶段浮球逐档完成/领奖；森林乐园/活力值/海洋/物种/新村游戏任务出现厂商或行为上报日志，不再误报完成
+会员：游戏中心开关开启后积分试玩/宝箱/战令任务有结果日志，充值/支付类跳过；任务列表风控时当日暂停
+农场：助农刮刮卡领档与刮卡日志、肥料与卡券分别统计；219 档位道具不足降级 204
+森林：1V1 竞猜选「全部关闭」后不再请求；救援队已完结不再空等额度；能量雨等待 5–10 秒随机
+误拉黑释放：首次运行出现「黑名单治理🧹释放误拉黑任务」，用户手动拉黑项不受影响
+升级兼容：1.6.8 → 1.6.9 覆盖安装保留皮肤、账号与配置；强停支付宝重开后显示 1.6.9 (2026122717)
+崩溃检查：logcat 无 FATAL EXCEPTION
+```
+
 ## 发版前
 
 ```text
@@ -221,5 +240,5 @@ Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI
 6. 生成 APK/SHA256
 7. 归档上一版本
 8. commit + tag
-9. 更新 About/CHANGELOG/docs
+9. 更新 About/CHANGELOG/docs/README（GitHub 仓库首页与 Release 同步更新）
 ```

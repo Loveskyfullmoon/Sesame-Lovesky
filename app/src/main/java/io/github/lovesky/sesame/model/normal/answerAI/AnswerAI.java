@@ -409,7 +409,8 @@ public final class AnswerAI {
         try {
             Context context = ViewAppInfo.getContext();
             if (context != null) {
-                context.sendBroadcast(new Intent("com.eg.android.AlipayGphone.sesame.restart"));
+                context.sendBroadcast(new Intent("com.eg.android.AlipayGphone.sesame.restart")
+                        .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES));
             }
         } catch (Throwable ignored) {
         }

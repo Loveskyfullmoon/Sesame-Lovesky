@@ -287,8 +287,11 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                                    .floatGlass(
+                                        shape = AppSkinTheme.listRowShape,
+                                        strong = false,
+                                        elevation = 2.dp
+                                    )
                                     .combinedClickable(
                                         onClick = {},
                                         onLongClick = { menu = true }

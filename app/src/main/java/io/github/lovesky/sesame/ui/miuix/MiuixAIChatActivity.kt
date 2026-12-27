@@ -196,11 +196,13 @@ private fun AISettingsDialog(activity: MiuixAIChatActivity, onDismiss: () -> Uni
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.height(8.dp))
-                SwitchPreference(
+                CuteSwitchRow(
                     title = "启用 AI",
                     summary = "关闭后答题不调用 AI，直接走题库/百度兜底",
                     checked = enabled,
-                    onCheckedChange = { enabled = it }
+                    onCheckedChange = { enabled = it },
+                    horizontalPadding = 0.dp,
+                    verticalPadding = 8.dp
                 )
                 Spacer(Modifier.height(8.dp))
                 TextField(
@@ -278,7 +280,7 @@ private fun AISettingsDialog(activity: MiuixAIChatActivity, onDismiss: () -> Uni
                             config.aiKey = key.trim()
                             config.aiMaxTokens = (maxTokens.toIntOrNull() ?: 1024).coerceIn(0, 8192)
                             AppConfig.save()
-                            activity.sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.reloadConfig"))
+                            activity.sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.reloadConfig").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
                             ToastUtil.show(activity, "已保存全局 AI 参数")
                             onDismiss()
                         }

@@ -78,6 +78,7 @@ class MiuixExtensionsActivity : MiuixBaseActivity() {
 
     fun sendItemsBroadcast(type: String, method: String, data: String?) {
         val intent = Intent("com.eg.android.AlipayGphone.lovesky.rpctest")
+                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
         intent.putExtra("type", type)
         intent.putExtra("method", method)
         intent.putExtra("data", data)
@@ -179,7 +180,7 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
 
             SmallTitle(text = "全局开关")
             CardColumn {
-                SwitchPreference(
+                CuteSwitchRow(
                     title = "保持唤醒",
                     summary = "模块级生效：运行期间保持屏幕/CPU 唤醒，不再按账号保存",
                     checked = stayAwakeEnabled,
@@ -189,7 +190,7 @@ fun ExtensionsScreen(activity: MiuixExtensionsActivity) {
                         AppConfig.save()
                     }
                 )
-                SwitchPreference(
+                CuteSwitchRow(
                     title = "解除登录账号数限制",
                     summary = "模块级生效：允许支付宝登录更多账号，不再按账号保存",
                     checked = unlockAccountLimit,

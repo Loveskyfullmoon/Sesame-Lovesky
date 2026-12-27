@@ -56,6 +56,36 @@ public class AntMemberRpcCall {
         return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskListQueryFacade.queryAllStatusTaskList", "[{\"source\":\"signInAd\"}]");
     }
 
+    /** 官方新版赚积分/签到领积分任务列表：一次返回全量任务池（resultData.categoryTaskList）。 */
+    public static String signPageTaskListV2() {
+        String args = "[{\"pageNo\":1,\"pageSize\":8,\"source\":\"index\",\"sourceInfo\":\"index\","
+                + "\"sourcePassMap\":{\"innerSource\":\"\",\"source\":\"myTab\",\"unid\":\"\"},"
+                + "\"switchNormal\":true,\"taskTopConfigId\":\"\"}]";
+        return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskListQueryFacade.signPageTaskList", args);
+    }
+
+    /** 官方新版会员任务列表：响应数据在 resultData.taskProcessVOList / taskHistoryVOList。 */
+    public static String queryAllStatusTaskListV2() {
+        String args = "[{\"source\":\"signInAd\"}]";
+        return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskListQueryFacade.queryAllStatusTaskList", args);
+    }
+
+    /** 官方新版批量申请任务：一次提交本轮多个任务 configId，减少请求频次。 */
+    public static String batchApplyTask(String pageMark, JSONArray taskConfigIdList) {
+        JSONObject body = new JSONObject();
+        try {
+            JSONObject sourcePassMap = new JSONObject();
+            sourcePassMap.put("innerSource", "");
+            sourcePassMap.put("source", "myTab");
+            sourcePassMap.put("unid", "");
+            body.put("pageMark", pageMark == null || pageMark.isEmpty() ? "adFeeds" : pageMark);
+            body.put("sourcePassMap", sourcePassMap);
+            body.put("taskConfigIdList", taskConfigIdList == null ? new JSONArray() : taskConfigIdList);
+        } catch (Throwable ignored) {
+        }
+        return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskManagerFacade.batchApplyTask", "[" + body + "]");
+    }
+
     /* 广告任务(adTask=true): 申请, extMap 为任务自带的 lightsAdExtMap; scene/sourcePassMap/spaceCode 等字段抓包确认必传 */
     public static String applyAdTask(String adBizId, String adId, int awardNum, JSONObject extMap) {
         JSONObject body = new JSONObject();
@@ -305,6 +335,48 @@ public class AntMemberRpcCall {
                 "[{\"__git\":\"9e159d58cce04c13a\",\"deviceLevel\":\"high\",\"filterGameIdList\":[],\"pageNum\":" + pageNum
                         + ",\"pageSize\":" + pageSize
                         + ",\"sceneId\":\"xlyy_WJCNJT\",\"source\":\"zfbhy_mc_wkenoz66\",\"unityDeviceLevel\":\"high\"}]");
+    }
+
+    /**
+     * 游戏中心「试玩得积分」浮球时长任务结算（首页 browseTaskVO）。
+     * <p>sceneExtInfo 为服务端下发的签名串须原样回传；success 只代表响应成功，完成与否以回读首页 browseTaskVO 变化为准。
+     */
+    public static String completeGameCenterBrowseTask(String sceneId, String sceneExtInfo) {
+        String requestData = "[{\"sceneId\":\"" + StringUtil.escapeJson(sceneId) + "\",\"sceneExtInfo\":\""
+                + StringUtil.escapeJson(sceneExtInfo) + "\"}]";
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.external.gamecenter.completeBrowseTask", requestData);
+    }
+
+    /** 游戏中心首页推荐（今日精选/最近在玩的带任务标签游戏），source 需对齐官方入口才下发任务标签 */
+    public static String gameCenterRecommendGames() {
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.external.gamecenter.queryRecommendGames",
+                "[{\"__git\":\"9e159d58cce04c13a\",\"creativeId\":\"\",\"deviceLevel\":\"high\",\"sceneId\":\"xlyy_WJCNJT\","
+                        + "\"source\":\"zfbhy_mc_xhtwte45\",\"topGameId\":\"\",\"unityDeviceLevel\":\"high\"}]");
+    }
+
+    /** 游戏中心游戏流带任务标签版本：filterGameIdsJson 为已曝光 gameId 的 JSON 数组串 */
+    public static String gameCenterGameFeedsTask(int pageNum, String filterGameIdsJson) {
+        String filter = filterGameIdsJson == null || filterGameIdsJson.isEmpty() ? "[]" : filterGameIdsJson;
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.external.gamecenter.queryGameFeeds",
+                "[{\"__git\":\"9e159d58cce04c13a\",\"deviceLevel\":\"high\",\"filterGameIdList\":" + filter
+                        + ",\"pageNum\":" + pageNum + ",\"pageSize\":10,\"sceneId\":\"xlyy_WJCNJT\","
+                        + "\"source\":\"zfbhy_mc_xhtwte45\",\"topGameId\":\"\",\"unityDeviceLevel\":\"high\"}]");
+    }
+
+    /** 游戏内战令任务面板只读查询（含阶梯宝箱任务与进度） */
+    public static String queryGameCenterComponent(String appId) {
+        String requestData = "[{\"appId\":\"" + StringUtil.escapeJson(appId)
+                + "\",\"chInfo\":\"zfbhy_mc_xhtwte45\",\"channel\":\"xlyy_WJCNJT\",\"scene\":\"EXTERNAL_GAME_CENTER_TASK\","
+                + "\"subScene\":\"xlyy_WJCNJT\",\"source\":\"zfbhy_mc_xhtwte45\"}]";
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.queryGameComponent", requestData);
+    }
+
+    /** 阶梯任务单个奖品领取（主任务完成多数自动发放，此接口用于未自动发放的兜底领取） */
+    public static String receiveGameCenterTaskPrize(String activityId, String appId, int taskIndex, String prizeId) {
+        String requestData = "[{\"activityId\":\"" + StringUtil.escapeJson(activityId) + "\",\"appId\":\""
+                + StringUtil.escapeJson(appId) + "\",\"taskIndex\":" + taskIndex + ",\"prizeId\":\""
+                + StringUtil.escapeJson(prizeId) + "\"}]";
+        return ApplicationHook.requestString("com.alipay.gamecenteruprod.biz.rpc.laddertask.receiveActivityTaskPrize", requestData);
     }
 
     /**

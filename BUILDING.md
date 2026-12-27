@@ -33,8 +33,8 @@ $env:SESAME_KS_PASS = "<本地签名口令>"
 $env:SESAME_KEY_PASS = "<本地密钥口令>"
 cd "D:\path\to\Sesame-Lovesky"
 pwsh -File scripts\build-release.ps1 `
-  -Version 1.6.8 `
-  -VersionCode 2026122521
+  -Version 1.6.9 `
+  -VersionCode 2026122717
 ```
 
 脚本会自动解析：

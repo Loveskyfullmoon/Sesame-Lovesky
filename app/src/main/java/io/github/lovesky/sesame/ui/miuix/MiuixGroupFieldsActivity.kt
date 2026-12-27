@@ -32,7 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -158,7 +160,7 @@ class MiuixGroupFieldsActivity : MiuixBaseActivity() {
         val restartUid: String? = if (ConfigV2.isGlobalPage(userId)) null else userId
         if (!StringUtil.isEmpty(userId)) {
             try {
-                val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
+                val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 if (!StringUtil.isEmpty(restartUid)) intent.putExtra("userId", restartUid)
                 sendBroadcast(intent)
             } catch (th: Throwable) {
@@ -247,7 +249,7 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
     val onExecute = remember {
         {
             try {
-                val intent = Intent("com.eg.android.AlipayGphone.lovesky.execute")
+                val intent = Intent("com.eg.android.AlipayGphone.lovesky.execute").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 intent.putExtra("group", group.getCode())
                 activity.sendBroadcast(intent)
                 ToastUtil.show(activity, "已发送执行请求：${group.getName()}")
@@ -273,7 +275,7 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
             onConfirm = {
                 forceConfirm = false
                 try {
-                    val intent = Intent("com.eg.android.AlipayGphone.lovesky.execute")
+                    val intent = Intent("com.eg.android.AlipayGphone.lovesky.execute").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                     intent.putExtra("group", group.getCode())
                     intent.putExtra("force", true)
                     activity.sendBroadcast(intent)
@@ -456,11 +458,14 @@ private fun GroupFieldRow(
             }
             else -> {
                 // 只写内存，落盘统一在 saveAndFinish() / onBackPressed() 完成
-                // 分组右上角已有总入口时，模块开关不再重复显示「进入」胶囊
+                // 分组右上角已有总入口时，模块开关不再重复显示「进入」胶囊；
+                // 例外：体育游乐记与分组总入口（支付宝运动）不在同一个小程序，模块开关保留自己的「进入」胶囊
                 val group = ModelGroup.entries.find { it.name == groupCode }
-                val pageUrl = if (field.code == "enable" && alipayPageForGroup(group) == null) {
+                val groupPage = alipayPageForGroup(group)
+                val allowModelCapsule = groupPage == null || row.modelCode == "SesameSports"
+                val pageUrl = if (field.code == "enable" && allowModelCapsule) {
                     alipayPageForModel(row.modelCode)
-                } else if (field.code != "enable" && alipayPageForGroup(group) == null) {
+                } else if (field.code != "enable" && groupPage == null) {
                     alipayPageForField(row.modelCode, field.code)
                 } else {
                     null
@@ -474,21 +479,34 @@ private fun GroupFieldRow(
                     // 保证按钮不会挡住拨动区域。
                     Box(modifier = Modifier.fillMaxWidth()) {
                         FieldItem(field = field, onFieldChanged = onDependencyChanged)
-                        Box(
+                        val accent = MiuixTheme.colorScheme.primary
+                        CuteGlossyPill(
+                            onClick = { openAlipayPage(activity, pageUrl) },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 76.dp)
-                                .width(46.dp)
-                                .height(26.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(MiuixTheme.colorScheme.primaryContainer)
-                                .clickable { openAlipayPage(activity, pageUrl) },
-                            contentAlignment = Alignment.Center
+                                // 让出右侧立体开关（16dp 边距 + 64dp 开关宽）并留 6dp 间隙，避免与开关重叠
+                                .padding(end = 86.dp)
+                                .width(50.dp)
+                                .height(26.dp),
+                            gradient = listOf(
+                                lerp(accent, Color.White, 0.30f),
+                                accent,
+                                lerp(accent, Color(0xFF7C3AED), 0.28f)
+                            ),
+                            elevation = 4.dp
                         ) {
                             Text(
                                 text = "进入",
-                                color = MiuixTheme.colorScheme.onPrimaryContainer,
-                                fontSize = 12.sp
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "›",
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 1.dp, bottom = 1.dp)
                             )
                         }
                     }

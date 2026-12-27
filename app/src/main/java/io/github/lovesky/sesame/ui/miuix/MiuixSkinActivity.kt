@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -104,13 +105,32 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 18.dp)
             )
 
+            val previewShape = AppSkinTheme.cardShape()
+            val labelShape = remember { RoundedCornerShape(20.dp) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(156.dp)
-                    .clip(RoundedCornerShape(AppSkinTheme.cornerRadius()))
-                    .background(Brush.linearGradient(palette.background))
-                    .border(1.dp, palette.border, RoundedCornerShape(AppSkinTheme.cornerRadius()))
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = previewShape,
+                        clip = false,
+                        ambientColor = palette.accent.copy(alpha = 0.20f),
+                        spotColor = palette.accent.copy(alpha = 0.16f)
+                    )
+                    .clip(previewShape)
+                    .background(Brush.linearGradient(palette.background), previewShape)
+                    .border(
+                        1.1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (dark) 0.32f else 0.90f),
+                                palette.accent.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = if (dark) 0.12f else 0.42f)
+                            )
+                        ),
+                        previewShape
+                    )
             ) {
                 SakuraBloom(
                     modifier = Modifier
@@ -123,8 +143,34 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(16.dp)
-                        .background(palette.glassStrong, RoundedCornerShape(18.dp))
-                        .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = labelShape,
+                            clip = false,
+                            ambientColor = palette.accent.copy(alpha = 0.24f),
+                            spotColor = palette.accent.copy(alpha = 0.18f)
+                        )
+                        .clip(labelShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (dark) 0.20f else 0.62f),
+                                    palette.glassStrong
+                                )
+                            ),
+                            labelShape
+                        )
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (dark) 0.34f else 0.92f),
+                                    palette.accent.copy(alpha = 0.32f),
+                                    Color.White.copy(alpha = if (dark) 0.12f else 0.40f)
+                                )
+                            ),
+                            labelShape
+                        )
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 ) {
                     Text(
@@ -148,15 +194,23 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
             ) {
                 AppSkinTheme.presets.forEach { preset ->
                     val selected = selectedPreset == preset.id
+                    val presetShape = remember { RoundedCornerShape(20.dp) }
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Brush.verticalGradient(preset.lightBackground))
+                            .shadow(
+                                elevation = if (selected) 8.dp else 3.dp,
+                                shape = presetShape,
+                                clip = false,
+                                ambientColor = palette.accent.copy(alpha = 0.22f),
+                                spotColor = palette.accent.copy(alpha = 0.16f)
+                            )
+                            .clip(presetShape)
+                            .background(Brush.verticalGradient(preset.lightBackground), presetShape)
                             .border(
                                 width = if (selected) 2.dp else 1.dp,
                                 color = if (selected) palette.accent else palette.border,
-                                shape = RoundedCornerShape(20.dp)
+                                shape = presetShape
                             )
                             .clickable {
                                 selectedPreset = preset.id
@@ -250,7 +304,7 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
                 SliderPreference(
                     title = "玻璃不透明度",
                     value = opacity,
-                    valueRange = 45f..95f,
+                    valueRange = 0f..100f,
                     valueText = "${opacity.roundToInt()}%",
                     onValueChange = {
                         opacity = it
@@ -262,7 +316,7 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
                 SliderPreference(
                     title = "卡片圆角",
                     value = cornerRadius,
-                    valueRange = 12f..32f,
+                    valueRange = 0f..50f,
                     valueText = "${cornerRadius.roundToInt()} dp",
                     onValueChange = {
                         cornerRadius = it
@@ -289,7 +343,7 @@ fun SkinSettingsScreen(activity: MiuixSkinActivity) {
             CardColumn(modifier = Modifier.padding(top = 18.dp)) {
                 ArrowPreference(
                     title = "恢复默认皮肤",
-                    summary = "樱粉梦境、樱花粉、76% 不透明度、24 dp 圆角",
+                    summary = "樱粉梦境、樱花粉、${AppSkinTheme.DEFAULT_OPACITY}% 不透明度、${AppSkinTheme.DEFAULT_CORNER_RADIUS} dp 圆角",
                     onClick = {
                         selectedPreset = AppSkinTheme.DEFAULT_PRESET
                         selectedAccent = 0

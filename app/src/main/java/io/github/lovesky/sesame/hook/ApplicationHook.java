@@ -29,6 +29,8 @@ import java.util.Objects;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -90,7 +92,8 @@ public class ApplicationHook extends XposedModule {
     @Getter
     private static final String modelVersion = BuildConfig.VERSION_NAME;
 
-    private static final Map<Object, Object[]> rpcHookMap = new ConcurrentHashMap<>();
+    // 回调对象可能是 JDK Proxy，用 IdentityHashMap 避免 put/get 触发其 hashCode()
+    private static final Map<Object, Object[]> rpcHookMap = Collections.synchronizedMap(new IdentityHashMap<>());
 
     private static final Map<String, PendingIntent> wakenAtTimeAlarmMap = new ConcurrentHashMap<>();
 
@@ -115,6 +118,11 @@ public class ApplicationHook extends XposedModule {
 
     @Getter
     private static volatile AlipayVersion alipayVersion = new AlipayVersion("");
+
+    public static String getAlipayVersionString() {
+        AlipayVersion ver = alipayVersion;
+        return ver == null ? "" : ver.getVersionString();
+    }
 
     @Getter
     private static volatile boolean hooked = false;
@@ -568,13 +576,67 @@ public class ApplicationHook extends XposedModule {
         }
     }
 
+    /** :lite* 容器进程的授权码代取 worker 是否已启动（每个进程只起一个） */
+    private static final java.util.concurrent.atomic.AtomicBoolean AUTH_CODE_WORKER_STARTED =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /**
+     * 在 :lite* 容器进程里启动授权码代取 worker：轮询文件通道的待取请求，
+     * 用容器环境反射取码并写回结果；每个请求只处理一次（无论成败都消费）。
+     */
+    private static void startAuthCodeWorker(final ClassLoader loader, final String processName) {
+        if (loader == null || !AUTH_CODE_WORKER_STARTED.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            classLoader = loader;
+            AuthCodeHelper.init(loader);
+            Thread worker = new Thread(() -> {
+                while (!Thread.currentThread().isInterrupted()) {
+                    try {
+                        Thread.sleep(1_500L);
+                        for (String appId : AuthCodeBridge.pending()) {
+                            try {
+                                String code = AuthCodeHelper.fetchDirect(appId);
+                                if (code != null && !code.isEmpty()) {
+                                    AuthCodeBridge.put(appId, code);
+                                    Log.record("授权码桥✅[" + processName + "][" + appId + "]");
+                                }
+                            } finally {
+                                // 每个请求只取一次：失败或缓存过期也消费掉，避免每 1.5 秒重复取码
+                                AuthCodeBridge.consume(appId);
+                            }
+                        }
+                    } catch (InterruptedException e) {
+                        return;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, "Sesame-AuthCode");
+            worker.setDaemon(true);
+            worker.start();
+            Log.i(TAG, "authcode worker started proc=" + processName);
+        } catch (Throwable t) {
+            AUTH_CODE_WORKER_STARTED.set(false);
+            Log.err(TAG, "startAuthCodeWorker err:", t);
+        }
+    }
+
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         // 先提取进程名并赋值给全局变量
         processName = lpparam.processName; // 新增：将 Xposed 提供的进程名赋值给全局变量
+        // 支付宝自带“后台进程重置”（BackgroundReceiver→ProcessReset→CleanUtil.killSelf）会在后台把
+        // 同一 UID 下所有进程一起 SIGKILL，且不再自动拉起；主进程、:push、:lite 等每个进程都要挂拦截
+        if (ClassUtil.PACKAGE_NAME.equals(lpparam.packageName)) {
+            AlipayKeepAliveGuard.install(lpparam.classLoader, lpparam.processName);
+        }
         // 游戏 H5 容器可能运行在 :lite1 等独立子进程；只挂轻量的跨进程隐形 hook，不初始化主流程
         if (ClassUtil.PACKAGE_NAME.equals(lpparam.packageName) && lpparam.processName != null
                 && lpparam.processName.startsWith(ClassUtil.PACKAGE_NAME + ":lite")) {
             LiteStealthHook.install(lpparam.classLoader);
+            // 只有 :lite* 才是 ariver 容器，才有 Oauth2AuthCodeServiceImpl 的服务环境；
+            // 主进程直取授权码为 null，这里起 worker 代主进程取码并经文件通道写回
+            startAuthCodeWorker(lpparam.classLoader, lpparam.processName);
             return;
         }
         if (ClassUtil.PACKAGE_NAME.equals(lpparam.packageName) && ClassUtil.PACKAGE_NAME.equals(lpparam.processName)) {
@@ -744,6 +806,12 @@ public class ApplicationHook extends XposedModule {
                         Log.i(TAG, "Service onCreate");
                         context = appService.getApplicationContext();
                         service = appService;
+                        // 载入游戏协议映射（模块自带 games.json）；失败只影响扩展游戏，内置条目不受影响
+                        try {
+                            io.github.lovesky.sesame.model.task.antGame.GameTask.load();
+                        } catch (Throwable t) {
+                            Log.err(TAG, "GameTask.load err:", t);
+                        }
                         mainHandler = new Handler(Looper.getMainLooper());
                         mainTask = BaseTask.newInstance("MAIN_TASK", new Runnable() {
 
@@ -1061,7 +1129,7 @@ public class ApplicationHook extends XposedModule {
         try {
             unsetWakenAtTimeAlarm();
             try {
-                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 0, new Intent("com.eg.android.AlipayGphone.lovesky.execute"), getPendingIntentFlag());
+                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 0, new Intent("com.eg.android.AlipayGphone.lovesky.execute").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES), getPendingIntentFlag());
                 Calendar calendar = Calendar.getInstance();
                 calendar.add(Calendar.DAY_OF_MONTH, 1);
                 calendar.set(Calendar.HOUR_OF_DAY, 0);
@@ -1078,13 +1146,15 @@ public class ApplicationHook extends XposedModule {
             List<String> wakenAtTimeList = BaseModel.getWakenAtTimeList().getValue();
             if (wakenAtTimeList != null && !wakenAtTimeList.isEmpty()) {
                 Calendar nowCalendar = Calendar.getInstance();
-                for (int i = 1, len = wakenAtTimeList.size(); i < len; i++) {
+                // 从第 0 项开始：此前从 i=1 开始导致列表首项（默认 0650）永远不会被排期。
+                // 请求码用 i+1，避开上面 0 点闹钟占用的 requestCode=0（同一 action 会复用同一个 PendingIntent）。
+                for (int i = 0, len = wakenAtTimeList.size(); i < len; i++) {
                     try {
                         String wakenAtTime = wakenAtTimeList.get(i);
                         Calendar wakenAtTimeCalendar = TimeUtil.getTodayCalendarByTimeStr(wakenAtTime);
                         if (wakenAtTimeCalendar != null) {
                             if (wakenAtTimeCalendar.compareTo(nowCalendar) > 0) {
-                                PendingIntent wakenAtTimePendingIntent = PendingIntent.getBroadcast(context, i, new Intent("com.eg.android.AlipayGphone.lovesky.execute"), getPendingIntentFlag());
+                                PendingIntent wakenAtTimePendingIntent = PendingIntent.getBroadcast(context, i + 1, new Intent("com.eg.android.AlipayGphone.lovesky.execute").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES), getPendingIntentFlag());
                                 if (setAlarmTask(wakenAtTimeCalendar.getTimeInMillis(), wakenAtTimePendingIntent)) {
                                     String wakenAtTimeKey = i + "|" + wakenAtTime;
                                     wakenAtTimeAlarmMap.put(wakenAtTimeKey, wakenAtTimePendingIntent);
@@ -1244,11 +1314,13 @@ public class ApplicationHook extends XposedModule {
                 // 只发 restart 广播，不重新 load 会继续用旧值。
                 AppConfig.load();
                 ConfigV2.load(userId);
+                io.github.lovesky.sesame.util.MessageUtil.releaseMisBlacklistedTasksOnce();
                 ModelTask.applyThreadPoolSize(AppConfig.INSTANCE.getTaskThreadCount() == null
                         ? 0 : AppConfig.INSTANCE.getTaskThreadCount());
 
                 boolean enableModule = Model.getModel(BaseModel.class).getEnableField().getValue();
                 if (!enableModule) {
+                    AlipayKeepAliveGuard.setActive(false);
                     Log.record("芝麻粒已禁用");
                     Toast.show("芝麻粒已禁用");
                     return false;
@@ -1343,6 +1415,10 @@ public class ApplicationHook extends XposedModule {
                 Log.record("加载完成");
                 Toast.show("恭喜宝宝启动成功");
                 init = true;
+            }
+            if (init) {
+                // 模块启用且已完成初始化：刷新“防后台进程重置”租约并启动心跳续期
+                AlipayKeepAliveGuard.setActive(true);
             }
             offline = false;
             if (exec) {
@@ -1464,6 +1540,8 @@ public class ApplicationHook extends XposedModule {
     private synchronized static void destroyHandler(Boolean force) {
         try {
             if (force) {
+                // 重载/销毁/初始化失败期间先撤销保活租约；runInit 成功完成初始化后会重新激活
+                AlipayKeepAliveGuard.setActive(false);
                 if (service != null) {
                     stopHandler();
                     // 停稳旧一代后再清防抖记录：旧线程已作废，不会再回写到新周期的执行时间
@@ -1723,7 +1801,8 @@ public class ApplicationHook extends XposedModule {
 
     public static void reLoginByBroadcast() {
         try {
-            context.sendBroadcast(new Intent("com.eg.android.AlipayGphone.lovesky.reLogin"));
+            context.sendBroadcast(new Intent("com.eg.android.AlipayGphone.lovesky.reLogin")
+                    .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES));
         } catch (Throwable th) {
             Log.err(TAG, "sesame sendBroadcast reLogin err:", th);
         }
@@ -1885,6 +1964,8 @@ public class ApplicationHook extends XposedModule {
         try {
             Intent intent = new Intent("com.eg.android.AlipayGphone.lovesky.restart");
             intent.setPackage("com.eg.android.AlipayGphone");
+            // stopped 状态宿主不带此 flag 时系统只拉进程而不派发广播，重启动作会丢
+            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
             // 宿主前台服务被销毁后的自救：重载完要紧接着跑一轮，否则要白等一个查询间隔
             intent.putExtra("exec", true);
             context.sendBroadcast(intent);

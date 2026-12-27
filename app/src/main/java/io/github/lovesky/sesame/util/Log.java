@@ -3,12 +3,7 @@ package io.github.lovesky.sesame.util;
 import com.elvishew.xlog.LogLevel;
 import com.elvishew.xlog.Logger;
 import com.elvishew.xlog.XLog;
-import com.elvishew.xlog.flattener.PatternFlattener;
 import com.elvishew.xlog.printer.Printer;
-import com.elvishew.xlog.printer.file.FilePrinter;
-import com.elvishew.xlog.printer.file.backup.NeverBackupStrategy;
-import com.elvishew.xlog.printer.file.backup.FileSizeBackupStrategy2;
-import com.elvishew.xlog.printer.file.clean.NeverCleanStrategy;
 import com.elvishew.xlog.printer.file.naming.FileNameGenerator;
 
 import java.text.ParseException;
@@ -51,28 +46,31 @@ public class Log {
 
     };
 
+    /** 除总记录外，各日志文件最多保留的日志条数（超出后滚动覆盖最早的记录） */
+    public static final int MAX_LOG_ENTRIES = 500;
+    /** 总记录最多保留的日志条数 */
+    public static final int MAX_TOTAL_LOG_ENTRIES = 1000;
+    private static final String LOG_PATTERN_TAGGED = "{d HH:mm:ss.SSS} {t}: {m}";
+    private static final String LOG_PATTERN_PLAIN = "{d HH:mm:ss.SSS} {m}";
+
+    private static Printer newRollingPrinter(String baseName, int maxEntries, String pattern) {
+        return new RollingFilePrinter(FileUtil.LOG_DIRECTORY_FILE.getPath(), baseName, maxEntries, pattern);
+    }
+
     /**
      * runtime 日志文件的共用打印机。
      * <p>5 个 tag（RUNTIME / FOREST / GOLDENBEANS / FARM / OTHER）共写同一个 runtime 文件，
      * 共用一组缓冲与后台 worker，避免多个 printer 同时写同一文件带来的行交错与线程浪费。
      */
-    private static final Printer RUNTIME_FILE_PRINTER = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-            .fileNameGenerator(new CustomDateFileNameGenerator("runtime"))
-            .backupStrategy(new NeverBackupStrategy())
-            .cleanStrategy(new NeverCleanStrategy())
-            .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-            .build();
+    private static final Printer RUNTIME_FILE_PRINTER =
+            newRollingPrinter("runtime", MAX_LOG_ENTRIES, LOG_PATTERN_TAGGED);
 
     /** 通用运行日志（不在模块上下文时使用），tag 为 RUNTIME */
     private static final Logger runtimeLogger = XLog.tag("RUNTIME").printers(RUNTIME_FILE_PRINTER).build();
 
     /** 首页仪表盘用的结构化信息日志 */
-    private static final Printer INFO_FILE_PRINTER = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-            .fileNameGenerator(new CustomDateFileNameGenerator("info"))
-            .backupStrategy(new NeverBackupStrategy())
-            .cleanStrategy(new NeverCleanStrategy())
-            .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {m}"))
-            .build();
+    private static final Printer INFO_FILE_PRINTER =
+            newRollingPrinter("info", MAX_LOG_ENTRIES, LOG_PATTERN_PLAIN);
     private static final Logger infoLogger = XLog.tag("INFO").printers(INFO_FILE_PRINTER).build();
 
     /** 只写 info 日志，供 HomeDashboard 解析，不进入普通运行日志 */
@@ -89,29 +87,20 @@ public class Log {
     }
 
     /** 总记录：所有模块的流程+结果日志都复制一份，便于一次性排查。 */
-    private static final Printer TOTAL_FILE_PRINTER = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-            .fileNameGenerator(new CustomDateFileNameGenerator("total"))
-            .backupStrategy(new NeverBackupStrategy())
-            .cleanStrategy(new NeverCleanStrategy())
-            .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-            .build();
+    private static final Printer TOTAL_FILE_PRINTER =
+            newRollingPrinter("total", MAX_TOTAL_LOG_ENTRIES, LOG_PATTERN_TAGGED);
     private static final Logger totalLogger = XLog.tag("TOTAL").printers(TOTAL_FILE_PRINTER).build();
 
     /** 模块分类文件：module-<GROUP>.<date>.log */
     private static final Map<String, Logger> MODULE_LOGGERS = new ConcurrentHashMap<>();
 
-    private static Logger moduleLoggerOf(String moduleCode) {
+    private static synchronized Logger moduleLoggerOf(String moduleCode) {
         if (StringUtil.isEmpty(moduleCode)) {
             return null;
         }
         Logger logger = MODULE_LOGGERS.get(moduleCode);
         if (logger == null) {
-            Printer printer = new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-                    .fileNameGenerator(new CustomDateFileNameGenerator("module-" + moduleCode))
-                    .backupStrategy(new NeverBackupStrategy())
-                    .cleanStrategy(new NeverCleanStrategy())
-                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {m}"))
-                    .build();
+            Printer printer = newRollingPrinter("module-" + moduleCode, MAX_LOG_ENTRIES, LOG_PATTERN_PLAIN);
             logger = XLog.tag(moduleCode).printers(printer).build();
             MODULE_LOGGERS.put(moduleCode, logger);
         }
@@ -263,52 +252,22 @@ public class Log {
     }
 
     private static final Logger debugLogger = XLog.tag("DEBUG").printers(
-            new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-                    .fileNameGenerator(new CustomDateFileNameGenerator("debug"))
-                    .backupStrategy(new FileSizeBackupStrategy2(64L * 1024 * 1024, 1))
-                    .cleanStrategy(new NeverCleanStrategy())
-                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-                    .build()).build();
+            newRollingPrinter("debug", MAX_LOG_ENTRIES, LOG_PATTERN_TAGGED)).build();
 
     private static final Logger forestLogger = XLog.tag("FOREST").printers(
-            new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-                    .fileNameGenerator(new CustomDateFileNameGenerator("forest"))
-                    .backupStrategy(new NeverBackupStrategy())
-                    .cleanStrategy(new NeverCleanStrategy())
-                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-                    .build()).build();
+            newRollingPrinter("forest", MAX_LOG_ENTRIES, LOG_PATTERN_TAGGED)).build();
 
     private static final Logger goldenBeansLogger = XLog.tag("GOLDENBEANS").printers(
-            new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-                    .fileNameGenerator(new CustomDateFileNameGenerator("goldenbeans"))
-                    .backupStrategy(new NeverBackupStrategy())
-                    .cleanStrategy(new NeverCleanStrategy())
-                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-                    .build()).build();
+            newRollingPrinter("goldenbeans", MAX_LOG_ENTRIES, LOG_PATTERN_TAGGED)).build();
 
     private static final Logger farmLogger = XLog.tag("FARM").printers(
-            new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-                    .fileNameGenerator(new CustomDateFileNameGenerator("farm"))
-                    .backupStrategy(new NeverBackupStrategy())
-                    .cleanStrategy(new NeverCleanStrategy())
-                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-                    .build()).build();
+            newRollingPrinter("farm", MAX_LOG_ENTRIES, LOG_PATTERN_TAGGED)).build();
 
     private static final Logger otherLogger = XLog.tag("OTHER").printers(
-            new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-                    .fileNameGenerator(new CustomDateFileNameGenerator("other"))
-                    .backupStrategy(new NeverBackupStrategy())
-                    .cleanStrategy(new NeverCleanStrategy())
-                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-                    .build()).build();
+            newRollingPrinter("other", MAX_LOG_ENTRIES, LOG_PATTERN_TAGGED)).build();
 
     private static final Logger errorLogger = XLog.tag("ERROR").printers(
-            new FilePrinter.Builder(FileUtil.LOG_DIRECTORY_FILE.getPath())
-                    .fileNameGenerator(new CustomDateFileNameGenerator("error"))
-                    .backupStrategy(new NeverBackupStrategy())
-                    .cleanStrategy(new NeverCleanStrategy())
-                    .flattener(new PatternFlattener("{d HH:mm:ss.SSS} {t}: {m}"))
-                    .build()).build();
+            newRollingPrinter("error", MAX_LOG_ENTRIES, LOG_PATTERN_TAGGED)).build();
 
     /**
      * 当前账号简称（账号1、账号2…），由 {@code UserIdMap} 在 uid 变化时写入；未知时为 null。

@@ -264,7 +264,7 @@ fun SelectionEditContent(
             dirty = false
             if (userId != null) {
                 try {
-                    val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
+                    val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                     if (!ConfigV2.isGlobalPage(userId)) intent.putExtra("userId", userId)
                     activity.sendBroadcast(intent)
                 } catch (th: Throwable) {
@@ -390,8 +390,11 @@ fun SelectionEditContent(
                     // 先裁到圆角再画底；并且**不在这里加左右内边距**：
                     // 行的文字缩进由行自身的 insideMargin 提供，行顶满卡片宽度后
                     // 条目的按压效果才是通栏色带，否则会露出方框
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp))
+                    .floatGlass(
+                        shape = AppSkinTheme.listCardShape,
+                        strong = true,
+                        elevation = 8.dp
+                    )
             ) {
                 LazyColumn(
                     state = lazyListState,

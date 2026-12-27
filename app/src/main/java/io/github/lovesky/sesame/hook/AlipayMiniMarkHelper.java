@@ -11,6 +11,7 @@ public class AlipayMiniMarkHelper {
     private static final String TAG = "AlipayMiniMarkHelper";
     /** 承载 getAlipayMiniMark 的类名候选：不同支付宝版本路径不同 */
     private static final String[] CANDIDATE_CLASSES = {
+            "com.alipay.mobile.nebula.util.H5HttpUtils",
             "com.alibaba.mobile.nebula.util.H5HttpUtils",
             "com.alibaba.ariver.nebula.util.H5HttpUtils",
     };

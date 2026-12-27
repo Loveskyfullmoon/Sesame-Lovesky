@@ -94,7 +94,6 @@ public class AntStallRpcCall {
 
 
     public static String taskList() {
-        if (Status.hasFlagToday("antstall::blockTask")){return null;}
         return ApplicationHook.requestString("com.alipay.antstall.task.list",
                 "[{\"source\":\"ch_appcenter__chsub_9patch\",\"systemType\":\"android\",\"version\":\"" +
                         VERSION + "\"}]");

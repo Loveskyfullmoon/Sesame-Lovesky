@@ -718,6 +718,10 @@ public class FileUtil {
     public static File getAntMemberTaskListMapFile() {
         return getFile(MAIN_DIRECTORY_FILE, "AntMemberTask.json");
     }
+
+    public static File getAntMemberAdTaskListMapFile() {
+        return getFile(MAIN_DIRECTORY_FILE, "AntMemberAdTask.json");
+    }
     
     public static File getExportedStatisticsFile() {
         String storageDirStr = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) + File.separator + CONFIG_DIRECTORY_NAME;
@@ -912,8 +916,8 @@ public class FileUtil {
         String today = sdf.format(new Date());
         for (File file : files) {
             String name = file.getName();
-            // 当天日志不设大小上限，也不滚动覆盖；只清理前一天的旧文件
-            if (name.endsWith(today + ".log")) {
+            // 保留当天的日志，以及隐藏的滚动写入锁文件（删掉会让跨进程写锁失效）；只清理前一天的旧文件
+            if (name.endsWith(today + ".log") || (name.startsWith(".") && name.endsWith(".lock"))) {
                 continue;
             }
             try {

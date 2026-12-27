@@ -126,7 +126,7 @@ class MiuixSettingsActivity : MiuixBaseActivity() {
     private fun sendRestartIfNeeded() {
         if (!StringUtil.isEmpty(userId)) {
             try {
-                val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
+                val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 if (!ConfigV2.isGlobalPage(userId)) intent.putExtra("userId", userId)
                 sendBroadcast(intent)
             } catch (th: Throwable) {
@@ -197,7 +197,7 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                 ConfigV2.load(userId)
                 if (!StringUtil.isEmpty(userId)) {
                     try {
-                        val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart")
+                        val intent = Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                         intent.putExtra("userId", userId)
                         context.sendBroadcast(intent)
                     } catch (th: Throwable) {
@@ -258,7 +258,7 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                     globalConfigMode = enabled
                     ToastUtil.show(activity, if (enabled) "已切换为全局配置" else "已切换为账号配置")
                     try {
-                        activity.sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.restart").putExtra("userId", userId))
+                        activity.sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES).putExtra("userId", userId))
                     } catch (th: Throwable) {
                         Log.printStackTrace(th)
                     }
@@ -428,7 +428,7 @@ private fun FieldItemBody(field: ModelField<*>, onFieldChanged: (() -> Unit)? = 
             // 以字段编码为 key：行被复用/重排时不要沿用上一个字段的勾选状态
             var checked by remember(field.code) { mutableStateOf(field.value as? Boolean ?: false) }
             var farmThresholdWarning by remember(field.code) { mutableStateOf(false) }
-            SwitchPreference(
+            CuteSwitchRow(
                 title = field.name ?: "",
                 summary = field.description,
                 checked = checked,

@@ -16,6 +16,8 @@ import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -251,21 +258,80 @@ fun DonateScreen(activity: MiuixDonateActivity) {
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
                 )
+                val cardShape = remember { RoundedCornerShape(28.dp) }
+                val qrShape = remember { RoundedCornerShape(22.dp) }
+                val accent = MiuixTheme.colorScheme.primary
                 Box(
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .fillMaxWidth()
+                        .floatGlass(shape = cardShape, strong = true, elevation = 18.dp)
                         .combinedClickable(
                             onClick = { activity.openDonatePay(selected) },
                             onLongClick = { activity.saveQrImage(resId) }
-                        ),
+                        )
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(resId),
-                        contentDescription = title,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.width(320.dp)
+                    // 收款码背后的柔光晕，弱化图片生硬边界
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .drawBehind {
+                                val radius = size.minDimension * 0.64f
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accent.copy(alpha = 0.18f),
+                                            accent.copy(alpha = 0.06f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width / 2f, size.height / 2f),
+                                        radius = radius
+                                    ),
+                                    radius = radius,
+                                    center = Offset(size.width / 2f, size.height / 2f)
+                                )
+                            }
                     )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // 圆角白底相框：保留二维码可扫描的对比度，同时圆润边缘融入毛玻璃卡片
+                        Box(
+                            modifier = Modifier
+                                .clip(qrShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.White, Color(0xFFFFF6FB))
+                                    ),
+                                    qrShape
+                                )
+                                .border(
+                                    width = 1.2.dp,
+                                    brush = Brush.linearGradient(
+                                        listOf(
+                                            Color.White,
+                                            accent.copy(alpha = 0.28f),
+                                            Color.White.copy(alpha = 0.85f)
+                                        )
+                                    ),
+                                    shape = qrShape
+                                )
+                                .padding(12.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(resId),
+                                contentDescription = title,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.width(244.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = if (isAlipay) "支付宝收款码" else "微信收款码",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 val other = if (isAlipay) "微信" else "支付宝"

@@ -35,6 +35,11 @@ public class UserIdMap {
     public static String getCurrentUid() {
         return currentUid;
     }
+
+    /** 当前登录用户 uid，尚未读取到时为 null */
+    public static String getCurrentUserId() {
+        return currentUid;
+    }
     
     public static Map<String, UserEntity> getUserMap() {
         return readOnlyUserMap;

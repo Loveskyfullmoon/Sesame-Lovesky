@@ -171,7 +171,7 @@ fun AccountSwitchScreen(activity: MiuixAccountSwitchActivity) {
                 .padding(padding).padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             CardColumn {
-                SwitchPreference(
+                CuteSwitchRow(
                     title = "自动切换登录账号",
                     summary = "当前账号任务结束后，按下方勾选顺序切换",
                     checked = enabled,

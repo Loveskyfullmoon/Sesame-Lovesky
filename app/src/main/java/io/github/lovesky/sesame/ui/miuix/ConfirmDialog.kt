@@ -25,28 +25,16 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 所有 Compose 弹窗共用的透明玻璃表面，跟随皮肤圆角、透明度和主题色。 */
+/** 所有 Compose 弹窗共用的悬浮毛玻璃表面，跟随皮肤圆角、透明度和主题色。 */
 @Composable
 fun Modifier.glassDialogSurface(): Modifier {
-    val shape = RoundedCornerShape(AppSkinTheme.cornerRadius())
-    return this
-        .shadow(
-            elevation = 24.dp,
-            shape = shape,
-            clip = false,
-            ambientColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.16f),
-            spotColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.20f)
-        )
-        .clip(shape)
-        .background(
-            Brush.verticalGradient(
-                listOf(
-                    MiuixTheme.colorScheme.surfaceContainerHigh,
-                    MiuixTheme.colorScheme.surfaceContainer
-                )
-            )
-        )
-        .border(1.dp, MiuixTheme.colorScheme.outline, shape)
+    val shape = AppSkinTheme.cardShape()
+    return this.floatGlass(
+        shape = shape,
+        strong = true,
+        elevation = 28.dp,
+        borderAlpha = 1.15f
+    )
 }
 
 @Composable

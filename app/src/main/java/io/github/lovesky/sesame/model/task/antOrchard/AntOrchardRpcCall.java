@@ -421,4 +421,31 @@ public class AntOrchardRpcCall {
         return ApplicationHook.requestString("com.alipay.antiepdrawprod.batchDrawantorchard", requestData);
     }
 
+    private static final String SUPPORT_AGRI_VERSION = "20261211.01";
+
+    /** 农场懒加载入口：含助农活动入口 supportAgriInfo（期次、抽卡活动标识与可用刮卡数） */
+    public static String orchardLazyIndex() {
+        return ApplicationHook.requestString("com.alipay.antorchard.orchardLazyIndex",
+                "[{\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + SUPPORT_AGRI_VERSION + "\"}]");
+    }
+
+    /** 助农刮卡活动资产查询（与官方打开弹窗调用一致，返回最新 drawAsset.blance） */
+    public static String enterSupportAgriDraw(String activityId, String drawScene) {
+        return ApplicationHook.requestString("com.alipay.antiepdrawprod.enterDrawActivityantorchard",
+                "[{\"activityId\":\"" + activityId + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"" + drawScene + "\",\"source\":\"antorchard\",\"version\":\"" + SUPPORT_AGRI_VERSION + "\"}]");
+    }
+
+    /** 助农一键连刮批量抽：服务端每批上限 5 张（调用方限制 times ≤ 5），返回 drawResultList 与最新 drawAsset */
+    public static String batchDrawSupportAgri(String activityId, String drawScene, int times) {
+        int safeTimes = Math.min(Math.max(times, 1), 5);
+        return ApplicationHook.requestString("com.alipay.antiepdrawprod.batchDrawantorchard",
+                "[{\"activityId\":\"" + activityId + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"" + drawScene + "\",\"source\":\"antorchard\",\"times\":" + safeTimes + ",\"version\":\"" + SUPPORT_AGRI_VERSION + "\"}]");
+    }
+
+    /** 收取芭芭农场肥料厂肥料锅：sceneCode=ORCHARD，G03 表示该锅未达最低收取量。 */
+    public static String collectManurePot(String manurePotNO) {
+        String args = "[{\"manurePotNOs\":\"" + manurePotNO + "\",\"requestType\":\"NORMAL\",\"sceneCode\":\"ORCHARD\",\"source\":\"ch_appcenter__chsub_9patch\",\"version\":\"" + VERSION + "\"}]";
+        return ApplicationHook.requestString("com.alipay.antfarm.collectManurePot", args);
+    }
+
 }

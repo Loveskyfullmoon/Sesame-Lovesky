@@ -149,7 +149,7 @@ fun ConfigProfilesScreen(activity: MiuixConfigProfilesActivity, userId: String?)
                             try {
                                 if (!StringUtil.isEmpty(userId)) {
                                     ConfigV2.load(userId)
-                                    val restart = Intent("com.eg.android.AlipayGphone.lovesky.restart")
+                                    val restart = Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                                     restart.putExtra("userId", userId)
                                     activity.sendBroadcast(restart)
                                 }

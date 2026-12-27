@@ -14,19 +14,42 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -55,22 +78,43 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -315,7 +359,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
     fun sendStatus() {
         try {
             isClick = true
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.status"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.status").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
         } catch (th: Throwable) {
             Log.i("view sendBroadcast status err:")
             Log.printStackTrace(th)
@@ -325,7 +369,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
     /** 向支付宝进程查询本模块注入状态（不弹 Toast），由 titleRunner 周期性调用 */
     fun sendQueryBroadcast() {
         try {
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.status"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.status").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
         } catch (th: Throwable) {
             Log.i("view sendBroadcast status err:")
             Log.printStackTrace(th)
@@ -340,7 +384,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
      */
     fun broadcastRestart() {
         try {
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.restart"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
         } catch (t: Throwable) {
             Log.printStackTrace(t)
         }
@@ -348,7 +392,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
 
     fun broadcastReloadConfig() {
         try {
-            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.reloadConfig"))
+            sendBroadcast(Intent("com.eg.android.AlipayGphone.lovesky.reloadConfig").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
         } catch (th: Throwable) {
             Log.i("view sendBroadcast reloadConfig err:")
             Log.printStackTrace(th)
@@ -409,126 +453,605 @@ class MiuixMainActivity : MiuixBaseActivity() {
 
 @Composable
 fun MainScreen(activity: MiuixMainActivity) {
-    val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    // 每个 Tab 独立记忆滚动位置，切换页面后不会串位
+    val tabScrollStates = remember { List(4) { ScrollState(0) } }
 
-    Scaffold(
-        bottomBar = {
-            FloatingGlassNavigationBar(
-                selectedTab = selectedTab,
-                onSelect = { index ->
-                    selectedTab = index
-                    // 切回首页时刷新数据统计，避免停留在旧值
-                    if (index == 0) activity.refreshStatistics()
+    // 导航栏直接浮在内容之上（不在 Scaffold bottomBar 中占位），卡片可从其下方穿过
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MiuixTheme.colorScheme.background
+        ) { padding ->
+            AnimatedContent(
+                targetState = selectedTab,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    val enterOffset: (Int) -> Int = { width ->
+                        if (forward) (width * 0.16f).toInt() else -(width * 0.16f).toInt()
+                    }
+                    val exitOffset: (Int) -> Int = { width ->
+                        if (forward) -(width * 0.10f).toInt() else (width * 0.10f).toInt()
+                    }
+                    (
+                        slideInHorizontally(
+                            animationSpec = tween(380, easing = FastOutSlowInEasing),
+                            initialOffsetX = enterOffset
+                        ) +
+                            fadeIn(animationSpec = tween(260, delayMillis = 30)) +
+                            scaleIn(
+                                initialScale = 0.97f,
+                                animationSpec = tween(380, easing = FastOutSlowInEasing)
+                            )
+                        ).togetherWith(
+                        slideOutHorizontally(
+                            animationSpec = tween(300, easing = FastOutLinearInEasing),
+                            targetOffsetX = exitOffset
+                        ) +
+                            fadeOut(animationSpec = tween(190)) +
+                            scaleOut(
+                                targetScale = 0.985f,
+                                animationSpec = tween(300, easing = FastOutSlowInEasing)
+                            )
+                    ).using(SizeTransform(clip = false))
+                },
+                label = "main-tab"
+            ) { tab ->
+                LiquidScrollHost(tabScrollStates[tab]) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(tabScrollStates[tab])
+                            .padding(horizontal = 16.dp)
+                            // 底部留出悬浮导航栏高度，滚动到底时最后一张卡片可完整露出
+                            .padding(top = 12.dp, bottom = 110.dp)
+                    ) {
+                        when (tab) {
+                            0 -> HomeTab(activity)
+                            1 -> LogsTab(activity)
+                            2 -> ConfigTab(activity)
+                            3 -> SettingsTab(activity)
+                        }
+                    }
                 }
-            )
-        },
-        containerColor = MiuixTheme.colorScheme.background
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            when (selectedTab) {
-                0 -> HomeTab(activity)
-                1 -> LogsTab(activity)
-                2 -> ConfigTab(activity)
-                3 -> SettingsTab(activity)
+            }
+        }
+        FloatingGlassNavigationBar(
+            selectedTab = selectedTab,
+            onSelect = { index ->
+                selectedTab = index
+                // 切回首页时刷新数据统计，避免停留在旧值
+                if (index == 0) activity.refreshStatistics()
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}
+
+/**
+ * 滚动液态宿主：监听列表滚动速度并产出 0~1 的液态强度，
+ * 卡片在绘制阶段读取该强度做放大/拉长回弹，停止滚动后弹性回落。
+ */
+@Composable
+private fun LiquidScrollHost(scrollState: ScrollState, content: @Composable () -> Unit) {
+    val liquid = remember { Animatable(0f) }
+    LaunchedEffect(scrollState) {
+        var lastValue = scrollState.value
+        var lastNanos = 0L
+        snapshotFlow { scrollState.value to scrollState.isScrollInProgress }.collect { pair ->
+            val value = pair.first
+            val scrolling = pair.second
+            val now = System.nanoTime()
+            if (!scrolling) {
+                lastValue = value
+                lastNanos = 0L
+                launch {
+                    liquid.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 300f))
+                }
+            } else {
+                if (lastNanos != 0L) {
+                    val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.008f, 0.050f)
+                    val velocity = abs(value - lastValue) / dt
+                    val target = (velocity / 2600f).coerceIn(0f, 1f)
+                    launch {
+                        liquid.animateTo(
+                            targetValue = target,
+                            animationSpec = spring(dampingRatio = 0.55f, stiffness = 620f)
+                        )
+                    }
+                }
+                lastValue = value
+                lastNanos = now
+            }
+        }
+    }
+    CompositionLocalProvider(LocalCardLiquid provides liquid.asState()) {
+        content()
+    }
+}
+
+private data class LiquidNavItem(val label: String, val iconType: Int)
+
+private val liquidNavItems = listOf(
+    LiquidNavItem("首页", 0),
+    LiquidNavItem("日志", 1),
+    LiquidNavItem("配置", 2),
+    LiquidNavItem("设置", 3)
+)
+
+/**
+ * 卡通风格底部导航图标：圆润粗线条 + 双色填充 + 高光/小星点。
+ * 0=小房子 1=日记本 2=调节滑块 3=卡通齿轮/小花。
+ */
+@Composable
+private fun CartoonNavIcon(type: Int, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val paper = Color.White.copy(alpha = 0.88f)
+        val soft = tint.copy(alpha = 0.30f)
+        when (type) {
+            0 -> {
+                // 烟囱
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.88f),
+                    topLeft = Offset(w * 0.66f, h * 0.12f),
+                    size = Size(w * 0.14f, h * 0.22f),
+                    cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+                )
+                // 圆角屋顶
+                val roof = Path().apply {
+                    moveTo(w * 0.50f, h * 0.07f)
+                    lineTo(w * 0.95f, h * 0.44f)
+                    quadraticTo(w * 0.98f, h * 0.56f, w * 0.84f, h * 0.56f)
+                    lineTo(w * 0.16f, h * 0.56f)
+                    quadraticTo(w * 0.02f, h * 0.56f, w * 0.05f, h * 0.44f)
+                    close()
+                }
+                drawPath(roof, tint)
+                drawLine(
+                    color = Color.White.copy(alpha = 0.60f),
+                    start = Offset(w * 0.27f, h * 0.33f),
+                    end = Offset(w * 0.45f, h * 0.17f),
+                    strokeWidth = w * 0.075f,
+                    cap = StrokeCap.Round
+                )
+                // 圆润屋身
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.19f, h * 0.47f),
+                    size = Size(w * 0.62f, h * 0.45f),
+                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
+                )
+                // 小门
+                drawRoundRect(
+                    color = paper,
+                    topLeft = Offset(w * 0.40f, h * 0.62f),
+                    size = Size(w * 0.20f, h * 0.30f),
+                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+                )
+                drawCircle(color = tint, radius = w * 0.032f, center = Offset(w * 0.55f, h * 0.78f))
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.40f),
+                    radius = w * 0.05f,
+                    center = Offset(w * 0.27f, h * 0.57f)
+                )
+                drawSparkle(Offset(w * 0.80f, h * 0.16f), w * 0.08f, tint.copy(alpha = 0.65f))
+            }
+            1 -> {
+                // 日记本
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.21f, h * 0.08f),
+                    size = Size(w * 0.62f, h * 0.84f),
+                    cornerRadius = CornerRadius(w * 0.15f, w * 0.15f)
+                )
+                // 书脊浅色条
+                drawRoundRect(
+                    color = paper.copy(alpha = 0.50f),
+                    topLeft = Offset(w * 0.21f, h * 0.08f),
+                    size = Size(w * 0.15f, h * 0.84f),
+                    cornerRadius = CornerRadius(w * 0.075f, w * 0.075f)
+                )
+                // 活页环
+                repeat(3) { i ->
+                    val y = h * (0.27f + i * 0.23f)
+                    drawRoundRect(
+                        color = paper,
+                        topLeft = Offset(w * 0.12f, y - h * 0.035f),
+                        size = Size(w * 0.21f, h * 0.07f),
+                        cornerRadius = CornerRadius(h * 0.05f, h * 0.05f)
+                    )
+                }
+                // 文字线
+                drawLine(paper, Offset(w * 0.47f, h * 0.38f), Offset(w * 0.72f, h * 0.38f), w * 0.075f, StrokeCap.Round)
+                drawLine(paper, Offset(w * 0.47f, h * 0.58f), Offset(w * 0.65f, h * 0.58f), w * 0.075f, StrokeCap.Round)
+                // 星星书签与高光
+                drawSparkle(Offset(w * 0.69f, h * 0.74f), w * 0.10f, paper)
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.42f),
+                    radius = w * 0.045f,
+                    center = Offset(w * 0.69f, h * 0.18f)
+                )
+            }
+            2 -> {
+                // 两条圆润滑轨
+                drawRoundRect(
+                    color = soft,
+                    topLeft = Offset(w * 0.08f, h * 0.21f),
+                    size = Size(w * 0.84f, h * 0.17f),
+                    cornerRadius = CornerRadius(h * 0.10f, h * 0.10f)
+                )
+                drawRoundRect(
+                    color = soft,
+                    topLeft = Offset(w * 0.08f, h * 0.62f),
+                    size = Size(w * 0.84f, h * 0.17f),
+                    cornerRadius = CornerRadius(h * 0.10f, h * 0.10f)
+                )
+                // 两个立体小旋钮
+                drawCircle(color = tint, radius = w * 0.17f, center = Offset(w * 0.68f, h * 0.295f))
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.62f),
+                    radius = w * 0.175f,
+                    center = Offset(w * 0.68f, h * 0.295f),
+                    style = Stroke(width = w * 0.065f)
+                )
+                drawCircle(color = tint, radius = w * 0.17f, center = Offset(w * 0.34f, h * 0.705f))
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.62f),
+                    radius = w * 0.175f,
+                    center = Offset(w * 0.34f, h * 0.705f),
+                    style = Stroke(width = w * 0.065f)
+                )
+                drawCircle(paper, w * 0.055f, Offset(w * 0.63f, h * 0.245f))
+                drawCircle(paper, w * 0.055f, Offset(w * 0.29f, h * 0.655f))
+                drawSparkle(Offset(w * 0.80f, h * 0.48f), w * 0.075f, tint.copy(alpha = 0.72f))
+            }
+            else -> {
+                // 卡通花朵齿轮
+                val center = Offset(w / 2f, h / 2f)
+                repeat(8) { i ->
+                    withTransform({ rotate(i * 45f, pivot = center) }) {
+                        drawRoundRect(
+                            color = tint,
+                            topLeft = Offset(center.x - w * 0.075f, center.y - h * 0.47f),
+                            size = Size(w * 0.15f, h * 0.29f),
+                            cornerRadius = CornerRadius(w * 0.075f, w * 0.075f)
+                        )
+                    }
+                }
+                drawCircle(color = tint, radius = w * 0.35f, center = center)
+                drawCircle(color = paper, radius = w * 0.16f, center = center)
+                drawCircle(color = tint.copy(alpha = 0.55f), radius = w * 0.085f, center = center)
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.42f),
+                    radius = w * 0.10f,
+                    center = Offset(center.x - w * 0.17f, center.y - h * 0.18f)
+                )
             }
         }
     }
 }
 
+/**
+ * 悬浮液态毛玻璃底部导航：
+ * - 胶囊指示器跟手左右滑动并带液体拉伸回弹；
+ * - 按住不放即可左右拖动，松手吸附到最近的按钮；
+ * - 图标与文字颜色随指示器位置连续过渡。
+ */
 @Composable
-private fun FloatingGlassNavigationBar(selectedTab: Int, onSelect: (Int) -> Unit) {
-    val items = listOf(
-        "首页" to Icons.Filled.Home,
-        "日志" to Icons.Filled.Description,
-        "配置" to Icons.Filled.Tune,
-        "设置" to Icons.Filled.Settings
+private fun FloatingGlassNavigationBar(
+    selectedTab: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val items = liquidNavItems
+    val shape = remember { RoundedCornerShape(percent = 50) }
+    val accent = MiuixTheme.colorScheme.primary
+    val dark = AppSkinTheme.isDark()
+    val palette = AppSkinTheme.palette(dark)
+    val scope = rememberCoroutineScope()
+    val currentOnSelect by rememberUpdatedState(onSelect)
+
+    val indicator = remember { Animatable(selectedTab.toFloat(), visibilityThreshold = 0.0005f) }
+    var dragActive by remember { mutableStateOf(false) }
+    var dragPos by remember { mutableFloatStateOf(selectedTab.toFloat()) }
+    var dragStretch by remember { mutableFloatStateOf(0f) }
+    var dragDir by remember { mutableFloatStateOf(0f) }
+    var pressedIndex by remember { mutableIntStateOf(-1) }
+
+    LaunchedEffect(selectedTab, dragActive) {
+        if (!dragActive) {
+            indicator.animateTo(
+                targetValue = selectedTab.toFloat(),
+                animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f)
+            )
+        }
+    }
+
+    val shownPos = if (dragActive) dragPos else indicator.value
+    val stretch = if (dragActive) {
+        dragStretch
+    } else {
+        (abs(indicator.velocity) * 0.017f).coerceIn(0f, 0.21f)
+    }
+    // 滑动方向：-1 往左，+1 往右，用于前缘水滴膨胀高光
+    val lead = if (dragActive) {
+        dragDir
+    } else {
+        (indicator.velocity / 10f).coerceIn(-1f, 1f)
+    }
+    // 按压或拖动时指示器整体适当放大，形成明显的水滴膨胀感（参考视频中的大玻璃气泡）
+    val pressedAny = pressedIndex >= 0 || dragActive
+    val indicatorZoom by animateFloatAsState(
+        targetValue = if (pressedAny) 1.10f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 520f),
+        label = "indicator-zoom"
     )
-    val shape = RoundedCornerShape(28.dp)
+    val motionZoom = if (!dragActive) {
+        (abs(indicator.velocity) * 0.0045f).coerceIn(0f, 0.05f)
+    } else 0f
+
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 10.dp)
-            .shadow(
-                elevation = 18.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f),
-                spotColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
-            )
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MiuixTheme.colorScheme.surfaceContainerHigh,
-                        MiuixTheme.colorScheme.surfaceContainer
-                    )
-                )
-            )
-            .border(1.dp, MiuixTheme.colorScheme.outline, shape)
-            .padding(6.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEachIndexed { index, item ->
-                GlassNavigationItem(
-                    label = item.first,
-                    icon = item.second,
-                    selected = selectedTab == index,
-                    onClick = { onSelect(index) }
+        // 胶囊底部的柔和色晕，让导航栏像悬浮在底纹之上
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .drawBehind {
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                accent.copy(alpha = 0f),
+                                accent.copy(alpha = 0.10f),
+                                Color.Black.copy(alpha = 0.07f)
+                            )
+                        ),
+                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+                    )
+                }
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .floatGlass(
+                    shape = shape,
+                    strong = false,
+                    elevation = 28.dp,
+                    tint = accent,
+                    borderAlpha = 1.15f,
+                    decorate = false
                 )
+                .padding(6.dp)
+                .pointerInput(items.size) {
+                    val lastIndex = items.size - 1
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val widthPx = size.width.toFloat()
+                        val itemWidthPx = widthPx / items.size
+                        val downX = down.position.x
+                        val downIndex = (downX / itemWidthPx).toInt().coerceIn(0, lastIndex)
+                        pressedIndex = downIndex
+                        var dragging = false
+                        var startPos = 0f
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                pressedIndex = -1
+                                if (!dragging) {
+                                    currentOnSelect(downIndex)
+                                } else {
+                                    val target = dragPos.roundToInt().coerceIn(0, lastIndex)
+                                    val releasePos = dragPos
+                                    dragStretch = 0f
+                                    dragDir = 0f
+                                    scope.launch {
+                                        indicator.snapTo(releasePos)
+                                        dragActive = false
+                                        currentOnSelect(target)
+                                    }
+                                }
+                                break
+                            }
+                            val x = change.position.x
+                            if (!dragging) {
+                                if (abs(x - downX) > viewConfiguration.touchSlop) {
+                                    dragging = true
+                                    startPos = indicator.value
+                                    dragPos = startPos
+                                    dragActive = true
+                                    dragStretch = 0f
+                                    dragDir = 0f
+                                    pressedIndex = -1
+                                    change.consume()
+                                }
+                            } else {
+                                val raw = (startPos + (x - downX) / itemWidthPx)
+                                    .coerceIn(0f, lastIndex.toFloat())
+                                val delta = raw - dragPos
+                                dragStretch = (dragStretch * 0.50f + abs(delta) * 4.6f)
+                                    .coerceIn(0f, 0.24f)
+                                // 记录拖动方向，前缘光斑/拉伸像视频里的液态气泡一样指向运动方向
+                                val dir = if (delta > 0.0005f) 1f else if (delta < -0.0005f) -1f else dragDir
+                                dragDir = dragDir * 0.55f + dir * 0.45f
+                                dragPos = raw
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+        ) {
+            val itemWidth = maxWidth / items.size
+            val itemWidthPx = with(LocalDensity.current) { itemWidth.toPx() }
+            // 参考视频：指示器是略小于按钮宽度的圆润玻璃气泡，按压/拖动时放大并拉伸
+            val bubbleWidth = itemWidth * 0.80f
+            val bubbleWidthPx = with(LocalDensity.current) { bubbleWidth.toPx() }
+            val bubbleInsetPx = (itemWidthPx - bubbleWidthPx) / 2f
+
+            // 液态玻璃气泡指示器：速度拉伸、前缘膨胀高光、白亮玻璃边与柔和外发光
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val zoom = indicatorZoom + motionZoom
+                        // 往运动方向轻微前倾，配合横向拉伸形成液态前缘
+                        translationX = itemWidthPx * shownPos + bubbleInsetPx + lead * stretch * itemWidthPx * 0.16f
+                        scaleX = (1f + stretch * 1.45f) * zoom
+                        scaleY = (1f - stretch * 0.30f) * zoom
+                    }
+                    .width(bubbleWidth)
+                    .height(54.dp)
+                    .shadow(
+                        elevation = 14.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = accent.copy(alpha = if (dark) 0.52f else 0.40f),
+                        spotColor = accent.copy(alpha = if (dark) 0.42f else 0.30f)
+                    )
+                    .clip(shape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                if (dark) Color(0xFF634660).copy(alpha = 0.84f)
+                                else Color.White.copy(alpha = 0.92f),
+                                accent.copy(alpha = if (dark) 0.34f else 0.24f),
+                                accent.copy(alpha = if (dark) 0.22f else 0.16f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.35.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (dark) 0.42f else 1f),
+                                Color.White.copy(alpha = if (dark) 0.18f else 0.58f),
+                                accent.copy(alpha = 0.42f),
+                                Color.White.copy(alpha = if (dark) 0.16f else 0.52f)
+                            )
+                        ),
+                        shape = shape
+                    )
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    // 顶部水润高光
+                    drawOval(
+                        color = Color.White.copy(alpha = if (dark) 0.18f else 0.66f),
+                        topLeft = Offset(size.width * 0.15f, size.height * 0.08f),
+                        size = Size(size.width * 0.70f, size.height * 0.25f)
+                    )
+                    // 底部折射光边
+                    drawOval(
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                accent.copy(alpha = if (dark) 0.18f else 0.16f),
+                                Color.White.copy(alpha = if (dark) 0.08f else 0.22f)
+                            )
+                        ),
+                        topLeft = Offset(size.width * 0.12f, size.height * 0.64f),
+                        size = Size(size.width * 0.76f, size.height * 0.30f)
+                    )
+                    // 内侧白亮玻璃描边（气泡边缘的透亮感）
+                    val rim = 1.4.dp.toPx()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = if (dark) 0.24f else 0.58f),
+                        topLeft = Offset(rim * 0.5f, rim * 0.5f),
+                        size = Size(size.width - rim, size.height - rim),
+                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                        style = Stroke(width = rim)
+                    )
+                    // 滑动时前缘膨胀的液态高光球（就像参考视频中拖出的气泡前端）
+                    val leadStrength = (stretch / 0.24f).coerceIn(0f, 1f)
+                    if (leadStrength > 0.03f) {
+                        val edgeX = if (lead >= 0f) size.width * 0.86f else size.width * 0.14f
+                        val edgeCenter = Offset(edgeX, size.height * 0.50f)
+                        val edgeR = size.height * 0.62f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = (if (dark) 0.34f else 0.58f) * leadStrength),
+                                    accent.copy(alpha = 0.20f * leadStrength),
+                                    Color.Transparent
+                                ),
+                                center = edgeCenter,
+                                radius = edgeR
+                            ),
+                            radius = edgeR,
+                            center = edgeCenter
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEachIndexed { index, item ->
+                    val distance = abs(index - shownPos).coerceIn(0f, 1f)
+                    val weight = 1f - distance
+                    val smooth = weight * weight * (3f - 2f * weight)
+                    val contentColor = lerp(
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        MiuixTheme.colorScheme.primary,
+                        smooth
+                    )
+                    val iconScale = 1f + 0.14f * smooth
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (pressedIndex == index) 0.80f else 1f,
+                        animationSpec = spring(dampingRatio = 0.46f, stiffness = 680f),
+                        label = "nav-press"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                            .graphicsLayer {
+                                scaleX = pressScale
+                                scaleY = pressScale
+                            }
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = item.label
+                                role = Role.Tab
+                                selected = selectedTab == index
+                                onClick(label = "切换到" + item.label) {
+                                    currentOnSelect(index)
+                                    true
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        CartoonNavIcon(
+                            type = item.iconType,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(25.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = item.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (smooth > 0.55f) FontWeight.Bold else FontWeight.Medium,
+                            color = contentColor
+                        )
+                    }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun RowScope.GlassNavigationItem(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val itemBackground by animateColorAsState(
-        targetValue = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
-    )
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .padding(horizontal = 2.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(itemBackground)
-            .clickable(onClick = onClick)
-            .padding(vertical = 7.dp)
-            .semantics { contentDescription = label },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = contentColor
-        )
     }
 }
 
@@ -569,8 +1092,35 @@ fun HomeTab(activity: MiuixMainActivity) {
         IconButton(
             modifier = Modifier
                 .size(46.dp)
-                .background(MiuixTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
+                .shadow(
+                    elevation = 10.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.24f),
+                    spotColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.20f)
+                )
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            if (AppSkinTheme.isDark()) Color(0xFF4A3648).copy(alpha = 0.86f)
+                            else Color.White.copy(alpha = 0.86f),
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        )
+                    ),
+                    CircleShape
+                )
+                .border(
+                    1.1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (AppSkinTheme.isDark()) 0.34f else 0.95f),
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            Color.White.copy(alpha = if (AppSkinTheme.isDark()) 0.12f else 0.45f)
+                        )
+                    ),
+                    CircleShape
+                ),
             onClick = {
                 android.app.AlertDialog.Builder(context)
                     .setTitle("重启支付宝")
@@ -597,27 +1147,25 @@ fun HomeTab(activity: MiuixMainActivity) {
     Spacer(Modifier.height(18.dp))
 
     val statusColor = if (activated) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val statusShape = RoundedCornerShape(AppSkinTheme.cornerRadius())
+    val statusShape = AppSkinTheme.cardShape()
+    val statusDark = AppSkinTheme.isDark()
     Box(
         Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 8.dp,
+            .floatGlass(
                 shape = statusShape,
-                clip = false,
-                ambientColor = statusColor.copy(alpha = 0.12f),
-                spotColor = statusColor.copy(alpha = 0.12f)
-            )
-            .background(
-                Brush.linearGradient(
+                strong = true,
+                elevation = 18.dp,
+                tint = statusColor,
+                borderAlpha = 1.05f,
+                overlayBrush = Brush.linearGradient(
                     listOf(
-                        MiuixTheme.colorScheme.primaryContainer,
-                        MiuixTheme.colorScheme.surfaceContainerHigh
+                        statusColor.copy(alpha = if (statusDark) 0.20f else 0.16f),
+                        Color.Transparent,
+                        statusColor.copy(alpha = 0.05f)
                     )
-                ),
-                statusShape
+                )
             )
-            .border(1.dp, MiuixTheme.colorScheme.outline, statusShape)
             .padding(20.dp)
     ) {
         Row(
@@ -645,7 +1193,17 @@ fun HomeTab(activity: MiuixMainActivity) {
                     fontWeight = FontWeight.Medium,
                     color = statusColor,
                     modifier = Modifier
-                        .background(statusColor.copy(alpha = 0.10f), RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    statusColor.copy(alpha = 0.18f),
+                                    statusColor.copy(alpha = 0.08f)
+                                )
+                            ),
+                            RoundedCornerShape(50)
+                        )
+                        .border(1.dp, statusColor.copy(alpha = 0.28f), RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
@@ -966,27 +1524,16 @@ fun ModuleLogSwitch(
  */
 @Composable
 fun LogSwitchRow(title: String, checked: Boolean, onClick: () -> Unit, onCheckedChange: (Boolean) -> Unit) {
-    Box(Modifier.fillMaxWidth()) {
-        SwitchPreference(
-            title = title,
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            // 覆写库默认的 16dp 上下内边距，尽量贴近日志页原来的行距（左右仍是 16dp，与设置页一致）
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-        )
-        // 库的 preference 行自带 clickable/ripple，会把触摸吞掉（实测套在外层的 clickable 收不到事件），
-        // 所以压在它**上层**盖一层透明可点区域：只盖标题侧，右侧给开关留出 72dp，
-        // 这样"点标题进日志、点开关只切开关"
-        Box(
-            Modifier
-                .matchParentSize()
-                .padding(end = 72.dp)
-                .clickable(onClick = onClick)
-                // 这层盖在库的 SwitchPreference 之上，miuix 0.9.4 的 semantics 合并会把下层的行标题吞掉
-                // （无障碍树里读不到「森林记录」等标题），这里把标题补回语义
-                .semantics { contentDescription = title }
-        )
-    }
+    // 点标题进日志详情，点右侧立体开关只切换记录开关
+    CuteSwitchRow(
+        title = title,
+        summary = null,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        titleClick = onClick,
+        horizontalPadding = 16.dp,
+        verticalPadding = 8.dp
+    )
 }
 
 /** 打开日志查看器(显示指定日志类型的全部条目) */
@@ -1325,18 +1872,35 @@ fun SettingsTab(activity: MiuixMainActivity) {
             AppConfig.save()
             logViewByRun = it
         }
+        val systemDark = isSystemInDarkTheme()
+        var followSystem by remember { mutableStateOf(AppConfig.INSTANCE.followSystem ?: true) }
         var darkMode by remember { mutableStateOf(AppConfig.INSTANCE.darkMode ?: false) }
-        BooleanSwitch("深色模式", darkMode) {
-            AppConfig.INSTANCE.darkMode = it
+        BooleanSwitch(
+            title = "深色模式",
+            checked = if (followSystem) systemDark else darkMode,
+            summary = if (followSystem) "当前跟随系统；手动切换会自动关闭跟随系统" else null
+        ) { wantsDark ->
+            darkMode = wantsDark
+            AppConfig.INSTANCE.darkMode = wantsDark
+            // 手动切换深色模式必须关闭「跟随系统」，否则会被系统浅色覆盖导致开关无效果
+            if (followSystem) {
+                followSystem = false
+                AppConfig.INSTANCE.followSystem = false
+            }
             AppConfig.save()
-            darkMode = it
+            SkinThemeState.notifyChanged()
             activity.recreate()
         }
-        var followSystem by remember { mutableStateOf(AppConfig.INSTANCE.followSystem ?: true) }
-        BooleanSwitch("跟随系统设置", followSystem) {
-            AppConfig.INSTANCE.followSystem = it
+        BooleanSwitch("跟随系统设置", followSystem) { follow ->
+            followSystem = follow
+            AppConfig.INSTANCE.followSystem = follow
+            if (follow) {
+                // 跟随系统时把当前系统深浅状态同步给深色模式开关，避免出现「开关开着却是浅色」的割裂
+                darkMode = systemDark
+                AppConfig.INSTANCE.darkMode = systemDark
+            }
             AppConfig.save()
-            followSystem = it
+            SkinThemeState.notifyChanged()
             activity.recreate()
         }
         var batteryPerm by remember { mutableStateOf(AppConfig.INSTANCE.batteryPerm ?: true) }
@@ -1385,7 +1949,7 @@ fun SettingsTab(activity: MiuixMainActivity) {
 
 @Composable
 fun BooleanSwitch(title: String, checked: Boolean, summary: String? = null, onCheckedChange: (Boolean) -> Unit) {
-    SwitchPreference(
+    CuteSwitchRow(
         title = title,
         summary = summary,
         checked = checked,
@@ -1396,21 +1960,26 @@ fun BooleanSwitch(title: String, checked: Boolean, summary: String? = null, onCh
 @Composable
 fun CardColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val radius = AppSkinTheme.cornerRadius()
-    val shape = RoundedCornerShape(radius)
+    val shape = AppSkinTheme.cardShape(radius)
+    val liquidState = LocalCardLiquid.current
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 4.dp,
+            .graphicsLayer {
+                // 上下滑动时卡片像液态水滴一样被放大拉长，停止后回弹
+                val liquid = liquidState.value.coerceIn(0f, 1f)
+                scaleX = 1f + 0.022f * liquid
+                scaleY = 1f + 0.032f * liquid
+            }
+            .floatGlass(
                 shape = shape,
-                clip = false,
-                ambientColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.08f),
-                spotColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.08f)
-            )
-            .border(1.dp, MiuixTheme.colorScheme.outline, shape),
+                strong = true,
+                elevation = 16.dp
+            ),
         cornerRadius = radius,
         colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainer,
+            // 透明卡片底，露出外层毛玻璃渐变与高光
+            color = Color.Transparent,
             contentColor = MiuixTheme.colorScheme.onSurfaceContainer
         )
     ) {
@@ -1509,7 +2078,7 @@ private fun forceStopAndStart(component: String): Boolean {
 private fun restartWithoutRoot(app: Context): Boolean {
     try {
         app.sendBroadcast(
-            Intent("com.eg.android.AlipayGphone.lovesky.restart").setPackage(ALIPAY_PACKAGE)
+            Intent("com.eg.android.AlipayGphone.lovesky.restart").addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES).setPackage(ALIPAY_PACKAGE)
         )
     } catch (t: Throwable) {
         Log.i("重启支付宝", "发送模块重载广播失败：${t.message}")
