@@ -29,10 +29,21 @@ public final class AuthCodeBridge {
     private static final String TAG = "AuthCodeBridge";
     private static final String REQ = "authcode_req.json";
     private static final String RES = "authcode_res.json";
-    /** 结果有效期：授权码本身短期有效，这里只做进程间传递；给足 6 小时避免同一天反复取码 */
-    private static final long TTL_MS = 6 * 60 * 60 * 1000L;
+    /**
+     * 结果有效期：授权码本身短时有效，且厂商登录会**一次性消费**（重复使用旧码会导致登录一直失败），
+     * 因此只保留 5 分钟；厂商上报路径会通过 {@link #invalidate(String)} / {@link #take(String)} 主动丢弃。
+     */
+    private static final long TTL_MS = 5 * 60 * 1000L;
+    /** 同一 appId 的待取请求最小刷新间隔：容器进程刚消费失败时允许重新登记 */
+    private static final long REQ_REFRESH_MS = 1500L;
     private static final Object LOCK = new Object();
     private static volatile boolean loggedMissing;
+    /**
+     * 本进程已消费/作废的授权码时间戳（appId → ts）。
+     * <p>主进程只读不删结果文件，避免与容器进程 put 同时改写同一个 JSON 造成丢写；
+     * 文件里 ts 不大于该值的条目一律视为旧码，容器进程新写入的码 ts 更大可正常读取。
+     */
+    private static final java.util.Map<String, Long> INVALIDATED = new java.util.HashMap<>();
 
     private AuthCodeBridge() {
     }
@@ -78,6 +89,10 @@ public final class AuthCodeBridge {
                     return null;
                 }
                 long ts = item.optLong("ts", 0);
+                Long invalidatedTs = INVALIDATED.get(appId);
+                if (invalidatedTs != null && ts <= invalidatedTs) {
+                    return null;
+                }
                 if (System.currentTimeMillis() - ts > TTL_MS) {
                     return null;
                 }
@@ -85,6 +100,64 @@ public final class AuthCodeBridge {
                 return code.isEmpty() ? null : code;
             } catch (Throwable ignored) {
                 return null;
+            }
+        }
+    }
+
+    /**
+     * 主进程：一次性取走授权码（读到即从缓存删除）。
+     * <p>授权码会被厂商登录一次性消费，不能长期缓存复用；作废后下次调用会重新向容器进程申请。
+     */
+    public static String take(String appId) {
+        if (appId == null || appId.isEmpty()) {
+            return null;
+        }
+        synchronized (LOCK) {
+            try {
+                File dir = dir();
+                if (dir == null) {
+                    return null;
+                }
+                File f = new File(dir, RES);
+                if (!f.exists()) {
+                    return null;
+                }
+                JSONObject obj = read(f);
+                JSONObject item = obj.optJSONObject(appId);
+                if (item == null) {
+                    return null;
+                }
+                long ts = item.optLong("ts", 0);
+                String code = item.optString("code", "");
+                Long invalidatedTs = INVALIDATED.get(appId);
+                if (invalidatedTs != null && ts <= invalidatedTs) {
+                    return null;
+                }
+                if (System.currentTimeMillis() - ts > TTL_MS || code.isEmpty()) {
+                    return null;
+                }
+                // 读到即标记为已消费，不再改写结果文件（避免与容器进程写入竞争）
+                INVALIDATED.put(appId, ts);
+                return code;
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+    }
+
+    /** 主进程：作废某个 appId 已缓存的授权码（授权码被消费或确认失效时调用） */
+    public static void invalidate(String appId) {
+        if (appId == null || appId.isEmpty()) {
+            return;
+        }
+        synchronized (LOCK) {
+            try {
+                // 只在本进程记录作废水位（不读写结果文件，避免与容器进程并发写丢码）；
+                // 此前写入的旧码 ts <= now 一律拒绝，容器进程之后新写入的码 ts > now 正常读取
+                long now = System.currentTimeMillis();
+                Long old = INVALIDATED.get(appId);
+                INVALIDATED.put(appId, old == null ? now : Math.max(old, now));
+            } catch (Throwable ignored) {
             }
         }
     }
@@ -125,10 +198,11 @@ public final class AuthCodeBridge {
                 }
                 File f = new File(dir, REQ);
                 JSONObject obj = f.exists() ? read(f) : new JSONObject();
-                if (obj.has(appId)) {
+                long now = System.currentTimeMillis();
+                if (obj.has(appId) && now - obj.optLong(appId, 0L) < REQ_REFRESH_MS) {
                     return;
                 }
-                obj.put(appId, System.currentTimeMillis());
+                obj.put(appId, now);
                 write(f, obj);
             } catch (Throwable ignored) {
             }

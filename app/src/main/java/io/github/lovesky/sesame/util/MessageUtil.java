@@ -66,6 +66,25 @@ public class MessageUtil {
         return jo.optString("memo", "").contains("服务器正在开小差");
     }
 
+    /** 服务端返回已领取/已完结类文案：说明奖励已发过，无需重试 */
+    public static boolean isAlreadyDone(JSONObject jo) {
+        if (jo == null) {
+            return false;
+        }
+        for (String field : FAIL_TEXT_FIELDS) {
+            String text = jo.optString(field, "");
+            if (text.isEmpty()) {
+                continue;
+            }
+            if (text.contains("已领取") || text.contains("已完结")
+                    || text.contains("无法重复领取") || text.contains("重复领取")
+                    || text.contains("已经领取") || text.contains("已领完")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 在多个文案字段里找关键字（各接口字段不统一，不能只扫 desc） */
     private static boolean anyFieldContains(JSONObject jo, String keyword) {
         for (String field : FAIL_TEXT_FIELDS) {
@@ -364,7 +383,8 @@ public class MessageUtil {
         BLACKLIST_LIST_TARGETS.put("GoldenBeansTaskList", new String[]{"goldenbeans", "金豆夺宝任务"});
         BLACKLIST_LIST_TARGETS.put("AntStallTaskList", new String[]{"AntStall", "新村任务"});
         BLACKLIST_LIST_TARGETS.put("AntSportsTaskList", new String[]{"AntSports", "运动任务"});
-        BLACKLIST_LIST_TARGETS.put("AntMemberTaskList", new String[]{"AntMember", "会员任务"});
+        BLACKLIST_LIST_TARGETS.put("AntMemberTaskList", new String[]{"AntMember", "会员任务（新版）"});
+        BLACKLIST_LIST_TARGETS.put("AntMemberAdTaskList", new String[]{"AntMember", "会员任务（旧版）"});
         BLACKLIST_LIST_TARGETS.put("MemberCreditSesameTaskList", new String[]{"AntMember", "会员芝麻信用任务芝麻粒"});
     }
 
@@ -641,6 +661,11 @@ public class MessageUtil {
                         canAddBlackList = true;
                     }
                     needConfirm = weakHit;
+                    break;
+
+                // 会员任务（旧版/新版）：失败响应无统一文案，也无另一种实现方案可重放，一律按连续确认记账
+                case "AntMemberAdTaskList":
+                    needConfirm = true;
                     break;
 
                 // 农场肥料任务：文案模糊（可能只是活动当天未配置）也算待确认

@@ -78,10 +78,11 @@ public final class GameTaskCompleter {
             return "";
         }
         if (title.contains("梦幻消除战")) {
-            return "2021005155672857";
+            // game_ids.json: mhxcz=梦幻消除战；此前与龙迹之城写反会导致黑名单任务进错游戏
+            return "2060170000380982";
         }
         if (title.contains("龙迹之城")) {
-            return "2060170000380982";
+            return "2021005155672857";
         }
         return "";
     }

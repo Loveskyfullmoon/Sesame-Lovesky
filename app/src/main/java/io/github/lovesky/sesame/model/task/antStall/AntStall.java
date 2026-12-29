@@ -13,6 +13,7 @@ import io.github.lovesky.sesame.data.modelFieldExt.SelectModelField;
 import io.github.lovesky.sesame.data.task.ModelTask;
 import io.github.lovesky.sesame.data.task.TaskAttemptPolicy;
 import io.github.lovesky.sesame.model.task.antGame.GameTask;
+import io.github.lovesky.sesame.model.task.antGame.LinkTaskAlternative;
 import io.github.lovesky.sesame.data.task.TaskAward;
 import io.github.lovesky.sesame.data.task.TaskAttemptPolicy.Outcome;
 import io.github.lovesky.sesame.entity.AlipayAntStallTaskList;
@@ -688,6 +689,28 @@ public class AntStall extends ModelTask {
                         }
                     }
                     Status.flagToday(onceKey);
+                    // 游戏/第三方跳转类任务统一先走链接模拟（无适配/非此类返回 false，不占次数）；
+                    // 成功后回查任务列表，确认完成才领奖，失败下轮可重试
+                    String stallUrl = bizInfo.optString("targetUrl", bizInfo.optString("taskJumpUrl", ""));
+                    boolean stallGameTask = GameTask.matchByTitle(title) != null
+                            || stallUrl.contains("jumpAction=") || stallUrl.contains("userToken=");
+                    if (!stallUrl.isEmpty() && stallGameTask && LinkTaskAlternative.handleGameTask(
+                            new LinkTaskAlternative.GameTask("AntStallTaskList", title,
+                                    bizInfo.optString("desc", bizInfo.optString("taskDesc")), stallUrl, taskStatus)
+                                    .bizKey(taskType)
+                                    .rights(task.optInt("rightsTimes", 0), task.optInt("rightsTimesLimit", 0))
+                                    .taskSceneCode(task.optString("sceneCode", "ANTSTALL_TASK"))
+                                    .scene(task.optString("sceneCode", "ANTSTALL_TASK"), "AST")
+                                    .taskMode(task.optString("taskMode", ""))
+                                    .taskPlayType(task.optString("taskPlayType",
+                                            task.optString("taskProdPlayType", ""))))) {
+                        TimeUtil.sleep(1000);
+                        if (TaskAttemptPolicy.isDone(probeStallStatus(taskType))) {
+                            Log.farm("新村任务🧾完成[" + title + "]");
+                            receiveTaskAward(taskType, title);
+                        }
+                        continue;
+                    }
                     if (!doStallTask(task, title)) {
                         continue;
                     }
@@ -740,6 +763,15 @@ public class AntStall extends ModelTask {
                     return false;
                 case "ANTSTALL_TASK_taojinbihuanduan": {
                     // 外跳唤端类不做：直接跳过，不空查 schema 空等
+                    return false;
+                }
+                case "ANTSTALL_NORMAL_DAILY_OPENSHOP":   // 每日去好友家摆摊：由本模块好友家摆摊流程推进
+                case "ANTSTALL_NORMAL_DAILY_DONATE_COUNT": // 助力就业岗位：由公益捐赠动作推进
+                case "ANTSTALL_TASK_jindouqiandao1014":  // 去支付宝金豆夺宝签到：由金豆夺宝签到推进
+                case "ANTSTALL_TASK_yitao":              // 去一淘APP逛逛：需真实访问外部 App
+                case "ANTSTALL_TASK_kuaishouhuanduan": { // 去快手逛一逛（唤端）：需真实访问外部 App
+                    // 这些新 taskType 不走通用 finishTask（会误判失败并累计拉黑），
+                    // 保持待办等待对应动作完成后由列表状态领取奖励
                     return false;
                 }
                 case "ANTSTALL_XLIGHT_VARIABLE_AWARD": {

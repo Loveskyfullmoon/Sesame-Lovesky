@@ -4428,6 +4428,57 @@ public class AntForestV2 extends ModelTask {
             Log.err(TAG, "waitEnergyRainGrantQuota err:", th);
         }
     }
+    /** 按游戏中心开箱额度批量开宝箱（doforestgame 与游戏任务完成后的补开共用） */
+    private void openGameCenterChestsFromRights(JSONObject drawRights) {
+        try {
+            int perTime = drawRights.optInt("quotaPerTime", 100);
+            int canUseCount = drawRights.optInt("quotaCanUse") / perTime;
+            if (canUseCount <= 0) {
+                return;
+            }
+            Log.record("森林乐园正在一次性开启 " + canUseCount + " 个宝箱...");
+            JSONObject drawJo = new JSONObject(AntForestRpcCall.drawGameCenterAward(canUseCount));
+            if (!MessageUtil.checkResultCode(drawJo)) {
+                return;
+            }
+            JSONArray awardList = drawJo.optJSONArray("gameCenterDrawAwardList");
+            int totalEnergy = 0;
+            List<String> otherAwards = new ArrayList<>();
+            if (awardList != null) {
+                for (int i = 0; i < awardList.length(); i++) {
+                    JSONObject award = awardList.getJSONObject(i);
+                    String type = award.optString("awardType");
+                    String name = award.optString("awardName");
+                    int count = award.optInt("awardCount");
+                    Log.forest("森林乐园🎁开宝箱得[" + name + "*" + count + "]");
+                    if ("ENERGY".equals(type)) {
+                        totalEnergy += count;
+                    } else {
+                        otherAwards.add(name + "x" + count);
+                    }
+                }
+            }
+            Statistics.addData(Statistics.DataType.COLLECTED, totalEnergy);
+            StringBuilder logMsg = new StringBuilder("森林乐园🎁[开宝箱]共计");
+            if (totalEnergy > 0) {
+                logMsg.append("获得能量").append(totalEnergy).append("g");
+            }
+            if (!otherAwards.isEmpty()) {
+                if (totalEnergy > 0) {
+                    logMsg.append(", ");
+                }
+                logMsg.append("其他: ").append(String.join("/", otherAwards));
+            }
+            Log.forest(logMsg.toString());
+            try {
+                Toast.show(logMsg.toString());
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "openGameCenterChestsFromRights err:", t);
+        }
+    }
+
     public void doforestgame() {
         try {
             String response = AntForestRpcCall.queryGameList();
@@ -4444,56 +4495,35 @@ public class AntForestV2 extends ModelTask {
                 int perTime = drawRights.optInt("quotaPerTime", 100);
 
                 // 换算实际宝箱次数
-                int canUseCount = drawRights.optInt("quotaCanUse") / perTime;
                 int limitCount = drawRights.optInt("quotaLimit") / perTime;
                 int usedCount = drawRights.optInt("usedQuota") / perTime;
 
                 // 1. 处理待开启奖励 (批量开启)
-                if (canUseCount > 0) {
-                    Log.record("森林乐园正在一次性开启 " + canUseCount + " 个宝箱...");
-                    JSONObject drawJo = new JSONObject(AntForestRpcCall.drawGameCenterAward(canUseCount));
-                    if (!MessageUtil.checkResultCode(drawJo)) {
-                        return;
-                    }
-                    JSONArray awardList = drawJo.optJSONArray("gameCenterDrawAwardList");
-                    int totalEnergy = 0;
-                    List<String> otherAwards = new ArrayList<>();
-
-                    if (awardList != null) {
-                        for (int i = 0; i < awardList.length(); i++) {
-                            JSONObject award = awardList.getJSONObject(i);
-                            String type = award.optString("awardType");
-                            String name = award.optString("awardName");
-                            int count = award.optInt("awardCount");
-                            Log.forest("森林乐园🎁开宝箱得[" + name + "*" + count + "]");
-                            if ("ENERGY".equals(type)) {
-                                totalEnergy += count;
-                            } else {
-                                otherAwards.add(name + "x" + count);
-                            }
-                        }
-                    }
-                    Statistics.addData(Statistics.DataType.COLLECTED, totalEnergy);
-                    // 输出统计结果
-                    StringBuilder logMsg = new StringBuilder("森林乐园🎁[开宝箱]共计");
-                    if (totalEnergy > 0) {
-                        logMsg.append("获得能量").append(totalEnergy).append("g");
-                    }
-                    if (!otherAwards.isEmpty()) {
-                        if (totalEnergy > 0) {
-                            logMsg.append(", ");
-                        }
-                        logMsg.append("其他: ").append(String.join("/", otherAwards));
-                    }
-                    Log.forest(logMsg.toString());
-                    Toast.show(logMsg.toString());
-
-                }
+                openGameCenterChestsFromRights(drawRights);
 
                 // 2. 判断是否需要刷任务
                 int remainToTask = limitCount - usedCount;
                 if (remainToTask > 0) {
-                    GameTask.Forest_slxcc.report("森林", remainToTask);
+                    // 异步上报结束后补发上线同步并立刻回查开箱：否则厂商侧进度不回流到支付宝，
+                    // 宝箱额度永远为 0，表现为「森林乐园宝箱不进行任务」
+                    GameTask.Forest_slxcc.report("森林", remainToTask, () -> {
+                        if (!Boolean.TRUE.equals(drawGameCenterAward.getValue())) {
+                            return;
+                        }
+                        try {
+                            TimeUtil.sleep(2000L);
+                            JSONObject fresh = new JSONObject(AntForestRpcCall.queryGameList());
+                            if (!MessageUtil.checkResultCode(TAG, fresh)) {
+                                return;
+                            }
+                            JSONObject rights = fresh.optJSONObject("gameCenterDrawRights");
+                            if (rights != null) {
+                                openGameCenterChestsFromRights(rights);
+                            }
+                        } catch (Throwable t) {
+                            Log.i(TAG, "森林乐园游戏任务完成后补开宝箱异常: " + t.getMessage());
+                        }
+                    });
                 } else {
                     Log.record("今日森林乐园游戏任务已满额");
                 }
@@ -4876,9 +4906,12 @@ public class AntForestV2 extends ModelTask {
                                     delegated.add(taskType);
                                     progressed = true;
                                     Log.forest("森林乐园🎮转交游戏模拟[" + label + "]#待回查领奖");
+                                    continue;
                                 }
+                                // 无厂商协议或上报失败：不拉起前台，继续走下方静默 finishTask/伪申报兜底
+                            } else if (!leyuanGameTask || delegated.contains(taskType)) {
+                                continue;
                             }
-                            continue;
                         }
                         if (delegated.contains(taskType)) {
                             continue;

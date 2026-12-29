@@ -595,7 +595,8 @@ public class ApplicationHook extends XposedModule {
             Thread worker = new Thread(() -> {
                 while (!Thread.currentThread().isInterrupted()) {
                     try {
-                        Thread.sleep(1_500L);
+                        // 授权码短时有效且主进程会轮询等待，轮询间隔缩短到 400ms 降低取码延迟
+                        Thread.sleep(400L);
                         for (String appId : AuthCodeBridge.pending()) {
                             try {
                                 String code = AuthCodeHelper.fetchDirect(appId);

@@ -75,6 +75,11 @@ public final class GoldenBeansGameCenter {
                     continue;
                 }
 
+                // 宝箱额度已满：不再上报，直接结束（避免把所有游戏逐个跑一遍）
+                if (quotaLimit > 0 && usedQuota >= quotaLimit) {
+                    Log.goldenBeans("金豆乐园🎮宝箱已满[" + usedQuota + "/" + quotaLimit + "]#不再上报");
+                    return true;
+                }
                 // 无抽奖次数：尝试游戏权益上报
                 int remainingDraws = Math.max(quotaLimit - usedQuota - quotaCanUse, 0);
                 Map<String, GameCandidate> candidates = collect(snapshot);
@@ -85,9 +90,8 @@ public final class GoldenBeansGameCenter {
                     if (Status.hasFlagToday(skipFlag(item))) {
                         continue;
                     }
+                    // 已收录的直接用；未收录的交给 resolveAny/resolveOrDiscover 现场识别（每 appId 每天一次）
                     if ((item.hasPendingReward() || remainingDraws > 0)
-                            && (GameTask.matchAppId(item.appId) != null
-                                || GameSpecStore.matchAppId(item.appId) != null)
                             && !failed.contains(item.key())
                             && !attempted.contains(item.key() + ":" + remainingDraws)) {
                         candidate = item;
@@ -105,7 +109,22 @@ public final class GoldenBeansGameCenter {
                 }
 
                 attempted.add(candidate.key() + ":" + remainingDraws);
-                GameTask gameTask = GameTask.matchAppId(candidate.appId);
+                // 已收录直接用；未收录时优先用权益列表里的游戏名做标题推导/盲试厂商
+                String candidateTitle = "金豆乐园:" + candidate.appId;
+                GameTask gameTask;
+                if (!candidate.title.isEmpty()) {
+                    gameTask = GameTask.resolveAny(candidate.appId,
+                            goldenbeansRpcCall.GAME_CHANNEL, candidate.taskId, candidate.title);
+                } else if (GameTask.hasIndexedGame(candidate.appId)) {
+                    String indexed = GameTask.indexedName(candidate.appId);
+                    gameTask = GameTask.resolveAny(candidate.appId,
+                            goldenbeansRpcCall.GAME_CHANNEL, candidate.taskId,
+                            indexed.isEmpty() ? candidateTitle : indexed);
+                } else {
+                    gameTask = GameTask.resolveOrDiscover(candidate.appId,
+                            goldenbeansRpcCall.GAME_CHANNEL, candidate.taskId,
+                            candidateTitle, null);
+                }
                 GameSpec gameSpec = gameTask == null ? GameSpecStore.matchAppId(candidate.appId) : null;
                 if (gameTask == null && gameSpec == null) {
                     continue;
@@ -132,19 +151,35 @@ public final class GoldenBeansGameCenter {
                     continue;
                 }
 
-                JSONObject after = GoldenBeansSupport.parse(goldenbeansRpcCall.fetchGameList());
-                if (after == null) {
-                    return false;
+                JSONObject after = null;
+                JSONObject afterRights = null;
+                int afterQuota = quotaCanUse;
+                int afterUsed = usedQuota;
+                GameCandidate afterCandidate = null;
+                boolean candidateProgressed = false;
+                boolean rightsProgressed = false;
+                // 厂商上报到支付宝侧权益到账可能有秒级延迟：多回查几次再判定未推进
+                for (int check = 0; check < 3; check++) {
+                    if (check > 0) {
+                        GoldenBeansSupport.pause(1500);
+                    }
+                    after = GoldenBeansSupport.parse(goldenbeansRpcCall.fetchGameList());
+                    if (after == null) {
+                        return false;
+                    }
+                    afterRights = GoldenBeansSupport.findObject(after, "gameCenterDrawRights");
+                    afterQuota = afterRights != null
+                            ? Math.max(afterRights.optInt("quotaCanUse", quotaCanUse), 0) : quotaCanUse;
+                    afterUsed = afterRights != null
+                            ? Math.max(afterRights.optInt("usedQuota", usedQuota), 0) : usedQuota;
+                    afterCandidate = collect(after).get(candidate.key());
+                    candidateProgressed = afterCandidate != null
+                            && afterCandidate.rightTimes > candidate.rightTimes;
+                    rightsProgressed = afterQuota > quotaCanUse || afterUsed > usedQuota;
+                    if (candidateProgressed || rightsProgressed) {
+                        break;
+                    }
                 }
-                JSONObject afterRights = GoldenBeansSupport.findObject(after, "gameCenterDrawRights");
-                int afterQuota = afterRights != null
-                        ? Math.max(afterRights.optInt("quotaCanUse", quotaCanUse), 0) : quotaCanUse;
-                int afterUsed = afterRights != null
-                        ? Math.max(afterRights.optInt("usedQuota", usedQuota), 0) : usedQuota;
-                GameCandidate afterCandidate = collect(after).get(candidate.key());
-                boolean candidateProgressed = afterCandidate != null
-                        && afterCandidate.rightTimes > candidate.rightTimes;
-                boolean rightsProgressed = afterQuota > quotaCanUse || afterUsed > usedQuota;
                 if (candidateProgressed || rightsProgressed) {
                     Log.goldenBeans("金豆乐园🎮[" + gameTitle + "]权益["
                             + candidate.rightTimes + "→"
@@ -203,6 +238,7 @@ public final class GoldenBeansGameCenter {
                     }
                     GameCandidate candidate = new GameCandidate();
                     candidate.appId = appId;
+                    candidate.title = obj.optString("title", "").trim();
                     candidate.taskId = taskId;
                     candidate.taskStatus = taskStatus;
                     candidate.rightTimes = Math.max(benefit.optInt("rightTimes", 0), 0);
@@ -227,6 +263,7 @@ public final class GoldenBeansGameCenter {
     /** 金豆乐园中可上报的游戏权益候选 */
     private static final class GameCandidate {
         private String appId = "";
+        private String title = "";
         private String taskId = "";
         private String taskStatus = "";
         private int rightTimes;

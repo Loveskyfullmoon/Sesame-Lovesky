@@ -17,6 +17,8 @@ import io.github.lovesky.sesame.data.task.ModelTask;
 import io.github.lovesky.sesame.model.base.TaskCommon;
 import io.github.lovesky.sesame.model.extensions.ExtensionsHandle;
 import io.github.lovesky.sesame.model.task.antGame.GameTask;
+import io.github.lovesky.sesame.model.task.antGame.LinkTaskAlternative;
+import io.github.lovesky.sesame.model.task.antGame.MiniGameVendorReporter;
 import io.github.lovesky.sesame.util.Log;
 import io.github.lovesky.sesame.util.MessageUtil;
 import io.github.lovesky.sesame.util.Status;
@@ -33,7 +35,7 @@ public abstract class BaseAntMember extends ModelTask {
     protected final String TAG = getClass().getSimpleName();
 
     private static final String AUX_TAG = "BaseAntMember";
-    private static final String LABEL = "会员任务";
+    private static final String LABEL = "会员任务（新版）";
     private static final String SOURCE_MAIN = "main";
     private static final String SOURCE_WELFARE = "welfare";
 
@@ -74,6 +76,8 @@ public abstract class BaseAntMember extends ModelTask {
         String configId = "";
         String awardPoint = "";
         String targetBusiness = "";
+        String businessType = "";
+        String processId = "";
         String status = "";
         String pageMark = "";
         String source = SOURCE_MAIN;
@@ -81,6 +85,8 @@ public abstract class BaseAntMember extends ModelTask {
         boolean gameTask;
         String appId = "";
         String channel = "";
+        String actionUrl = "";
+        String desc = "";
         int currentCount;
         int targetCount;
         int browseSeconds = 15;
@@ -137,6 +143,14 @@ public abstract class BaseAntMember extends ModelTask {
             }
             it.browseSeconds = cfg == null ? 15 : cfg.optInt("browseSeconds", 15);
             it.targetBusiness = targetBusinessOf(t, cfg);
+            it.businessType = cfg == null ? "" : cfg.optString("businessType", "");
+            if (it.businessType.isEmpty()) {
+                it.businessType = t.optString("businessType", "");
+            }
+            it.processId = t.optString("processId", "");
+            if (it.processId.isEmpty()) {
+                it.processId = t.optString("taskProcessId", "");
+            }
             String st = t.optString("status", "");
             if (st.isEmpty()) {
                 st = t.optString("taskStatus", "");
@@ -148,6 +162,11 @@ public abstract class BaseAntMember extends ModelTask {
             String memberTaskType = ext == null ? "" : ext.optString("memberTaskType", "");
             it.gameTask = "游戏任务".equals(memberTaskType);
             String actionUrl = cfg == null ? "" : cfg.optString("actionUrl", "");
+            if (actionUrl.isEmpty()) {
+                actionUrl = t.optString("actionUrl", t.optString("targetUrl", t.optString("jumpUrl", "")));
+            }
+            it.actionUrl = actionUrl == null ? "" : actionUrl.trim();
+            it.desc = cfg == null ? "" : cfg.optString("desc", cfg.optString("taskDesc", t.optString("desc", "")));
             it.appId = extractUrlParam(actionUrl, "appId");
             it.channel = extractUrlParam(actionUrl, "channel");
             it.source = source == null ? SOURCE_MAIN : source;
@@ -296,12 +315,12 @@ public abstract class BaseAntMember extends ModelTask {
                 ads.add(it);
                 continue;
             }
-            if (it.gameTask) {
+            if (it.gameTask || it.targetBusiness.startsWith("ngfe_tag__")) {
                 games.add(it);
                 continue;
             }
-            if (!isBrowseBusiness(it.targetBusiness)) {
-                logSkipOnce("memberv2::biz::" + it.name, LABEL + "⏭️跳过[" + it.name + "]#非浏览类任务");
+            if (!isBrowseBusiness(it.targetBusiness) && !isSilentJumpLike(it)) {
+                logSkipOnce("memberv2::biz::" + it.name, LABEL + "⏭️跳过[" + it.name + "]#非浏览/跳转类任务");
                 continue;
             }
             if (SOURCE_WELFARE.equals(it.source)) {
@@ -343,45 +362,137 @@ public abstract class BaseAntMember extends ModelTask {
             if (Thread.currentThread().isInterrupted() || Status.hasFlagToday(FLAG_LIST_RISK)) {
                 return;
             }
-            String channel = it.channel == null || it.channel.isEmpty() ? null : it.channel;
-            GameTask game = it.appId == null || it.appId.isEmpty() ? null : GameTask.matchAppId(it.appId);
-            if (game == null) {
-                game = GameTask.matchByTitle(it.name);
-            }
-            if (game == null && it.appId != null && !it.appId.isEmpty()) {
-                game = GameTask.resolveFromTitle(it.appId, channel, it.name);
-            }
-            if (game == null) {
-                logSkipOnce("memberv2::gameUnknown::" + it.name, LABEL + "⏭️跳过[" + it.name + "]#未识别游戏");
-                continue;
-            }
-            List<String> actions = GameTask.guessActions(game, it.name);
-            String action = actions != null && !actions.isEmpty() ? actions.get(0) : game.getAction();
-            if (action == null || action.isEmpty()) {
+            // ngfe 标签类任务：先报名再打标签，参考同类任务的处理，不拉起前台
+            if (it.targetBusiness != null && it.targetBusiness.startsWith("ngfe_tag__")) {
+                if (!"uvChangeBusinessType".equals(it.businessType)) {
+                    logSkipOnce("memberv2::ngfeBiz::" + it.name, LABEL + "⏭️跳过[" + it.name + "]#ngfe需uvChangeBusinessType");
+                    continue;
+                }
+                String tagCode = it.targetBusiness.split("#")[0];
+                if (!it.configId.isEmpty() && !Status.hasFlagToday("memberNgfeApplied::" + it.configId)) {
+                    String applied = applyMemberTaskOnce(it);
+                    if (applied == null || "PERIODIC".equals(applied)) {
+                        continue;
+                    }
+                    if ("OK".equals(applied)) {
+                        Status.flagToday("memberNgfeApplied::" + it.configId);
+                    }
+                }
+                try {
+                    JSONObject updateJo = new JSONObject(AntMemberRpcCall.ngfeUpdate(tagCode));
+                    TimeUtil.sleep(300L);
+                    if (isSuccess(updateJo)) {
+                        Log.other(LABEL + "🎮完成[" + it.name + "]#" + tagCode);
+                        submitted.put(it, 1);
+                        continue;
+                    }
+                    if (isRiskControl(updateJo)) {
+                        markRisk();
+                        return;
+                    }
+                    logSkipOnce("memberv2::ngfeFail::" + it.name,
+                            LABEL + "⏭️跳过[" + it.name + "]#ngfe打标签被拒");
+                } catch (Throwable t) {
+                    Log.err(TAG, "ngfeUpdate err:", t);
+                }
                 setTaskCooldown(it.name, nowSec, GAME_TASK_COOLDOWN_SEC);
                 continue;
             }
+            // 游戏协作任务：先 applyTask 报名（否则游戏进度不计入本任务），再静默厂商上报
+            if (!it.configId.isEmpty() && !Status.hasFlagToday("memberGameApplied::" + it.configId)) {
+                String applied = applyMemberTaskOnce(it);
+                if (applied == null || "PERIODIC".equals(applied)) {
+                    continue;
+                }
+                if ("OK".equals(applied)) {
+                    Status.flagToday("memberGameApplied::" + it.configId);
+                }
+            }
+            String appId = it.appId == null ? "" : it.appId;
+            String channel = it.channel == null || it.channel.isEmpty() ? null : it.channel;
+            GameTask game = appId.isEmpty() ? null : GameTask.matchAppId(appId);
+            if (game == null) {
+                game = GameTask.matchByTitle(it.name);
+            }
+            if (game == null && !appId.isEmpty()) {
+                game = GameTask.resolveFromTitle(appId, channel, it.name);
+            }
+            String useChannel = channel != null ? channel
+                    : (game != null && game.getChannel() != null && !game.getChannel().isEmpty()
+                    ? game.getChannel() : "zmxyzms_game_task");
             int need = parsePassCount(it.name);
             int done = 0;
-            for (int i = 0; i < need; i++) {
-                if (Thread.currentThread().isInterrupted() || Status.hasFlagToday(FLAG_LIST_RISK)) {
-                    break;
+            // 优先走已验证的厂商协议（与金豆/森林/新村同源）
+            if (!appId.isEmpty() && MiniGameVendorReporter.supports(appId)) {
+                List<String> actions = MiniGameVendorReporter.resolveActions(appId, it.name);
+                if (actions.isEmpty() && game != null) {
+                    actions = GameTask.guessActions(game, it.name);
                 }
-                boolean ok = GameTask.reportSingleAction(game, channel, action);
-                if (!ok) {
-                    break;
+                int times = Math.max(1, Math.min(need, 5));
+                for (String action : actions) {
+                    if (MiniGameVendorReporter.report(appId, it.name, useChannel, action, times,
+                            "AntMemberTaskList")) {
+                        done = times;
+                        break;
+                    }
                 }
-                done++;
-                Log.i(TAG, LABEL + "游戏上报已提交[" + it.name + "]#" + action + "(" + (i + 1) + "/" + need + ")");
-                if (i + 1 < need) {
-                    TimeUtil.sleep(1800L + (long) (Math.random() * 1200L));
+            }
+            if (done == 0 && game != null) {
+                List<String> actions = GameTask.guessActions(game, it.name);
+                String action = actions != null && !actions.isEmpty() ? actions.get(0) : game.getAction();
+                if (action != null && !action.isEmpty()) {
+                    for (int i = 0; i < need; i++) {
+                        if (Thread.currentThread().isInterrupted() || Status.hasFlagToday(FLAG_LIST_RISK)) {
+                            break;
+                        }
+                        boolean ok = GameTask.reportSingleAction(game, channel, action);
+                        if (!ok) {
+                            break;
+                        }
+                        done++;
+                        Log.i(TAG, LABEL + "游戏上报已提交[" + it.name + "]#" + action + "(" + (i + 1) + "/" + need + ")");
+                        if (i + 1 < need) {
+                            TimeUtil.sleep(1800L + (long) (Math.random() * 1200L));
+                        }
+                    }
                 }
             }
             if (done > 0) {
                 submitted.put(it, done);
             } else {
+                logSkipOnce("memberv2::gameUnknown::" + it.name, LABEL + "⏭️跳过[" + it.name + "]#未识别或未适配游戏");
                 setTaskCooldown(it.name, nowSec, GAME_TASK_COOLDOWN_SEC);
             }
+        }
+    }
+
+    /** 新版会员任务报名：OK=成功；PERIODIC=周期已满跳过；RETRY=非限流失败按已报名继续；null=限流停止本轮 */
+    private String applyMemberTaskOnce(TaskItem it) {
+        if (it.configId == null || it.configId.isEmpty()) {
+            return "RETRY";
+        }
+        try {
+            JSONObject jo = new JSONObject(AntMemberRpcCall.applyMemberTaskV2(it.configId));
+            TimeUtil.sleep(300L);
+            if (isSuccess(jo)) {
+                return "OK";
+            }
+            if (isRiskControl(jo)) {
+                markRisk();
+                logOnceResult("memberv2::applyRisk", LABEL + "⏭️applyTask被平台限流，今日暂停");
+                return null;
+            }
+            String code = jo.optString("resultCode", jo.optString("code", ""));
+            if ("EXCEED_PERIODIC_FINISH_LIMIT".equals(code)) {
+                logSkipOnce("memberv2::periodic::" + it.name, LABEL + "⏭️跳过[" + it.name + "]#本周期已做满");
+                return "PERIODIC";
+            }
+            // 非限流失败多半是已报过名：继续推进游戏进度，由列表/详情确认
+            Log.i(TAG, LABEL + "报名未明[" + it.name + "]#" + StringUtil.truncate(jo.toString(), 120));
+            return "RETRY";
+        } catch (Throwable t) {
+            Log.err(TAG, "applyMemberTaskV2 err:", t);
+            return "RETRY";
         }
     }
 
@@ -404,7 +515,15 @@ public abstract class BaseAntMember extends ModelTask {
                 }
                 String[] spec = splitBrowseBusiness(it.targetBusiness);
                 if (spec == null) {
-                    Log.i(TAG, LABEL + "⏭️跳过[" + it.name + "]#浏览参数无效");
+                    // 跳转/首页进入/频道访问类：参考游戏/第三方跳转任务的无界面静默模拟
+                    if (trySilentJump(it)) {
+                        done++;
+                        Log.i(TAG, LABEL + "静默跳转已提交[" + it.name + "](" + (i + 1) + "/" + times + ")");
+                        TimeUtil.sleep(600L);
+                        continue;
+                    }
+                    Log.i(TAG, LABEL + "⏭️暂无法静默完成[" + it.name + "]#链接或参数不完整，下轮重试");
+                    setTaskCooldown(it.name, nowSec);
                     break;
                 }
                 JSONObject jo;
@@ -412,6 +531,9 @@ public abstract class BaseAntMember extends ModelTask {
                     jo = new JSONObject(AntMemberRpcCall.executeTask(spec[0], spec[1]));
                 } catch (Throwable t) {
                     Log.err(TAG, "executeTask err:", t);
+                    if (trySilentJump(it)) {
+                        done++;
+                    }
                     break;
                 }
                 if (isSuccess(jo)) {
@@ -431,8 +553,15 @@ public abstract class BaseAntMember extends ModelTask {
                     setTaskCooldown(it.name, nowSec);
                     break;
                 }
-                Log.i(TAG, LABEL + "⏭️上报未成功[" + it.name + "]#" + StringUtil.truncate(jo.toString(), 160));
-                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberTaskList", it.name, jo);
+                // 常规浏览接口被拒时先尝试静默跳转（首页进入/外跳/游戏中心），不直接拉黑
+                if (trySilentJump(it)) {
+                    done++;
+                    Log.i(TAG, LABEL + "浏览被拒后静默跳转成功[" + it.name + "](" + (i + 1) + "/" + times + ")");
+                    TimeUtil.sleep(600L);
+                    continue;
+                }
+                Log.i(TAG, LABEL + "⏭️上报未成功[" + it.name + "]#" + StringUtil.truncate(jo.toString(), 160)
+                        + "#下轮重试");
                 setTaskCooldown(it.name, nowSec);
                 break;
             }
@@ -614,14 +743,14 @@ public abstract class BaseAntMember extends ModelTask {
             JSONObject extMap = it.lightsAdExtMap;
             if (extMap == null) {
                 Log.i(TAG, label + "⏭️跳过[" + it.name + "]#广告任务缺少扩展参数");
-                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberAdTaskList", "会员广告任务", it.name);
+                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberTaskList", "会员任务（新版）", it.name);
                 return;
             }
             String bizId = extMap.optString("bizId", "");
             String adId = extMap.optString("adId", "");
             if (bizId.isEmpty() || adId.isEmpty()) {
                 Log.i(TAG, label + "⏭️跳过[" + it.name + "]#广告任务缺少必要参数");
-                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberAdTaskList", "会员广告任务", it.name);
+                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberTaskList", "会员任务（新版）", it.name);
                 return;
             }
             int awardNum = parseIntSafe(it.awardPoint);
@@ -638,7 +767,7 @@ public abstract class BaseAntMember extends ModelTask {
                     return;
                 }
                 Log.i(TAG, label + "⏭️广告任务申请失败[" + it.name + "]#" + StringUtil.truncate(applyJo.toString(), 160));
-                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberAdTaskList", it.name, applyJo);
+                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberTaskList", it.name, applyJo);
                 setTaskCooldown(it.name, System.currentTimeMillis() / 1000L);
                 return;
             }
@@ -659,7 +788,7 @@ public abstract class BaseAntMember extends ModelTask {
                     return;
                 }
                 Log.i(TAG, label + "⏭️广告任务完成失败[" + it.name + "]#" + StringUtil.truncate(finishJo.toString(), 160));
-                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberAdTaskList", it.name, finishJo);
+                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberTaskList", it.name, finishJo);
                 setTaskCooldown(it.name, System.currentTimeMillis() / 1000L);
                 return;
             }
@@ -680,49 +809,52 @@ public abstract class BaseAntMember extends ModelTask {
                     && now - cacheAtMs < CACHE_TTL_MS) {
                 return cachedResult;
             }
-            if (Status.hasFlagToday(FLAG_LIST_RISK)) {
-                ListResult r = new ListResult();
-                r.risk = true;
-                return r;
-            }
-            if (Status.hasFlagToday(FLAG_LIST_FAILED)) {
-                ListResult r = new ListResult();
-                r.failedAllDay = true;
-                return r;
-            }
+            // 主任务列表与限时福利（逛15秒赚积分等）各自独立：主列表被风控/失败时仍要请求并处理限时福利
+            ListResult res = new ListResult();
+            boolean mainOk = false;
+            boolean welfareOk = false;
+            boolean mainBlocked = Status.hasFlagToday(FLAG_LIST_RISK) || Status.hasFlagToday(FLAG_LIST_FAILED);
+            boolean mainCooling = false;
             if (!force) {
                 long cdUntil = Status.getIntFlagToday(INT_FETCH_COOLDOWN);
                 if (cdUntil > 0 && now / 1000L < cdUntil) {
-                    Log.i(TAG, "任务列表冷却中，本轮跳过");
-                    return new ListResult();
+                    mainCooling = true;
                 }
                 long emptyUntil = Status.getIntFlagToday(INT_EMPTY_COOLDOWN);
-                if (cachedResult != null && Objects.equals(cacheUid, uid) && cachedResult.ok
-                        && cachedResult.tasks.isEmpty() && now / 1000L < emptyUntil) {
+                if (!mainBlocked && !mainCooling && cachedResult != null && Objects.equals(cacheUid, uid)
+                        && cachedResult.ok && cachedResult.tasks.isEmpty() && now / 1000L < emptyUntil) {
                     return cachedResult;
                 }
             }
-            JSONObject mainJo;
-            try {
-                mainJo = new JSONObject(AntMemberRpcCall.signPageTaskListV2());
-            } catch (Throwable t) {
-                Log.err(TAG, "signPageTaskListV2 err:", t);
-                return force ? new ListResult() : handleFetchFailure("请求异常");
+            if (!mainBlocked && !mainCooling) {
+                try {
+                    JSONObject mainJo = new JSONObject(AntMemberRpcCall.signPageTaskListV2());
+                    TimeUtil.sleep(500L);
+                    if (isRiskControl(mainJo)) {
+                        markRisk();
+                        logOnceResult("memberv2::risk", LABEL + "⏭️任务列表被平台限流，今日暂停");
+                    } else if (!isSuccess(mainJo)) {
+                        if (!force) {
+                            handleFetchFailure("接口返回失败");
+                        }
+                    } else {
+                        if (Status.getIntFlagToday(INT_FETCH_FAIL) > 0) {
+                            Status.setIntFlagToday(INT_FETCH_FAIL, 0);
+                        }
+                        ListResult mainRes = parseResult(mainJo, SOURCE_MAIN);
+                        res.nonBrowseCategories.addAll(mainRes.nonBrowseCategories);
+                        for (TaskItem item : mainRes.tasks) {
+                            res.addTask(item);
+                        }
+                        mainOk = mainRes.ok;
+                    }
+                } catch (Throwable t) {
+                    Log.err(TAG, "signPageTaskListV2 err:", t);
+                    if (!force) {
+                        handleFetchFailure("请求异常");
+                    }
+                }
             }
-            TimeUtil.sleep(500L);
-            if (isRiskControl(mainJo)) {
-                markRisk();
-                ListResult r = new ListResult();
-                r.risk = true;
-                return r;
-            }
-            if (!isSuccess(mainJo)) {
-                return force ? new ListResult() : handleFetchFailure("接口返回失败");
-            }
-            if (Status.getIntFlagToday(INT_FETCH_FAIL) > 0) {
-                Status.setIntFlagToday(INT_FETCH_FAIL, 0);
-            }
-            ListResult res = parseResult(mainJo, SOURCE_MAIN);
             long welfareUntil = Status.getIntFlagToday(INT_WELFARE_COOLDOWN);
             if (welfareUntil <= now / 1000L) {
                 try {
@@ -738,6 +870,7 @@ public abstract class BaseAntMember extends ModelTask {
                             res.addTask(item);
                         }
                         res.nonBrowseCategories.addAll(welfare.nonBrowseCategories);
+                        welfareOk = welfare.ok;
                     } else {
                         Status.setIntFlagToday(INT_WELFARE_COOLDOWN,
                                 (int) (now / 1000L + WELFARE_COOLDOWN_SEC));
@@ -748,10 +881,14 @@ public abstract class BaseAntMember extends ModelTask {
                             (int) (now / 1000L + WELFARE_COOLDOWN_SEC));
                 }
             }
+            res.ok = mainOk || welfareOk;
+            if (!res.ok) {
+                return res;
+            }
             cacheUid = uid;
             cacheAtMs = now;
             cachedResult = res;
-            if (res.ok && res.tasks.isEmpty()) {
+            if (res.tasks.isEmpty()) {
                 Status.setIntFlagToday(INT_EMPTY_COOLDOWN, (int) (now / 1000L + EMPTY_COOLDOWN_SEC));
             }
             return res;
@@ -1002,6 +1139,42 @@ public abstract class BaseAntMember extends ModelTask {
 
     private static boolean isBrowseBusiness(String tb) {
         return tb != null && tb.startsWith("BROWSE#") && tb.split("#").length >= 2;
+    }
+
+    /** 跳转/首页进入/频道访问/浏览类任务判定：有跳转链接或 targetBusiness 带对应语义，且非交易履约类。 */
+    private static boolean isSilentJumpLike(TaskItem it) {
+        if (it == null) {
+            return false;
+        }
+        String biz = it.targetBusiness == null ? "" : it.targetBusiness;
+        if (LinkTaskAlternative.isTransactionTask(biz)) {
+            return false;
+        }
+        if (it.actionUrl != null && !it.actionUrl.isEmpty()) {
+            return true;
+        }
+        String title = it.name == null ? "" : it.name;
+        if (title.contains("逛一逛") || title.contains("浏览") || title.contains("首页")
+                || title.contains("进入") || title.contains("去玩") || title.contains("去看看")) {
+            return true;
+        }
+        return biz.contains("JUMP") || biz.contains("VISIT") || biz.contains("HOME")
+                || biz.contains("INDEX") || biz.contains("BROWSE");
+    }
+
+    /** 静默跳转：走统一无界面链接模拟（游戏中心/第三方跳转/首页频道），不拉起任何前台窗口。 */
+    private static boolean trySilentJump(TaskItem it) {
+        if (it == null || it.actionUrl == null || it.actionUrl.isEmpty()) {
+            return false;
+        }
+        try {
+            return LinkTaskAlternative.handleGameTask(new LinkTaskAlternative.GameTask(
+                    "AntMemberTaskList", it.name, it.desc, it.actionUrl, "TODO")
+                    .bizKey(it.targetBusiness));
+        } catch (Throwable t) {
+            Log.i("AntMember", "trySilentJump err[" + it.name + "]: " + t.getMessage());
+            return false;
+        }
     }
 
     /** 返回 {bizParam, bizSubType}，参数顺序与原浏览任务上报一致。 */

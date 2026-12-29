@@ -2388,6 +2388,7 @@ public class AntOrchard extends ModelTask {
      */
     private void handleTaskList(JSONArray taskArray) {
         try {
+            orchardRiskHit = false;
             for (int i = 0; i < taskArray.length(); i++) {
                 JSONObject jo = taskArray.getJSONObject(i);
                 String taskStatus = jo.getString("taskStatus");
@@ -2416,6 +2417,11 @@ public class AntOrchard extends ModelTask {
                     }
                     if (!finishOrchardTask(jo)) {
                         continue;
+                    }
+                    if (orchardRiskHit) {
+                        // 命中服务端风控/验证提示：停止处理剩余任务，避免本轮继续刷接口把风控坐实
+                        Log.farm("肥料任务⛔本轮触发风控/验证提示，剩余任务下轮再试（不拉黑）");
+                        break;
                     }
                     TimeUtil.sleep(500);
                 }
@@ -2565,6 +2571,9 @@ public class AntOrchard extends ModelTask {
                 for (int cnt = 0; cnt < timesToDo; cnt++) {
                     // taskId 当作 taskType 传给 finishTask（该 RPC 的参数名就叫 taskType）
                     String via = finishTaskTwice(sceneCode, title, taskId);
+                    if ("risk".equals(via)) {
+                        break;
+                    }
                     if (via != null) {
                         // 响应成功 ≠ 服务端已推进：部分任务回成功但任务仍 0/N（如"逛一逛快手/逛一逛淘宝拍照"）
                         // 故不再按响应打「完成」，交 verifyPendingTasksByList 用任务列表定论
@@ -2587,6 +2596,9 @@ public class AntOrchard extends ModelTask {
                 // （"试玩农场爆款游戏"回成功但任务仍 0/1），故不按响应打「完成」，
                 // 交 verifyPendingTasksByList 用任务列表定论。
                 String via = finishTaskTwice(sceneCode, title, taskId);
+                if ("risk".equals(via)) {
+                    return true;
+                }
                 if (via != null) {
                     Log.farm("肥料任务🕓已触发[" + title + "]#" + via + "，结果以任务列表为准");
                     pendingVerifyTasks.put(taskId, title);
@@ -2622,6 +2634,9 @@ public class AntOrchard extends ModelTask {
             int fbTimes = (fbLimit > 0) ? Math.min(100, Math.max(1, fbLimit - fbRights)) : 1;
             for (int cnt = 0; cnt < fbTimes; cnt++) {
                 String via = finishTaskTwice(sceneCode, title, taskId);
+                if ("risk".equals(via)) {
+                    break;
+                }
                 if (via != null) {
                     Log.farm("肥料任务🕓已触发[" + title + "]第" + (fbRights + cnt + 1) + "次#" + via + "，结果以任务列表为准");
                     pendingVerifyTasks.put(taskId, title);
@@ -2643,6 +2658,9 @@ public class AntOrchard extends ModelTask {
      */
     private static final LinkedHashMap<String, String> pendingVerifyTasks = new LinkedHashMap<>();
 
+    /** 本轮任务尝试中是否命中服务端风控/验证提示：命中即停止继续刷接口，且不做拉黑核对 */
+    private static volatile boolean orchardRiskHit = false;
+
     /** 同轮核对配置（见 TaskAlternative.verify） */
     private static final TaskAlternative.VerifyConfig VERIFY_CFG = new TaskAlternative.VerifyConfig(
             "AntOrchard", "AntOrchardTaskList", "农场肥料任务", "肥料任务", true, msg -> Log.farm(msg));
@@ -2656,6 +2674,12 @@ public class AntOrchard extends ModelTask {
     private static String finishTaskTwice(String sceneCode, String taskTitle, String taskId) {
         try {
             JSONObject finishResponse = new JSONObject(AntOrchardRpcCall.finishTask(sceneCode, taskId));
+            // 服务端返回风险/验证提示：继续刷其它任务只会加重风控，本轮立刻停止；也不能把任务当失败拉黑
+            if (MessageUtil.isSecurityVerify(finishResponse)) {
+                orchardRiskHit = true;
+                Log.farm("肥料任务⛔[" + taskTitle + "]#首选接口返回风险/验证提示，本轮停止继续尝试任务");
+                return "risk";
+            }
             // 首选接口对多数任务必然回错（400000040 不支持调用、400000001 任务未配置），属预期：
             // 静默判定，交给 doFarmTask 与列表核对；其它错误仍照常记录
             String finishCode = finishResponse.optString("code", "").trim();
@@ -2666,6 +2690,11 @@ public class AntOrchard extends ModelTask {
                 return "finishTask";
             }
             JSONObject doFarmResponse = new JSONObject(AntOrchardRpcCall.doFarmTask(taskId, sceneCode));
+            if (MessageUtil.isSecurityVerify(doFarmResponse)) {
+                orchardRiskHit = true;
+                Log.farm("肥料任务⛔[" + taskTitle + "]#兜底接口返回风险/验证提示，本轮停止继续尝试任务");
+                return "risk";
+            }
             if (MessageUtil.checkSuccess(TAG, doFarmResponse)) {
                 // 兜底直接成功：同样打当日标记
                 TaskAlternative.markVerifiedToday(taskId);
@@ -2695,6 +2724,11 @@ public class AntOrchard extends ModelTask {
      * 服务端是异步推进状态的，只有任务列表的 {@code taskStatus} 才是最终判据。
      */
     private static void verifyPendingTasksByList() {
+        if (orchardRiskHit) {
+            // 风控/验证提示只是临时状态，不能据此判任务失败并拉黑；清空本轮待核对项，下轮重试
+            pendingVerifyTasks.clear();
+            return;
+        }
         TaskAlternative.verify(pendingVerifyTasks, VERIFY_CFG, () -> {
             JSONObject jo = new JSONObject(AntOrchardRpcCall.orchardListTask());
             if (!MessageUtil.checkResultCode(TAG, jo)) {

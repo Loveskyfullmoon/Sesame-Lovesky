@@ -27,6 +27,7 @@ import io.github.lovesky.sesame.data.task.TaskAttemptPolicy.Outcome;
 import io.github.lovesky.sesame.model.base.TaskAlternative;
 import io.github.lovesky.sesame.model.extensions.ExtensionsHandle;
 import io.github.lovesky.sesame.model.task.antGame.GameTask;
+import io.github.lovesky.sesame.model.task.antGame.LinkTaskAlternative;
 import io.github.lovesky.sesame.model.task.antOrchard.AntOrchard;
 import io.github.lovesky.sesame.model.task.antOrchard.AntOrchardRpcCall;
 import io.github.lovesky.sesame.util.*;
@@ -71,7 +72,7 @@ public class AntMember extends BaseAntMember {
 
     /** 同轮核对配置（见 TaskAlternative.verify） */
     private static final TaskAlternative.VerifyConfig VERIFY_CFG = new TaskAlternative.VerifyConfig(
-            "AntMember", "AntMemberTaskList", "会员任务", "游戏中心", true, msg -> Log.other(msg));
+            "AntMember", "AntMemberTaskList", "会员任务（新版）", "游戏中心", true, msg -> Log.other(msg));
 
     /** 游戏中心宝箱每日上限（首页 {@code taskModule.dailyTaskCertCntUpperLimit} 的兜底值）。 */
     private static final int GAME_CENTER_CERT_LIMIT = 30;
@@ -147,12 +148,12 @@ public class AntMember extends BaseAntMember {
     @Override
     public ModelFields getFields() {
         ModelFields modelFields = new ModelFields();
-        modelFields.addField(AntMemberTask = new BooleanModelField("AntMemberTask", "会员任务", false));
-        modelFields.addField(AutoAntMemberTaskList = new BooleanModelField("AutoAntMemberTaskList", "会员任务 | 自动黑名单", true).setDependsOn("AntMemberTask"));
-        modelFields.addField(AntMemberTaskList = new SelectModelField("AntMemberTaskList", "会员任务 | 黑名单列表", new LinkedHashSet<>(), AlipayAntMemberTaskList::getList).setDependsOn("AutoAntMemberTaskList"));
-        modelFields.addField(enableAdTask = new BooleanModelField("AntMemberAdTask", "会员广告任务", false));
-        modelFields.addField(AutoAntMemberAdTaskList = new BooleanModelField("AutoAntMemberAdTaskList", "会员广告任务 | 自动黑名单", true).setDependsOn("AntMemberAdTask"));
-        modelFields.addField(AntMemberAdTaskList = new SelectModelField("AntMemberAdTaskList", "会员广告任务 | 黑名单列表", new LinkedHashSet<>(), AlipayAntMemberTaskList::getList).setDependsOn("AutoAntMemberAdTaskList"));
+        modelFields.addField(AntMemberTask = new BooleanModelField("AntMemberTask", "会员任务（新版）", false));
+        modelFields.addField(AutoAntMemberTaskList = new BooleanModelField("AutoAntMemberTaskList", "会员任务（新版） | 自动黑名单", true).setDependsOn("AntMemberTask"));
+        modelFields.addField(AntMemberTaskList = new SelectModelField("AntMemberTaskList", "会员任务（新版） | 黑名单列表", new LinkedHashSet<>(), AlipayAntMemberTaskList::getList).setDependsOn("AutoAntMemberTaskList"));
+        modelFields.addField(enableAdTask = new BooleanModelField("AntMemberAdTask", "会员任务（旧版）", false));
+        modelFields.addField(AutoAntMemberAdTaskList = new BooleanModelField("AutoAntMemberAdTaskList", "会员任务（旧版） | 自动黑名单", true).setDependsOn("AntMemberAdTask"));
+        modelFields.addField(AntMemberAdTaskList = new SelectModelField("AntMemberAdTaskList", "会员任务（旧版） | 黑名单列表", new LinkedHashSet<>(), AlipayAntMemberTaskList::getList).setDependsOn("AutoAntMemberAdTaskList"));
         modelFields.addField(memberSign = new BooleanModelField("memberSign", "会员签到", false));
         modelFields.addField(memberPointExchangeBenefit = new BooleanModelField("memberPointExchangeBenefit", "会员积分 | 兑换权益", false));
         modelFields.addField(memberPointExchangeBenefitList = new SelectModelField("memberPointExchangeBenefitList", "会员积分 | 权益列表", new LinkedHashSet<>(), MemberBenefit::getList).setDependsOn("memberPointExchangeBenefit"));
@@ -201,9 +202,13 @@ public class AntMember extends BaseAntMember {
     public void run() {
         try {
             ACTIVE = this;
+            // 映射是进程内存态，重启后为空，每轮先按账号载入（当天不会重复拉列表）
+            AntMemberTaskListMap.load();
+            AntMemberAdTaskListMap.load();
             //初始任务列表
             if (!Status.hasFlagToday("BlackList::initMember")) {
-                initMemberTaskListMap(AutoAntMemberTaskList.getValue(), AutoMemberCreditSesameTaskList.getValue(), AntMemberTask.getValue(), collectSesame.getValue());
+                initMemberTaskListMap(AutoAntMemberTaskList.getValue(), AutoMemberCreditSesameTaskList.getValue(),
+                        AntMemberTask.getValue() || enableAdTask.getValue(), collectSesame.getValue());
                 Status.flagToday("BlackList::initMember");
             }
             
@@ -217,7 +222,7 @@ public class AntMember extends BaseAntMember {
                         Status.flagToday("MemberTask::queryPointCertDone");
                     }
                 }
-                // 会员任务与会员广告任务合并：广告黑名单条目一并生效，广告任务并入统一任务处理
+                // 新版会员任务：统一任务列表（含浏览、游戏、广告任务），旧版黑名单条目一并生效
                 Set<String> memberBlacklist = new LinkedHashSet<>();
                 if (AntMemberTaskList.getValue() != null) {
                     memberBlacklist.addAll(AntMemberTaskList.getValue());
@@ -228,8 +233,15 @@ public class AntMember extends BaseAntMember {
                 runMemberTaskList(memberBlacklist);
             }
             if (enableAdTask.getValue()) {
+                if (AntMemberTask.getValue()) {
+                    // 新旧两版共用同一批任务接口/黑名单，同时打开只会重复取数与重复上报，新版优先
+                    if (!Status.hasFlagToday("memberv2::bothVer")) {
+                        Status.flagToday("memberv2::bothVer");
+                        Log.other("会员任务（新版/旧版）同时开启：仅执行新版，建议只保留一个开关");
+                    }
+                }
                 if (AutoAntMemberAdTaskList.getValue()) {
-                    Set<String> blackList = MessageUtil.presetBlackList("AntMemberAdTask", "AntMemberAdTaskList");
+                    Set<String> blackList = MessageUtil.presetBlackList("AntMember", "AntMemberAdTaskList");
                     Set<String> whiteList = new LinkedHashSet<>();
                     whiteList.add("会员签到");
                     whiteList.add("会员积分");
@@ -239,7 +251,19 @@ public class AntMember extends BaseAntMember {
                     whiteList.add("网商银行");
                     whiteList.add("蚂蚁积分");
                     whiteList.add("攒积分");
-                    MessageUtil.syncTaskBlackList("AntMemberAdTask", "AntMemberAdTaskList", blackList, whiteList, AntMemberAdTaskList);
+                    MessageUtil.syncTaskBlackList("会员任务（旧版）", "AntMemberAdTaskList", blackList, whiteList, AntMemberAdTaskList);
+                }
+                if (!AntMemberTask.getValue()) {
+                    // 旧版会员任务：恢复重构前的限时福利与赚积分任务取数/上报流程
+                    if (!Status.hasFlagToday("MemberTask::queryPointCertDone")) {
+                        if (queryPointCert(1, 8)) {
+                            Status.flagToday("MemberTask::queryPointCertDone");
+                        }
+                    }
+                    Set<String> legacyBlacklist = AntMemberAdTaskList.getValue() == null
+                            ? new LinkedHashSet<>() : AntMemberAdTaskList.getValue();
+                    LegacyMemberTaskRunner.runSignPageTaskList(false, legacyBlacklist);
+                    LegacyMemberTaskRunner.runQueryAllStatusTaskList(false, legacyBlacklist);
                 }
             }
             
@@ -396,6 +420,7 @@ public class AntMember extends BaseAntMember {
                 }
                 for (String name : normalNames) {
                     AntMemberTaskListMap.add(name, name);
+                    AntMemberAdTaskListMap.add(name, name);
                 }
                 for (String name : adNames) {
                     AntMemberTaskListMap.add(name, name);
@@ -417,7 +442,7 @@ public class AntMember extends BaseAntMember {
                     }
                     
                     // 2~4. 批量写回黑/白名单并保存
-                    MessageUtil.syncTaskBlackList("会员任务", "AntMemberTaskList", blackList, whiteList, AntMemberTaskList);
+                    MessageUtil.syncTaskBlackList("会员任务（新版）", "AntMemberTaskList", blackList, whiteList, AntMemberTaskList);
                 }
             }
             //初始化MemberCreditSesameTaskListMap
@@ -2806,8 +2831,20 @@ public class AntMember extends BaseAntMember {
                     submitted = reportSesameGameTask(taskTitle, taskTemplateId,
                             extractSesameJumpUrl(toCompleteVO), toCompleteVO);
                 } else {
-                    submitted = recordId != null
-                            && reportSesameTask(taskTitle, taskTemplateId, recordId);
+                    // 浏览/跳转/首页进入类：优先用统一静默链接模拟（无界面进入/第三方跳转/频道访问）
+                    String sesameUrl = extractSesameJumpUrl(toCompleteVO);
+                    boolean jumpHandled = false;
+                    if (!sesameUrl.isEmpty()) {
+                        jumpHandled = LinkTaskAlternative.handleGameTask(new LinkTaskAlternative.GameTask(
+                                "MemberCreditSesameTaskList", taskTitle,
+                                toCompleteVO.optString("desc", toCompleteVO.optString("taskDesc", "")),
+                                sesameUrl, "TODO").bizKey(taskTemplateId));
+                        if (jumpHandled) {
+                            Log.other("芝麻信用💳[" + taskTitle + "]#已静默模拟跳转/浏览");
+                        }
+                    }
+                    submitted = jumpHandled
+                            || (recordId != null && reportSesameTask(taskTitle, taskTemplateId, recordId));
                 }
                 if (!submitted) {
                     continue;
@@ -2896,11 +2933,8 @@ public class AntMember extends BaseAntMember {
                                 Status.flagToday("AntMember::sesame::" + title);
                             }
                         } else {
-                            Log.other("芝麻信用💳[" + title + "]上报未生效#仍为(" + progress + "天)，今日不再重试");
+                            Log.other("芝麻信用💳[" + title + "]上报未生效#仍为(" + progress + "天)，已保留待办下轮重试");
                             Status.flagToday("AntMember::sesame::" + title);
-                            if (AutoMemberCreditSesameTaskList.getValue()) {
-                                MessageUtil.MarkTaskBlackListConfirm("AntMember", "MemberCreditSesameTaskList", "芝麻粒任务", title);
-                            }
                         }
                     } else if (nowNum >= needNum) {
                         Log.other("芝麻信用💳完成任务[" + title + "]#(" + progress + "天)");
@@ -2981,14 +3015,15 @@ public class AntMember extends BaseAntMember {
         }
     }
 
-    /** 从芝麻粒任务对象里提取跳转链接或 appId（供统一游戏上报解析游戏 appId）。 */
+    /** 从芝麻粒任务对象里提取跳转链接或 appId（游戏/浏览/第三方跳转/首页进入类通用）。 */
     private static String extractSesameJumpUrl(JSONObject vo) {
         if (vo == null) {
             return "";
         }
-        for (String key : new String[]{"targetUrl", "jumpUrl", "url", "actionUrl", "linkUrl", "schemeUrl"}) {
+        for (String key : new String[]{"targetUrl", "jumpUrl", "url", "actionUrl", "linkUrl", "schemeUrl",
+                "taskJumpUrl", "jumpLink"}) {
             String u = vo.optString(key, "");
-            if (!u.isEmpty() && GameTask.extractGameAppId(u) != null) {
+            if (!u.isEmpty()) {
                 return u;
             }
         }
@@ -3056,13 +3091,8 @@ public class AntMember extends BaseAntMember {
                     Status.flagToday("AntMember::sesame::" + taskTitle);
                     return false;
                 }
-                // 真实跳转类任务不可能自动完成，服务端固定拒 push：一次即永久拉黑，该错误不再打印
-                if (AutoMemberCreditSesameTaskList.getValue()) {
-                    MessageUtil.MarkTaskBlackListPermanent("AntMember", "MemberCreditSesameTaskList", "芝麻粒任务", taskTitle);
-                    Log.other("芝麻信用💳[" + taskTitle + "]#真实跳转类，无法自动完成，已加入永久黑名单");
-                } else {
-                    Log.other("芝麻信用💳[" + taskTitle + "]#真实跳转类，无法自动完成");
-                }
+                // 真实跳转类服务端固定拒 push：保留待办下轮重试，不一次永久拉黑
+                Log.other("芝麻信用💳[" + taskTitle + "]#跳转类待静默补做，已保留待办下轮重试");
                 return false;
             }
             if (!MessageUtil.checkResultCode(TAG, pushJo)) {

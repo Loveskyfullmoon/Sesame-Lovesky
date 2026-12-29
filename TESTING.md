@@ -5,7 +5,7 @@
 ```powershell
 $adb = "<Android SDK>\platform-tools\adb.exe"
 adb devices
-adb install -r Sesame-Lovesky-1.7.1-arm64-v8a.apk
+adb install -r Sesame-Lovesky-1.7.2-arm64-v8a.apk
 adb shell dumpsys package io.github.lovesky.sesame | Select-String "versionName=|versionCode="
 ```
 
@@ -229,7 +229,7 @@ Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI
 崩溃检查：logcat 无 FATAL EXCEPTION
 ```
 
-### 14. 1.7.1 重点回归
+### 14. 1.7.2 重点回归
 
 ```text
 性能/黑屏：未开调试日志/抓包时冷启动支付宝正常进入首页无黑屏；设置页/首页停留 18 秒无 Background concurrent GC 回收日志
@@ -241,7 +241,7 @@ Compose 弹窗：设置输入、确认选择、账号切换、好友统计与 AI
 移除种花：搜索 plantingFlowers 无匹配；APK 无 PlantingFlowers 条目
 二级花瓣：皮肤设置二级页 18 秒无后台 GC；静态卡通场景与花瓣/光点均显示正常
 配置序号：原账号2~6 自动整理为账号1~5；新增临时账号显示账号6；删除后回收回 1~5
-升级兼容：覆盖安装保留原配置；强停支付宝重开后首页显示 已激活 1.7.1 (2026122719)
+升级兼容：覆盖安装保留原配置；强停支付宝重开后首页显示 已激活 1.7.2 (2026123001)
 崩溃检查：logcat 无 FATAL EXCEPTION
 ```
 

@@ -10,6 +10,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.github.lovesky.sesame.data.ConfigV2;
 import io.github.lovesky.sesame.data.ModelFields;
@@ -18,6 +20,8 @@ import io.github.lovesky.sesame.data.task.TaskAttemptPolicy;
 import io.github.lovesky.sesame.data.task.TaskAward;
 import io.github.lovesky.sesame.data.task.TaskAttemptPolicy.Outcome;
 import io.github.lovesky.sesame.model.base.TaskAlternative;
+import io.github.lovesky.sesame.model.task.antGame.GameTask;
+import io.github.lovesky.sesame.model.task.antGame.MiniGameVendorReporter;
 import io.github.lovesky.sesame.util.Log;
 import io.github.lovesky.sesame.util.MessageUtil;
 import io.github.lovesky.sesame.util.Status;
@@ -404,6 +408,85 @@ public final class GoldenBeansTasks {
                 String blacklistKey = blacklistKey(task);
                 String taskName = displayName(task);
 
+                // 游戏类炼金任务（如「合不过我吧通关1关」）：按已适配厂商静默上报，未确认再走同款静默申报兜底
+                if (STATUS_TODO.equals(taskStatus)) {
+                    String gameHint = GameTask.buildTaskHint(taskName, task);
+                    String taskAppId = extractGameAppId(task);
+                    boolean pureBrowse = GameTask.isPureBrowseTask(taskName, gameHint);
+                    GameTask matchedGame = pureBrowse ? null : matchGameTask(task, taskName);
+                    boolean vendorSupported = !pureBrowse && taskAppId != null
+                            && MiniGameVendorReporter.supports(taskAppId);
+                    if (!pureBrowse && (matchedGame != null || vendorSupported)) {
+                        GoldenBeansSupport.pause(interval);
+                        int rightsTimes = task.optInt("rightsTimes", 0);
+                        int rightsTimesLimit = task.optInt("rightsTimesLimit", 0);
+                        int remain = rightsTimesLimit > rightsTimes ? rightsTimesLimit - rightsTimes : 1;
+                        int need = task.optInt("taskRequire", 0) - task.optInt("taskProgress", 0);
+                        if (need > remain) {
+                            remain = Math.min(need, 5);
+                        }
+                        boolean finished = false;
+                        boolean claimFailed = false;
+                        // 金豆场景渠道固定 goldenbean：用默认渠道时游戏服受理但支付宝侧任务权益不推进
+                        if (vendorSupported) {
+                            List<String> actions = MiniGameVendorReporter.resolveActions(taskAppId, gameHint);
+                            if (actions.isEmpty()) {
+                                actions = MiniGameVendorReporter.resolveActions(taskAppId, taskName);
+                            }
+                            for (String action : actions) {
+                                if (!MiniGameVendorReporter.report(taskAppId, taskName,
+                                        goldenbeansRpcCall.GAME_CHANNEL, action, remain, "GoldenBeansTaskList")) {
+                                    continue;
+                                }
+                                int state = pollGoldenBeansTaskFinished(entry, taskId, taskName, interval);
+                                if (state != 0) {
+                                    finished = true;
+                                    claimFailed = state < 0;
+                                    break;
+                                }
+                            }
+                        } else if (matchedGame != null) {
+                            int ok = matchedGame.reportSync("金豆[" + entry.alias + "]" + taskName, remain,
+                                    goldenbeansRpcCall.GAME_CHANNEL);
+                            if (ok > 0) {
+                                int state = pollGoldenBeansTaskFinished(entry, taskId, taskName, interval);
+                                finished = state != 0;
+                                claimFailed = state < 0;
+                            }
+                        }
+                        if (finished) {
+                            if (claimFailed) {
+                                unresolved = true;
+                            }
+                            if (handledIds.add(taskId)) {
+                                handled++;
+                            }
+                            changed = true;
+                            continue;
+                        }
+                        // 厂商无协议/未确认：参考同列表非游戏任务，走 submitTask + 静默伪申报兜底，不拉前台
+                        boolean anyDone = false;
+                        for (int cnt = 0; cnt < remain; cnt++) {
+                            if (!finishTask(entry, taskId, taskName, rightsTimes + cnt, cnt == remain - 1)) {
+                                break;
+                            }
+                            anyDone = true;
+                            GoldenBeansSupport.pause(interval);
+                        }
+                        if (anyDone) {
+                            if (handledIds.add(taskId)) {
+                                handled++;
+                            }
+                            changed = true;
+                            continue;
+                        }
+                        Log.goldenBeans("金豆[" + entry.alias + "]任务⚠️[" + taskName
+                                + "]游戏行为上报未确认完成，静默申报也未确认，下轮重试");
+                        unresolved = true;
+                        continue;
+                    }
+                }
+
                 // 黑名单任务跳过；已完成待领取的仍执行领奖，兼容以标题为键的旧黑名单项
                 if (isBlacklisted(blacklistKey, taskName)) {
                     if (STATUS_FINISHED.equals(taskStatus) || STATUS_TO_RECEIVE.equals(taskStatus)) {
@@ -526,6 +609,77 @@ public final class GoldenBeansTasks {
             return false;
         }
         return !unresolved;
+    }
+
+    /** 从金豆任务链接里取游戏 appId（缺失返回 null） */
+    private static String extractGameAppId(JSONObject task) {
+        try {
+            String url = task.optString("targetUrl", task.optString("taskJumpUrl", ""));
+            JSONObject display = task.optJSONObject("taskDisplayConfig");
+            if (url.isEmpty() && display != null) {
+                url = display.optString("targetUrl", display.optString("url", ""));
+            }
+            if (url.isEmpty()) {
+                return null;
+            }
+            Matcher m = Pattern.compile("appId=(\\d{12,})").matcher(url.replace("%3D", "=").replace("%3d", "="));
+            return m.find() ? m.group(1) : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * 厂商上报成功后回查列表并领奖。返回 1=已完成并领取，-1=已完成但领奖失败，0=未确认。
+     */
+    private int pollGoldenBeansTaskFinished(GoldenBeansEntry entry, String taskId, String taskName, int interval) {
+        // 厂商已记账→支付宝任务状态同步有延迟，单次 1.2 秒回查经常仍是 TODO；
+        // 2026-12-29 实测龙迹之城上报推到 10/10 后 8 秒内状态仍未落 FINISHED，
+        // 轮询加长到 10 轮 × ≥2 秒（约 20-30 秒），确认完成后再领奖
+        for (int attempt = 0; attempt < 10; attempt++) {
+            GoldenBeansSupport.pause(Math.max(interval, 2000));
+            JSONArray checkList = fetchFreshTaskList(entry);
+            for (int k = 0; checkList != null && k < checkList.length(); k++) {
+                JSONObject t = checkList.optJSONObject(k);
+                if (t == null || !taskId.equals(t.optString("taskId", "").trim())) {
+                    continue;
+                }
+                String st = t.optString("taskStatus", "").trim().toUpperCase();
+                if (STATUS_FINISHED.equals(st) || STATUS_TO_RECEIVE.equals(st)
+                        || STATUS_RECEIVED.equals(st) || STATUS_DONE.equals(st)) {
+                    if ((STATUS_FINISHED.equals(st) || STATUS_TO_RECEIVE.equals(st))
+                            && !claimAward(entry, taskId, taskName)) {
+                        return -1;
+                    }
+                    return 1;
+                }
+                break;
+            }
+        }
+        return 0;
+    }
+
+    /** 匹配任务对应的已适配游戏（优先链接 appId，其次按标题里的游戏名匹配） */
+    private GameTask matchGameTask(JSONObject task, String taskName) {
+        try {
+            String hint = GameTask.buildTaskHint(taskName, task);
+            if (GameTask.isPureBrowseTask(taskName, hint)) {
+                return null;
+            }
+            String appId = extractGameAppId(task);
+            if (appId != null) {
+                GameTask byApp = GameTask.matchAppId(appId);
+                if (byApp == null) {
+                    byApp = GameTask.resolveFromTitle(appId, "", taskName);
+                }
+                if (byApp != null) {
+                    return byApp;
+                }
+            }
+            return GameTask.matchByTitle(taskName);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private boolean isBlacklisted(String blacklistKey, String taskName) {

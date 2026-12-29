@@ -2231,14 +2231,16 @@ public class AntFarm extends ModelTask {
                         .rights(jo.optInt("rightsTimes"), jo.optInt("rightsTimesLimit"))
                         .taskSceneCode(jo.optString("sceneCode", "ANTFARM"))
                         .scene(jo.optString("sceneCode", "ANTFARM"), "ANTFARM"))) {
-                    if (receiveFarmTaskAward(jo)) {
-                        changed++;
-                    } else if (!TaskAttemptPolicy.isDone(probeFarmStatus(bizKey))) {
-                        // 链接模拟只负责进入游戏/上报厂商，不会直接把饲料任务改成完成；
-                        // 游戏无厂商适配时按普通饲料任务同款静默申报兜底（doFarmTask + 列表复核），不跳转界面
-                        if (doFarmTask(jo)) {
+                    // 先以列表状态确认是否已完成再领奖：对 TODO 任务直接调领奖接口会回 102 限流，
+                    // 连续 3 个待做任务就把本轮领奖额度耗光、连同真正可领的奖励一起跳过。
+                    if (TaskAttemptPolicy.isDone(probeFarmStatus(bizKey))) {
+                        if (receiveFarmTaskAward(jo)) {
                             changed++;
                         }
+                    } else if (doFarmTask(jo)) {
+                        // 链接模拟只负责进入游戏/上报厂商，不会直接把饲料任务改成完成；
+                        // 游戏无厂商适配时按普通饲料任务同款静默申报兜底（doFarmTask + 列表复核），不跳转界面
+                        changed++;
                     }
                     TimeUtil.sleep(1000);
                     continue;

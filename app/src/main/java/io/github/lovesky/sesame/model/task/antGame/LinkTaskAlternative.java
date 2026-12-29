@@ -21,12 +21,15 @@ import io.github.lovesky.sesame.model.task.antGame.MiniGameTaskTable;
 import io.github.lovesky.sesame.model.task.antGame.MiniGameVendorReporter;
 import io.github.lovesky.sesame.model.task.sesameSports.SesameSportsWindow;
 import io.github.lovesky.sesame.mtop.bridge.MtopCaller;
+import io.github.lovesky.sesame.util.GameVendorReporter;
 import io.github.lovesky.sesame.util.Log;
 import io.github.lovesky.sesame.util.MessageUtil;
 import io.github.lovesky.sesame.util.Statistics;
 import io.github.lovesky.sesame.util.Status;
 import io.github.lovesky.sesame.util.TimeUtil;
 import io.github.lovesky.sesame.util.idMap.MiniGameTaskListMap;
+
+import java.util.function.BooleanSupplier;
 
 /**
  * 游戏任务 / 第三方跳转任务的统一完成入口。
@@ -246,12 +249,14 @@ public final class LinkTaskAlternative {
 
     /** 标题/描述命中真实行为类关键词，即视为只能靠真实操作完成的任务。 */
     private static boolean isRealBehaviorTask(GameTask task) {
+        String text = task.title + "|" + task.desc;
         // 爱心捐赠是「先捐蛋、再领高级饲料」的站内活动，链接 token 可直接完成领奖；
         // 不能按“捐赠”关键词一概拒绝，否则永远领不到高级饲料。
-        if (task.bizKey != null && task.bizKey.toUpperCase().contains("HEART_DONAT")) {
+        // 但「单笔捐赠满1元」这类真实现金捐赠任务必须排除，否则上报失败还白占当天次数。
+        boolean realMoneyDonate = text.contains("单笔") && text.contains("元");
+        if (!realMoneyDonate && task.bizKey != null && task.bizKey.toUpperCase().contains("HEART_DONAT")) {
             return false;
         }
-        String text = task.title + "|" + task.desc;
         for (String keyword : REAL_BEHAVIOR_KEYWORDS) {
             if (text.contains(keyword)) {
                 return true;
@@ -431,10 +436,8 @@ public final class LinkTaskAlternative {
         if (!gameTask && !thirdParty) {
             return false;
         }
-        //普通浏览类常规流程就能完成，不接管（第三方跳转/游戏任务不适用此排除）
-        if (!gameTask && !thirdParty && isBrowseTask(task)) {
-            return false;
-        }
+        //浏览类任务（含从首页进入/频道页）也走静默无界面模拟，不再排除；
+        //发请求前仍按链接特征区分游戏/第三方跳转/普通浏览
         //只收集「待完成 + 带跳转链接」的第三方跳转/游戏小程序任务；历史已完成或无链接的不收集
         //多档任务（rightsTimes<rightsTimesLimit）或 taskRemain>0 时，即使当前档已 FINISHED 也继续推进
         int pendingRounds = task.pendingRounds();
@@ -467,8 +470,14 @@ public final class LinkTaskAlternative {
         if (!hasExecuteQuota(task.listTitle, task.title, task.desc)) {
             return true;
         }
-        if (completeByLink(task)) {
+        boolean sent = completeByLink(task);
+        if (sent) {
             recordExecuteQuota(task.listTitle, task.title, task.desc);
+            return true;
+        }
+        //普通浏览类链接不完整时交回模块原有静默流程兜底，避免被吞掉后直接拉黑
+        if (!gameTask && !thirdParty) {
+            return false;
         }
         return true;
     }
@@ -553,7 +562,9 @@ public final class LinkTaskAlternative {
      */
     public static boolean completeByLink(GameTask task) {
         try {
-            if (isThirdPartyJump(task.targetUrl)) {
+            // 第三方跳转任务以平台字段 taskPlayType=CALL_APP_OUT_TASK 为准（与 isThirdPartyJumpTask 一致），
+            // 链接里即使带跳转容器 appId（如 20002133）也不能当成游戏中心任务进游戏
+            if (isThirdPartyJumpTask(task)) {
                 return completeThirdPartyJump(task);
             }
             String appId = urlParam(task.targetUrl, "appId");
@@ -628,7 +639,18 @@ public final class LinkTaskAlternative {
             TimeUtil.sleep(500);
             //4. 厂商侧登录+行为上报：游戏中心只记录「进入游戏」，游戏内进度必须由厂商服务器接收
             //    skipVendorReport=true（黑名单任务）时跳过，仅保留平台侧链接模拟+领奖+补量
-            boolean vendorSupported = !task.skipVendorReport && MiniGameVendorReporter.supports(appId);
+            boolean miniVendorSupported = !task.skipVendorReport && MiniGameVendorReporter.supports(appId);
+            // 未进 MiniGameTaskTable 的新收录游戏（games.json → GameVendorReporter 协议），走配置化厂商上报；
+            // tanwan（龙迹）仅行为日志不推进任务，不在此列，保留既有静默兜底流程
+            io.github.lovesky.sesame.model.task.antGame.GameTask configuredVendor = null;
+            if (!task.skipVendorReport && !miniVendorSupported) {
+                io.github.lovesky.sesame.model.task.antGame.GameTask candidateVendor =
+                        io.github.lovesky.sesame.model.task.antGame.GameTask.matchAppId(appId);
+                if (candidateVendor != null && !"tanwan".equals(candidateVendor.getSdk())) {
+                    configuredVendor = candidateVendor;
+                }
+            }
+            boolean vendorSupported = miniVendorSupported || configuredVendor != null;
             boolean vendorOk = false;
             if (vendorSupported) {
                 if (ladderActions == null) {
@@ -640,11 +662,12 @@ public final class LinkTaskAlternative {
                     int pending = task.pendingRounds();
                     // 标题+描述可能同时命中多个动作码（如既含「订单」又含「消除」），
                     // 为避免遗漏，每个动作都按 max(pending, 标题数量/每次等价行为数) 提交一遍。
-                    List<String> titleActions = resolveTaskActions(appId, task);
+                    List<String> titleActions = resolveActionsFor(appId, configuredVendor, task);
                     int qty = extractMaxBehaviorCount(task.title + task.desc);
                     List<LadderAction> fallbackActions = new ArrayList<>();
                     for (String titleAction : titleActions) {
-                        int every = MiniGameTaskTable.everyOf(appId, titleAction);
+                        int every = miniVendorSupported
+                                ? MiniGameTaskTable.everyOf(appId, titleAction) : everyOfAction(titleAction);
                         int timesByTitle = 0;
                         if (qty > 0 && every > 0) {
                             timesByTitle = (qty + every - 1) / every;  // ceil(qty / every)
@@ -666,7 +689,7 @@ public final class LinkTaskAlternative {
                 } else if (task.pendingRounds() > 0) {
                     // 阶梯里程碑都完成、但任务列表说还有剩余档位（rights/taskRemain）：
                     // 用标题+描述匹配到的所有动作码补齐剩余量，保证一次进入推满
-                    List<String> titleActions = resolveTaskActions(appId, task);
+                    List<String> titleActions = resolveActionsFor(appId, configuredVendor, task);
                     if (!titleActions.isEmpty()) {
                         Map<String, Integer> merged = new LinkedHashMap<>();
                         for (LadderAction action : ladderActions) {
@@ -695,9 +718,37 @@ public final class LinkTaskAlternative {
                             + ladderActions.size());
                     // 一轮内把该游戏所有未完成阶梯按各自差值报满：
                     // 同动作码的累计任务共用一次上报（取最大差值），不同动作码分别上报
-                    for (LadderAction ladderAction : ladderActions) {
-                        vendorOk |= MiniGameVendorReporter.report(appId, task.name(), channel,
-                                ladderAction.code, ladderAction.times, task.listTitle);
+                    if (configuredVendor != null) {
+                        String onceKey = "GameVendor::round::" + appId + "::" + task.name();
+                        if (!Status.hasFlagToday(onceKey)) {
+                            Status.flagToday(onceKey);
+                            for (LadderAction ladderAction : ladderActions) {
+                                String actionCode = ladderAction.code == null || ladderAction.code.isEmpty()
+                                        ? configuredVendor.getAction() : ladderAction.code;
+                                int times = Math.max(1, Math.min(ladderAction.times, MAX_TIMES_PER_ACTION));
+                                boolean actionOk = false;
+                                for (int i = 0; i < times; i++) {
+                                    if (Thread.currentThread().isInterrupted()) {
+                                        break;
+                                    }
+                                    GameVendorReporter.Result result = GameVendorReporter.reportOnce(
+                                            configuredVendor, channel, actionCode, () -> true);
+                                    if (result == null || !result.success) {
+                                        break;
+                                    }
+                                    actionOk = true;
+                                    if (i + 1 < times) {
+                                        TimeUtil.sleep(1200L);
+                                    }
+                                }
+                                vendorOk |= actionOk;
+                            }
+                        }
+                    } else {
+                        for (LadderAction ladderAction : ladderActions) {
+                            vendorOk |= MiniGameVendorReporter.report(appId, task.name(), channel,
+                                    ladderAction.code, ladderAction.times, task.listTitle);
+                        }
                     }
                 }
             }
@@ -706,26 +757,193 @@ public final class LinkTaskAlternative {
                     + " | queryGameComponent: [" + query + "] => " + componentResp
                     + " | submitUserAction: " + submit[0] + " => " + submit[1]
                     + " | submitEvent: " + submit[2] + " => " + submit[3]
-                    + " | 厂商上报: " + (vendorSupported
+                    + " | 厂商上报: " + (miniVendorSupported
                             ? "已执行(vendor=" + MiniGameVendorReporter.vendorName(appId)
                                     + ")，结果=" + (vendorOk ? "成功" : "失败")
-                            : "无适配(sdk=" + MiniGameVendorReporter.sdkName(appId) + "，未实现协议)"));
+                            : configuredVendor != null
+                                    ? "已执行(配置厂商=" + configuredVendor.getSdk()
+                                            + ")，结果=" + (vendorOk ? "成功" : "失败")
+                                    : "无适配(sdk=" + MiniGameVendorReporter.sdkName(appId) + "，未实现协议)"));
             MessageUtil.logByTaskList(task.listTitle, "游戏任务🔗链接模拟[" + task.name() + "]");
-            // 无厂商协议的森林乐园试玩任务（如龙迹之城）：不拉起任何窗口，静默跳过，避免抢占前台
+            // 无厂商协议的森林乐园试玩任务（如龙迹之城）：按 2026-12-21 抓包复盘的静默方案 A，
+            // 补「在场证据」（30 秒游玩心跳）后复核任务状态，FINISHED 即领奖，全程不拉起任何窗口
             if (leyuanTrial && !vendorSupported && !task.skipVendorReport) {
-                Log.record("森林乐园⏭️试玩任务[" + task.name() + "]#无厂商协议，静默跳过，不拉起窗口");
+                if (completeLeyuanTrialSilent(task, appId, chInfo)) {
+                    return true;
+                }
+                Log.record("森林乐园⏭️试玩任务[" + task.name() + "]#静默心跳未推进，不占次数，下轮重试");
             }
             //5. 组件任务固定奖励：阶梯任务 / 走格子任务
             receiveComponentPrizes(componentResp, appId, chInfo, task.listTitle);
             //6. 游戏中心补量：首屏浏览任务 / 推荐游戏（每个场景每天一次）
             completeGameCenterExtras(sceneId, chInfo, task.listTitle);
-            //进一次就计 1 次：推满、没进度可推、厂商未适配不能上报，都算一次执行
+            // 无厂商适配：平台侧只记录进入游戏+首帧，无法推进游戏内行为任务，不能算作已执行；
+            // 否则首次失败就会耗尽当天唯一 1 次次数，任务当天永远显示「今日执行已达上限」做不完。
+            if (!vendorSupported) {
+                Log.i("游戏任务⚠️[" + task.name() + "]#无厂商适配(sdk="
+                        + MiniGameVendorReporter.sdkName(appId) + ")，本次不占用今日执行次数");
+                return false;
+            }
+            // 厂商已适配但本次行为上报失败（取码超时/登录被拒等）：不计执行次数，留给下一轮重试。
+            if (!ladderActions.isEmpty() && !vendorOk) {
+                Log.i("游戏任务⚠️[" + task.name() + "]#厂商行为上报失败，本次不占用今日执行次数，下轮重试");
+                return false;
+            }
+            // 厂商上报成功或已无待推进进度：算一次执行，避免同一任务当天反复触发
             return true;
         } catch (Throwable t) {
             Log.i(TAG, "completeByLink err:");
             Log.printStackTrace(TAG, t);
             return false;
         }
+    }
+
+    /**
+     * 森林乐园试玩任务静默完成（方案 A，2026-12-21 龙迹之城真机抓包复盘）。
+     *
+     * <p>手动成功样本里，客户端在完成判定区间（01:50:33 TODO → 01:53:33 FINISHED）只做了两件事：
+     * 真实对局 + 每 30 秒一次 {@code submitUserPlayDurationAction(playTime=30)}，没有发出任何
+     * 「任务完成上报」，FINISHED 由服务端判定。据此按纯 RPC 复现：enterGame / GAME_FIRST_FRAME /
+     * loading_completed 已由 {@link #submitEnterAndFirstFrame} 按 2.2.17 版本发出，这里补游玩心跳
+     * 并复核 {@code queryOptionalPlay}，状态变 FINISHED 即按抓包原文领奖（{@code ignoreLimit=true}，
+     * source 用任务下发的值）。全程静默，不拉起任何前台窗口。
+     *
+     * <p>待验证（抓包第七节）：仅心跳不真实游玩服务端是否判完成。若始终 TODO，说明服务端要厂商
+     * 回执（方案 B），本方法返回 false 不占执行次数，任务保留待办。
+     *
+     * @return true 表示已领取奖励（占用一次执行次数）；false 表示未推进（不占次数，下轮重试）
+     */
+    private static boolean completeLeyuanTrialSilent(GameTask task, String appId, String chInfo) {
+        String sceneCode = task.taskSceneCode == null || task.taskSceneCode.isEmpty()
+                ? LEYUAN_TASK_SCENE : task.taskSceneCode;
+        String taskType = task.bizKey == null ? "" : task.bizKey;
+        BooleanSupplier verify = () -> {
+            JSONObject it = findLeyuanOptionalItem(sceneCode, taskType, task.title);
+            return it != null && "FINISHED".equals(it.optString("taskStatus"));
+        };
+        // 1) 已收录厂商优先（2026-12-29 真机验证：tanwan 渠道上报推进龙迹之城进度 1/10→10/10，
+        //    appId 2021005155672857 森林试玩与金豆任务共用）。handleTargetUrlTask 内含每日一次防重、
+        //    候选动作矩阵与 S2S 落账轮询；未收录（resolveAny 为 null）时仅走平台行为兜底。
+        //    注意 LinkTaskAlternative 自带同名内部 GameTask，此处须全限定引用厂商上报的 antGame.GameTask。
+        try {
+            io.github.lovesky.sesame.model.task.antGame.GameTask.GameReportOutcome outcome =
+                    io.github.lovesky.sesame.model.task.antGame.GameTask.handleTargetUrlTask(
+                            task.targetUrl, LEYUAN_CHANNEL,
+                            "leyuan::" + (taskType.isEmpty() ? task.title : taskType), task.name(), verify);
+            if (outcome == io.github.lovesky.sesame.model.task.antGame.GameTask.GameReportOutcome.COMPLETED) {
+                if (claimLeyuanOptionalItem(sceneCode, taskType, task.title)) {
+                    return true;
+                }
+            }
+            // 厂商 S2S 回传可能晚于 handleTargetUrlTask 内的复查窗口：出参前再给一次延迟复核
+            TimeUtil.sleep(8_000L);
+            if (verify.getAsBoolean() && claimLeyuanOptionalItem(sceneCode, taskType, task.title)) {
+                return true;
+            }
+        } catch (Throwable t) {
+            Log.i(TAG, "leyuan vendor report err:");
+            Log.printStackTrace(TAG, t);
+        }
+        // 2) 心跳兜底（每日一次）：纯 RPC 在场证据。真机已验证对龙迹之城这类服务端计数游戏无效，
+        //    保留给暂未收录厂商协议的试玩任务，成功即领奖，失败不占执行次数。
+        String heartbeatKey = "LinkTask::leyuanHeartbeat::" + (taskType.isEmpty() ? task.title : taskType);
+        if (Status.hasFlagToday(heartbeatKey)) {
+            return false;
+        }
+        Status.flagToday(heartbeatKey);
+        try {
+            // 手动样本完成区间约 3 分钟（6 次心跳）；从第 2 次起每跳一次复核一次，尽早收尾
+            int heartbeats = 6;
+            for (int i = 1; i <= heartbeats; i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return false;
+                }
+                TimeUtil.sleep(30_000L);
+                String resp = requestString(
+                        "com.alipay.gamecenteruprod.biz.rpc.v3.submitUserPlayDurationAction",
+                        "[{\"gameAppId\":\"" + appId + "\",\"playTime\":30,\"source\":\"" + chInfo
+                                + "\",\"statisticTag\":\"\"}]");
+                Log.i("森林乐园🫀试玩心跳[" + task.name() + "]第" + i + "/" + heartbeats
+                        + "次#desc=" + heartbeatDesc(resp));
+                if (i < 2) {
+                    continue;
+                }
+                if (verify.getAsBoolean() && claimLeyuanOptionalItem(sceneCode, taskType, task.title)) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            Log.i(TAG, "completeLeyuanTrialSilent err:");
+            Log.printStackTrace(TAG, t);
+        }
+        return false;
+    }
+
+    /** 乐园任务已 FINISHED 时按抓包原文领奖（ignoreLimit=true，source 用任务下发值）。 */
+    private static boolean claimLeyuanOptionalItem(String sceneCode, String taskType, String title) {
+        JSONObject item = findLeyuanOptionalItem(sceneCode, taskType, title);
+        if (item == null || !"FINISHED".equals(item.optString("taskStatus"))) {
+            return false;
+        }
+        String type = taskType.isEmpty() ? item.optString("taskType", "") : taskType;
+        String source = item.optString("source", "ch_appcenter__chsub_9patch");
+        try {
+            JSONObject award = new JSONObject(AntForestRpcCall.receiveTaskAwardopengreen(
+                    source, sceneCode, type));
+            if (MessageUtil.checkSuccess(TAG, award)) {
+                int inc = award.optInt("incAwardCount");
+                Log.forest("森林乐园🎮领取[" + title + "]奖励["
+                        + (inc > 0 ? inc + "g能量" : "成功") + "]#静默试玩完成");
+                return true;
+            }
+            Log.i("森林乐园⚠️试玩领奖未受理[" + title + "]#状态已 FINISHED，下轮重试领奖");
+        } catch (Throwable t) {
+            Log.i(TAG, "claimLeyuanOptionalItem err:");
+            Log.printStackTrace(TAG, t);
+        }
+        return false;
+    }
+
+    /** 心跳响应摘要：只取 desc/errMsg 之类短字段，避免整包刷屏。 */
+    private static String heartbeatDesc(String resp) {
+        try {
+            JSONObject jo = new JSONObject(resp);
+            for (String key : new String[]{"desc", "errMsg", "errorMsg", "resultDesc"}) {
+                String v = jo.optString(key, "");
+                if (!v.isEmpty()) {
+                    return v;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /** 乐园限定任务列表里找本任务：taskType+sceneCode 精确匹配，缺 taskType 时按 bizInfo.title 兜底。 */
+    private static JSONObject findLeyuanOptionalItem(String sceneCode, String taskType, String title) {
+        try {
+            JSONObject jo = new JSONObject(AntForestRpcCall.queryOptionalPlay());
+            JSONObject playInfo = jo.optJSONObject("taskTriggerPlayInfo");
+            JSONArray list = playInfo == null ? null : playInfo.optJSONArray("taskList");
+            for (int i = 0; list != null && i < list.length(); i++) {
+                JSONObject t = list.optJSONObject(i);
+                if (t == null) {
+                    continue;
+                }
+                if (!taskType.isEmpty() && taskType.equals(t.optString("taskType"))
+                        && sceneCode.equals(t.optString("sceneCode"))) {
+                    return t;
+                }
+                if (taskType.isEmpty()) {
+                    JSONObject biz = t.optJSONObject("bizInfo");
+                    if (biz != null && !title.isEmpty() && title.equals(biz.optString("title", ""))) {
+                        return t;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /**
@@ -739,6 +957,39 @@ public final class LinkTaskAlternative {
         return byDesc.isEmpty()
                 ? MiniGameVendorReporter.resolveActions(appId, task.name())
                 : byDesc;
+    }
+
+    /** 配置化厂商（games.json → GameVendorReporter）的动作解析：按标题+描述关键词匹配，缺省回落默认动作 */
+    private static List<String> resolveActionsFor(String appId,
+                                                  io.github.lovesky.sesame.model.task.antGame.GameTask configured,
+                                                  GameTask task) {
+        if (configured == null) {
+            return resolveTaskActions(appId, task);
+        }
+        java.util.List<String> actions = io.github.lovesky.sesame.model.task.antGame.GameTask
+                .guessActions(configured, task.name() + " " + task.desc);
+        java.util.List<String> result = new ArrayList<>();
+        for (String action : actions) {
+            if (action != null && !action.isEmpty() && !result.contains(action)) {
+                result.add(action);
+            }
+        }
+        return result;
+    }
+
+    /** 从动作码 _every_N 解析每次上报等价行为数（缺省 1） */
+    private static int everyOfAction(String action) {
+        if (action == null) {
+            return 1;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("_every_(\\d+)").matcher(action);
+        if (m.find()) {
+            try {
+                return Math.max(1, Integer.parseInt(m.group(1)));
+            } catch (Throwable ignored) {
+            }
+        }
+        return 1;
     }
 
     /** 场景补量每天只做一次，避免每个任务都重打一遍 queryHomePage / queryRecommendGames。 */

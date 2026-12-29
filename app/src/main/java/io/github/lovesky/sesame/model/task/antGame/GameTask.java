@@ -48,9 +48,18 @@ public final class GameTask {
             map(), java.util.List.of("wdhysj_game_dingdan_every_2", "wdhysj_game_dingdan_every_10",
                     "wdhysj_game_dingdan_every_12", "wdhysj_game_gukedan_every_5",
                     "wdhysj_game_richang_every_1", "wdhysj_game_zhuxian_every_1"));
+    /** 龙迹之城（tanwan）：2026-12-29 真机验证 tanwan 上报推进进度 1/10→10/10（金豆渠道）；
+     *  森林乐园试玩与金豆任务共用 appId，注册短名「龙迹之城」供标题匹配两类任务。 */
+    public static final GameTask Forest_ljzc = new GameTask("龙迹之城", "2021005155672857",
+            "", "ljzc_game_kill_every_1", "lianyun_senlin_leyuan", "", 1, "tanwan", map(),
+            java.util.List.of("ljzc_game_kill_every_1", "ljzc_game_kill_every_5", "ljzc_game_kill_every_10",
+                    "ljzc_game_pass_every_1", "ljzc_game_xiaochu_every_1", "ljzc_game_hecheng_every_1",
+                    "ljzc_game_kaiche_every_1", "ljzc_game_level_every_1"));
 
     private static final String TAG = "GameTask";
-    /** 已核实无客户端动作代报通道、由游戏服务端按真实游玩计数的游戏（招募/战斗/订单类） */
+    /** 已核实无客户端动作代报通道、由游戏服务端按真实游玩计数的游戏（招募/战斗/订单类）。
+     *  2026-12-29 复验：龙迹之城(2021005155672857) tanwan user_game_log 仅行为日志受理，
+     *  森林/金豆两场景 39 次上报均不触发任务完成，重新纳入本集合（每日一次行为兜底+列表确认）。 */
     private static final java.util.Set<String> SERVER_COUNTED_APPS = java.util.Set.of(
             "2021006156610062", "2021005155672857", "2021006190692125",
             "2021004173661702", "2060170000401223");
@@ -78,7 +87,7 @@ public final class GameTask {
     private static volatile boolean loaded;
 
     static {
-        for (GameTask t : new GameTask[]{Orchard_ncscc, Farm_ddply, Forest_slxcc, Forest_sljyd, Forest_hlzsg, Forest_blrpj, Forest_huayuan}) {
+        for (GameTask t : new GameTask[]{Orchard_ncscc, Farm_ddply, Forest_slxcc, Forest_sljyd, Forest_hlzsg, Forest_blrpj, Forest_huayuan, Forest_ljzc}) {
             BY_APP_ID.put(t.appId, t);
         }
     }
@@ -1627,6 +1636,20 @@ public final class GameTask {
         return BY_APP_ID.get(appId);
     }
 
+    /** 游戏中心索引中是否已有该 appId 的名称或 gameId（有才值得按标题/盲试厂商识别） */
+    public static boolean hasIndexedGame(String appId) {
+        if (appId == null || appId.isEmpty()) {
+            return false;
+        }
+        return INDEX.containsKey(appId) || GAME_ID_INDEX.containsKey(appId);
+    }
+
+    /** 游戏中心索引里的游戏名，缺失返回空串 */
+    public static String indexedName(String appId) {
+        String name = appId == null ? null : INDEX.get(appId);
+        return name == null ? "" : name;
+    }
+
     /** 按任务标题匹配已收录游戏（取标题中出现的最长游戏名，避免短名误配）。 */
     public static GameTask matchByTitle(String title) {
         if (title == null || title.isEmpty()) {
@@ -1828,7 +1851,16 @@ public final class GameTask {
     }
 
     /** 外部调用：后台异步执行上报任务 */
-    public void report(String gameType,int eggCount) {
+    public void report(String gameType, int eggCount) {
+        report(gameType, eggCount, null);
+    }
+
+    /**
+     * 外部调用：后台异步执行上报任务；完成后回调 {@code afterDone}（如森林乐园随后补开宝箱）。
+     * <p>与 {@link #reportSync} 不同，这里同样需要在结束后补发一次上线同步，否则厂商侧动作已记账
+     * 但支付宝侧任务/权益不推进（森林乐园宝箱数量不会增加）。
+     */
+    public void report(String gameType, int eggCount, Runnable afterDone) {
         int totalNeeded = eggCount * (this.requestsPerEgg + 1); // 多1次确保网络请求不会错误
         final String reportUid = UserIdMap.getCurrentUid();
         new Thread(() -> {
@@ -1843,6 +1875,8 @@ public final class GameTask {
             }
 
             Log.record("开始执行🚀"+gameType+"游戏任务:目标" + eggCount + "个蛋，需请求" + totalNeeded + "次");
+            int successfulReports = 0;
+            boolean interrupted = false;
             for (int i = 1; i <= totalNeeded; i++) {
                 if (!java.util.Objects.equals(reportUid, UserIdMap.getCurrentUid())) {
                     Log.record("任务流程⚠️账号已切换，停止上报");
@@ -1852,16 +1886,30 @@ public final class GameTask {
                     // 具体的错误原因已在 executeSingleReport 中详细输出
                     break;
                 }
+                successfulReports++;
                 if (i < totalNeeded) {
                     try {
                         Thread.sleep(new Random().nextInt(2001) + 1000); // 1000-3000ms随机休眠
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
+                        interrupted = true;
                         break;
                     }
                 }
             }
+            if (successfulReports > 0 && !interrupted) {
+                // 补发上线请求触发厂商同步进度，否则支付宝侧不认账（宝箱/任务不推进）
+                triggerAslkOnline();
+            }
             Log.record("任务流程🏁运行结束");
+            if (afterDone != null && successfulReports > 0
+                    && java.util.Objects.equals(reportUid, UserIdMap.getCurrentUid())) {
+                try {
+                    afterDone.run();
+                } catch (Throwable t) {
+                    Log.i(TAG, "任务收尾回调异常: " + t.getMessage());
+                }
+            }
         }).start();
     }
 
@@ -1925,18 +1973,96 @@ public final class GameTask {
         return successfulReports;
     }
 
+    /** 按任务标题关键词选动作码：标题明确提到消除/订单/击杀等行为时优先对应动作，否则用默认动作 */
+    private String pickActionForTitle(String taskTitle) {
+        String def = actions == null || actions.isEmpty() || actions.get(0).isEmpty()
+                ? action : actions.get(0);
+        if (taskTitle == null || taskTitle.isEmpty() || actions == null || actions.size() <= 1) {
+            return def;
+        }
+        String[][] rules = {{"订单", "order", "dingdan"}, {"合成", "hecheng", "merge"},
+                {"消除", "xiaochu"}, {"招募", "recruit", "zhaomu"}, {"击杀", "kill", "jisha"},
+                {"开车", "kaiche"}, {"建造", "jianzhu"}, {"宝箱", "baoxiang"},
+                {"道具", "daoju"}, {"通关", "level", "pass", "guoguan"},
+                {"通过", "level", "pass", "guoguan"}, {"闯", "level", "pass", "guoguan"}};
+        for (String[] rule : rules) {
+            if (!taskTitle.contains(rule[0])) {
+                continue;
+            }
+            for (String candidate : actions) {
+                for (int r = 1; r < rule.length; r++) {
+                    if (candidate.contains(rule[r])) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return def;
+    }
+
+    /** 标题含目标数量（如「消除20组」「通关1关」）时，按动作每 N 单位换算最少上报次数 */
+    private static int requiredReportsForTitle(String taskTitle, String actionCode) {
+        if (taskTitle == null || taskTitle.isEmpty() || actionCode == null) {
+            return 1;
+        }
+        int unit = 1;
+        java.util.regex.Matcher um = java.util.regex.Pattern
+                .compile("_every_(\\d+)").matcher(actionCode);
+        if (um.find()) {
+            try {
+                unit = Math.max(1, Integer.parseInt(um.group(1)));
+            } catch (Exception ignored) {
+            }
+        }
+        java.util.regex.Matcher nm = java.util.regex.Pattern
+                .compile("(\\d+)\\s*(?:组|个|单|次|关|只|层|级|回|条|把|场|颗|块|步)").matcher(taskTitle);
+        if (!nm.find()) {
+            return 1;
+        }
+        try {
+            int target = Integer.parseInt(nm.group(1));
+            return Math.max(1, (target + unit - 1) / unit);
+        } catch (Exception ignored) {
+            return 1;
+        }
+    }
+
     /** 非 aslk2018 厂商经 GameVendorReporter 按 sdk 上报，单次失败即停 */
     private int reportViaVendor(String gameType, int eggCount, String channelOverride, BooleanSupplier reached) {
+        // 每个任务（appId+标题）每天只发一轮上报：厂商行为日志类接口（如 tanwan user_game_log）
+        // 受理不等于任务完成，重复刷只会浪费请求并扩大风控面；当天结果留给列表确认与次日再试
+        String onceKey = "GameVendor::round::" + appId + "::" + gameType;
+        if (Status.hasFlagToday(onceKey)) {
+            return 0;
+        }
+        Status.flagToday(onceKey);
         int maxReports = Math.max(1, eggCount * this.requestsPerEgg);
-        String act = actions.isEmpty() || actions.get(0).isEmpty() ? action : actions.get(0);
+        String act = pickActionForTitle(gameType);
         if (act == null || act.isEmpty()) {
             Log.error("游戏进度⚠️[" + gameType + "][" + title + "]缺少动作码，跳过");
             return 0;
         }
+        maxReports = Math.max(maxReports, requiredReportsForTitle(gameType, act));
+        maxReports = Math.min(maxReports, 30);
         String useChannel = channelOverride != null && !channelOverride.isEmpty() ? channelOverride : channel;
+        // 同一批上报复用同一个授权码：厂商按授权码映射玩家账号，逐次换新码会变成多个新号，
+        // 单号进度永远累计不到目标，表现为「厂商上报成功但权益/任务状态不推进」
+        String batchCode = AuthCodeHelper.getFreshAuthCode(appId, 4500L);
+        if (batchCode == null) {
+            batchCode = "";
+        }
         int ok = 0;
         for (int i = 1; i <= maxReports; i++) {
-            GameVendorReporter.Result result = GameVendorReporter.reportOnce(this, useChannel, act, () -> true);
+            GameVendorReporter.Result result = GameVendorReporter.reportOncePinned(
+                    this, useChannel, act, () -> true, batchCode);
+            if (result == null || !result.success) {
+                // 授权码可能已被登录消耗：换新码重试一次，并用新码继续本批后续上报
+                String fresh = AuthCodeHelper.getFreshAuthCode(appId, 4500L);
+                if (fresh != null && !fresh.isEmpty() && !fresh.equals(batchCode)) {
+                    batchCode = fresh;
+                    result = GameVendorReporter.reportOncePinned(this, useChannel, act, () -> true, batchCode);
+                }
+            }
             if (result == null || !result.success) {
                 Log.error("游戏进度⚠️[" + gameType + "][" + title + "]上报失败"
                         + (result == null || result.message.isEmpty() ? "" : "：" + result.message));

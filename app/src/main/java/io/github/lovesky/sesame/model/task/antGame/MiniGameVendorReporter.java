@@ -610,8 +610,11 @@ public final class MiniGameVendorReporter {
                 + "，channel=" + meta.channel + "，action=" + action + "，times=" + times
                 + "（登录与上报的完整链接/请求体/响应见下方 厂商请求/厂商响应）");
         try {
-            // 先取授权码（可能顺带初始化 appId 上下文），再在 baseHeaders 里现取 minimark
-            String authCode = AuthCodeHelper.getAuthCode(appId);
+            // 先取一个全新授权码（厂商登录会一次性消费，旧码复用必然失败），再在 baseHeaders 里现取 minimark
+            String authCode = AuthCodeHelper.getFreshAuthCode(appId, 4500L);
+            if (authCode == null || authCode.isEmpty()) {
+                authCode = AuthCodeHelper.getAuthCode(appId);
+            }
             // shryou 的登录链是 SDK 私有加密，拿不到 authCode 也能按学习到的 uid 上报
             if ((authCode == null || authCode.isEmpty()) && meta.vendor != Vendor.SHRYOU) {
                 Log.i("游戏任务⏭️[" + meta.name + "]#取不到授权码，跳过厂商上报");
@@ -1225,19 +1228,32 @@ public final class MiniGameVendorReporter {
                                           Map<String, String> headers) throws Exception {
         String loginUrl = tableUrl(appId, "login", 0, "https://zf.haligame.com/ajax/get_openid.php");
         String submitUrl = tableUrl(appId, "submit", 0, "https://zf.haligame.com/ajax/user_action_submit.php");
-        Map<String, String> jsonHeaders = new LinkedHashMap<>(headers);
-        jsonHeaders.put("content-type", "application/json; charset=utf-8");
-        String openIdResp = post(loginUrl, haligameLoginBody(authCode), jsonHeaders);
+        // get_openid.php 只读 GET query（POST body 会返回"缺少参数"）
+        String sep = loginUrl.contains("?") ? "&" : "?";
+        String openIdResp = get(loginUrl + sep + "auth_code=" + URLEncoder.encode(authCode, "UTF-8"), headers);
         String openId = findString(openIdResp, "open_id", "openid", "openId");
+        if (openId.isEmpty()) {
+            // 授权码可能已被上一次登录消费，取全新码重试一次
+            String fresh = AuthCodeHelper.getFreshAuthCode(appId, 4500L);
+            if (fresh != null && !fresh.isEmpty() && !fresh.equals(authCode)) {
+                openIdResp = get(loginUrl + sep + "auth_code=" + URLEncoder.encode(fresh, "UTF-8"), headers);
+                openId = findString(openIdResp, "open_id", "openid", "openId");
+            }
+        }
         if (openId.isEmpty()) {
             Log.i("游戏任务⏭️[" + meta.name + "]#haligame 未取到 open_id，响应=" + openIdResp);
             return false;
         }
         Map<String, String> formHeaders = new LinkedHashMap<>(headers);
         formHeaders.put("content-type", "application/x-www-form-urlencoded");
-        String resp = post(submitUrl, haligameSubmitBody(action, meta.channel, openId, false), formHeaders);
+        // 提交接口只认 x-www-form-urlencoded（JSON body 会返回"缺少参数"）
+        String resp = post(submitUrl, haligameSubmitBody(action, meta.channel, openId, true), formHeaders);
         // 成功格式 {"code":"10000","msg":"Success"}（code 是字符串）
         boolean ok = resp.contains("\"code\":\"10000\"");
+        if (ok) {
+            // 补发上线/回流信号，触发厂商把动作进度同步给支付宝
+            haligameEnterCalls(meta, openId, headers);
+        }
         Log.i("游戏任务💥厂商上报[" + meta.name + "]#" + action + " 结果=" + (ok ? "成功" : "失败"));
         return ok;
     }
@@ -1825,7 +1841,7 @@ public final class MiniGameVendorReporter {
     /** 换一张新的 authCode 重新登录：会话被游戏自己顶掉时用。 */
     private static boolean zhangwanRelogin(Meta meta, String appId, ZhwFarm farm, String sid,
                                            String pf, String serverKey) throws Exception {
-        String code = AuthCodeHelper.getAuthCode(appId);
+        String code = AuthCodeHelper.getFreshAuthCode(appId, 4500L);
         if (code == null || code.isEmpty()) {
             Log.i("游戏任务⏭️[" + meta.name + "]#重新登录取不到授权码");
             return false;
@@ -2449,8 +2465,8 @@ public final class MiniGameVendorReporter {
             Log.i("游戏任务⏭️[" + meta.name + "]#dianli100 未取到 openid，响应=" + loginResp);
             return false;
         }
-        // 每个动作上报都带一个刚生成的新 authCode，与登录时不同
-        String reportCode = AuthCodeHelper.getAuthCode(appId);
+        // 每个动作上报都带一个刚生成的新 authCode，与登录时不同（旧码已被消费）
+        String reportCode = AuthCodeHelper.getFreshAuthCode(appId, 4500L);
         if (reportCode == null || reportCode.isEmpty()) {
             Log.i("游戏任务⏭️[" + meta.name + "]#dianli100 上报取不到授权码");
             return false;

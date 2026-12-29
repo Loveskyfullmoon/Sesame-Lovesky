@@ -86,6 +86,46 @@ public class AntMemberRpcCall {
         return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskManagerFacade.batchApplyTask", "[" + body + "]");
     }
 
+    /** 新版会员任务报名：顶层带 source=antmember，taskConfigId 必须为字符串 */
+    public static String applyMemberTaskV2(String taskConfigId) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("alipayGrowthTask", false);
+            body.put("source", "antmember");
+            JSONObject sourcePassMap = new JSONObject();
+            sourcePassMap.put("innerSource", "");
+            sourcePassMap.put("source", "myTab");
+            sourcePassMap.put("unid", "");
+            body.put("sourcePassMap", sourcePassMap);
+            body.put("taskConfigId", taskConfigId == null ? "" : taskConfigId);
+        } catch (Throwable ignored) {
+        }
+        return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskManagerFacade.applyTask",
+                "[" + body + "]");
+    }
+
+    /** 查询单个任务处理详情：任务是否真正完成以 taskProcessVO 为准 */
+    public static String querySingleTaskProcessDetail(String taskProcessId) {
+        JSONObject body = new JSONObject();
+        try {
+            JSONObject sourcePassMap = new JSONObject();
+            sourcePassMap.put("innerSource", "");
+            sourcePassMap.put("source", "myTab");
+            sourcePassMap.put("unid", "");
+            body.put("sourcePassMap", sourcePassMap);
+            body.put("taskProcessId", taskProcessId == null ? "" : taskProcessId);
+        } catch (Throwable ignored) {
+        }
+        return ApplicationHook.requestString("com.alipay.amic.memtask.h5.MemTaskListQueryFacade.querySingleTaskProcessDetail",
+                "[" + body + "]");
+    }
+
+    /** ngfe 标签任务完成：targetBusiness 形如 ngfe_tag__xxx#Y，报 tagCode 打用户标签 */
+    public static String ngfeUpdate(String tagCode) {
+        return ApplicationHook.requestString("com.alipay.csprod.prom.camp.ngfe.update",
+                "[{\"tagCode\":\"" + (tagCode == null ? "" : tagCode) + "\"}]");
+    }
+
     /* 广告任务(adTask=true): 申请, extMap 为任务自带的 lightsAdExtMap; scene/sourcePassMap/spaceCode 等字段抓包确认必传 */
     public static String applyAdTask(String adBizId, String adId, int awardNum, JSONObject extMap) {
         JSONObject body = new JSONObject();

@@ -836,11 +836,12 @@ public final class MiniProgramCaptureHook {
                         if (url.isEmpty() || !isGameAnyUrl(url)) {
                             return;
                         }
+                        String bodyWithHeaders = appendRequestHeaders(reqJson, paramsStr);
                         if (url.contains("shryou.com")) {
-                            MiniGameVendorReporter.observeTraffic(url, paramsStr);
+                            MiniGameVendorReporter.observeTraffic(url, bodyWithHeaders);
                         }
                         writeRecord(String.valueOf(System.currentTimeMillis()),
-                                "CRV_PROXY.handleRequest " + url, paramsStr, "");
+                                "CRV_PROXY.handleRequest " + url, bodyWithHeaders, "");
                     } catch (Throwable ignored) {
                     } finally {
                         IN_HOOK.remove();
@@ -2054,6 +2055,35 @@ public final class MiniProgramCaptureHook {
             }
         }
         return sb.toString();
+    }
+
+    /** 小程序请求抓包补充请求头：从请求对象 headers/header 字段取出追加到记录体，便于复现签名与鉴权 */
+    private static String appendRequestHeaders(Object reqJson, String body) {
+        try {
+            Object headers = null;
+            if (reqJson instanceof Map) {
+                headers = ((Map<?, ?>) reqJson).get("headers");
+                if (headers == null) {
+                    headers = ((Map<?, ?>) reqJson).get("header");
+                }
+            } else if (reqJson != null) {
+                try {
+                    headers = XposedHelpers.callMethod(reqJson, "opt", "headers");
+                    if (headers == null) {
+                        headers = XposedHelpers.callMethod(reqJson, "opt", "header");
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (headers == null || String.valueOf(headers).length() <= 2) {
+                return body == null ? "" : body;
+            }
+            String headerJson = headers instanceof String ? (String) headers : deepPrettyJson(String.valueOf(headers));
+            String line = "头: " + clip(headerJson.replaceAll("\\r?\\n", " "));
+            return (body == null || body.isEmpty()) ? line : body + "\n" + line;
+        } catch (Throwable ignored) {
+            return body == null ? "" : body;
+        }
     }
 
     private static String extractJsonUrlField(Object paramsObj, String paramsStr) {
